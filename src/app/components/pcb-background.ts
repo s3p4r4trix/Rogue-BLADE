@@ -357,8 +357,8 @@ function generatePcbLayout(w: number, h: number): { traces: Trace[]; nodes: Node
 export class PcbBackground implements AfterViewInit, OnDestroy {
   private platformId = inject(PLATFORM_ID);
 
-  private pcbCanvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('pcbCanvas');
-  private elCanvasRef  = viewChild.required<ElementRef<HTMLCanvasElement>>('elCanvas');
+  private pcbCanvasRef = viewChild<ElementRef<HTMLCanvasElement>>('pcbCanvas');
+  private elCanvasRef  = viewChild<ElementRef<HTMLCanvasElement>>('elCanvas');
 
   private animFrameId  = 0;
   private lastTs       = 0;
@@ -389,15 +389,19 @@ export class PcbBackground implements AfterViewInit, OnDestroy {
     this.initCanvases();
   };
 
-  private get pcbCanvas(): HTMLCanvasElement { return this.pcbCanvasRef().nativeElement; }
-  private get elCanvas(): HTMLCanvasElement { return this.elCanvasRef().nativeElement; }
+  private get pcbCanvas(): HTMLCanvasElement | undefined { return this.pcbCanvasRef()?.nativeElement; }
+  private get elCanvas(): HTMLCanvasElement | undefined { return this.elCanvasRef()?.nativeElement; }
 
   private initCanvases(): void {
+    const pcb = this.pcbCanvas;
+    const el = this.elCanvas;
+    if (!pcb || !el) return;
+
     const W = window.innerWidth;
     const H = window.innerHeight;
 
-    this.pcbCanvas.width  = W; this.pcbCanvas.height  = H;
-    this.elCanvas.width   = W; this.elCanvas.height   = H;
+    pcb.width  = W; pcb.height  = H;
+    el.width   = W; el.height   = H;
 
     const layout = generatePcbLayout(W, H);
     this.traces       = layout.traces;
@@ -405,8 +409,10 @@ export class PcbBackground implements AfterViewInit, OnDestroy {
     this.chips        = layout.chips;
     this.primaryCount = layout.primaryCount;
 
-    const pcbCtx = this.pcbCanvas.getContext('2d')!;
-    this.drawStaticBoard(pcbCtx, W, H);
+    const pcbCtx = pcb.getContext('2d');
+    if (pcbCtx) {
+      this.drawStaticBoard(pcbCtx, W, H);
+    }
 
     const count = Math.min(35, Math.max(15, Math.floor(this.traces.length / 3)));
     this.electrons = [];

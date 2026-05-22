@@ -531,9 +531,14 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
         color: '#06b6d4',
         stateTimer: 0,
         retaliationTimer: 0,
-        hitFlash: 0
+        hitFlash: 0,
+        cooldowns: { strike: 0, orbit: 0, reboot: 0, pulse: 0, plasma: 0 }
       });
     });
+
+    if (shurikens.length > 0) {
+      this.store.setActivePlayerId(shurikens[0].id);
+    }
 
     // Enemy Target (Zenith Hostile)
     const template = ENEMY_TEMPLATES[mission.enemyTypeId] || ENEMY_TEMPLATES['GUARDIAN_UNIT'];

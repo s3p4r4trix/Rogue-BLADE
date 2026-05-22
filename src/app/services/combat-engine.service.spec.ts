@@ -324,4 +324,98 @@ describe('CombatEngineService Integration', () => {
 
     expect(() => service.updateTick(0.16)).not.toThrow();
   });
+
+  /**
+   * WHY: If the player issues a direct action override (e.g. STRIKE), the engine 
+   * must intercept the normal AI flow, deduct the energy cost, and set the appropriate cooldown.
+   */
+  it('should intercept normal AI and apply manual STRIKE override with cost and cooldown', () => {
+    const player = createMockEntity('p1', 'PLAYER', 100, 100);
+    player.commandOverride = 'STRIKE';
+    player.stats.energy = 50;
+
+    mockStore.entities.mockReturnValue([player]);
+    mockStore.activePlayerId.mockReturnValue('p1');
+
+    service.updateTick(0.1);
+
+    const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedPlayer = updated.find(e => e.id === 'p1')!;
+
+    expect(updatedPlayer.state).toBe('STRIKING');
+    expect(updatedPlayer.stats.energy).toBe(21); // 50 - 30 cost + 1 regen
+    expect(updatedPlayer.cooldowns?.strike).toBeCloseTo(4.0); // Cooldown set to 4.0 during this tick
+  });
+
+  /**
+   * WHY: To prevent the death spiral, if a drone's energy drops to 0, it must 
+   * trigger an emergency reboot which freezes it in place for 3 seconds.
+   */
+  it('should initiate emergency reboot on 0 energy and freeze movement', () => {
+    const player = createMockEntity('p1', 'PLAYER', 100, 100);
+    player.stats.energy = 0;
+    player.velocity = { x: 50, y: 50 };
+
+    mockStore.entities.mockReturnValue([player]);
+
+    service.updateTick(0.1);
+
+    const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedPlayer = updated.find(e => e.id === 'p1')!;
+
+    expect(updatedPlayer.state).toBe('REBOOTING');
+    expect(updatedPlayer.velocity).toEqual({ x: 0, y: 0 });
+  });
+
+  /**
+   * WHY: Drones in reboot state are highly vulnerable and take +50% damage 
+   * from incoming attacks (both projectiles and strikes).
+   */
+  it('should multiply damage by 1.5 when the defender is in the REBOOTING state', () => {
+    const player = createMockEntity('p1', 'PLAYER', 100, 100);
+    player.state = 'REBOOTING';
+    player.stats.armorValue = 0;
+
+    const projectile = {
+      id: 'proj1',
+      position: { x: 100, y: 100 },
+      velocity: { x: 0, y: 0 },
+      damage: 20,
+      damageType: 'ENERGY' as const,
+      sourceId: 'enemy-1',
+      radius: 5
+    };
+
+    mockStore.entities.mockReturnValue([player]);
+    mockStore.projectiles.mockReturnValue([projectile]);
+
+    service.updateTick(0.05);
+
+    const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedPlayer = updated.find(e => e.id === 'p1')!;
+
+    // Normal damage = 20. Reboot damage multiplier = 1.5. HP = 100 - 30 = 70.
+    expect(updatedPlayer.stats.hp).toBe(70);
+  });
+
+  /**
+   * WHY: After 3 seconds, a rebooting drone recovers to 30% energy and receives 
+   * an energy recovery surge (+50% reactor efficiency) for 3 seconds.
+   */
+  it('should recover from reboot and trigger post-reboot energy surge', () => {
+    const player = createMockEntity('p1', 'PLAYER', 100, 100);
+    player.state = 'REBOOTING';
+    player.stateTimer = 2.9; // Almost complete
+
+    mockStore.entities.mockReturnValue([player]);
+
+    service.updateTick(0.2); // Ticks past 3.0 seconds
+
+    const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedPlayer = updated.find(e => e.id === 'p1')!;
+
+    expect(updatedPlayer.state).toBe('PATROLLING');
+    expect(updatedPlayer.stats.energy).toBe(30); // 30% of max energy (100)
+    expect(updatedPlayer.rebootSurgeTimer).toBeCloseTo(3.0);
+  });
 });

@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit, OnDestroy, ChangeDetectionStrategy, ElementRef, AfterViewChecked, viewChild } from '@angular/core';
+import { Component, inject, signal, computed, OnInit, OnDestroy, ChangeDetectionStrategy, ElementRef, AfterViewChecked, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { MissionStore } from '../services/mission.store';
@@ -80,13 +80,100 @@ import { CombatStore } from '../services/combat-store';
           </div>
         </div>
 
-        <div class="flex-1 bg-[#050110] border border-white/5 p-4 flex items-center justify-center relative overflow-hidden"
+        <div class="flex-1 bg-[#050110] border border-white/5 p-4 flex flex-col items-center justify-center relative overflow-hidden"
              [class.hidden]="activeView() !== 'TACTICAL_MAP'">
-          <app-combat-arena 
-            [mission]="mission()" 
-            [shurikens]="shurikens()" 
-            (arenaLog)="onArenaLog($event)"
-            (missionComplete)="onMissionComplete($event)" />
+          <div class="flex-1 flex items-center justify-center w-full">
+            <app-combat-arena 
+              [mission]="mission()" 
+              [shurikens]="shurikens()" 
+              (arenaLog)="onArenaLog($event)"
+              (missionComplete)="onMissionComplete($event)" />
+          </div>
+
+          <!-- Command Deck Panel -->
+          @if (!combatStore.isFinished() && activeDrone()) {
+            <div class="w-full mt-4 border-t border-green-950/30 pt-4 flex flex-col items-center gap-3 relative z-20">
+              <div class="flex justify-between w-full text-[8px] text-green-700 font-bold uppercase tracking-widest px-2">
+                <span>// COMMAND_DECK // UNIT: {{ activeDrone()?.name }}</span>
+                <span>ENERGY_CELL: {{ Math.ceil(activeDrone()?.stats?.energy || 0) }} / {{ activeDrone()?.stats?.maxEnergy }}</span>
+              </div>
+              
+              <div class="flex flex-wrap justify-center gap-3 w-full">
+                <!-- FORCE STRIKE -->
+                <button 
+                  (click)="issueCommand('STRIKE')"
+                  [disabled]="(activeDrone()?.cooldowns?.strike || 0) > 0 || (activeDrone()?.stats?.energy || 0) < 30 || activeDrone()?.state === 'REBOOTING'"
+                  class="relative px-4 py-2 bg-cyan-950/20 border border-cyan-800 text-cyan-400 font-bold uppercase text-[10px] tracking-wider transition-all disabled:opacity-40 hover:bg-cyan-900/30 flex flex-col items-center min-w-[120px] select-none">
+                  <span>FORCE STRIKE</span>
+                  <span class="text-[8px] text-cyan-600">30 Energy</span>
+                  @if ((activeDrone()?.cooldowns?.strike || 0) > 0) {
+                    <div class="absolute inset-0 bg-black/75 flex items-center justify-center text-cyan-500 font-bold text-xs">
+                      {{ (activeDrone()?.cooldowns?.strike || 0).toFixed(1) }}s
+                    </div>
+                  }
+                </button>
+
+                <!-- DEFENSIVE ORBIT -->
+                <button 
+                  (click)="issueCommand('ORBIT')"
+                  [disabled]="(activeDrone()?.cooldowns?.orbit || 0) > 0 || (activeDrone()?.stats?.energy || 0) < 15 || activeDrone()?.state === 'REBOOTING'"
+                  class="relative px-4 py-2 bg-cyan-950/20 border border-cyan-800 text-cyan-400 font-bold uppercase text-[10px] tracking-wider transition-all disabled:opacity-40 hover:bg-cyan-900/30 flex flex-col items-center min-w-[120px] select-none">
+                  <span>DEFENSIVE ORBIT</span>
+                  <span class="text-[8px] text-cyan-600">15 Energy</span>
+                  @if ((activeDrone()?.cooldowns?.orbit || 0) > 0) {
+                    <div class="absolute inset-0 bg-black/75 flex items-center justify-center text-cyan-500 font-bold text-xs">
+                      {{ (activeDrone()?.cooldowns?.orbit || 0).toFixed(1) }}s
+                    </div>
+                  }
+                </button>
+
+                <!-- CORE REBOOT -->
+                <button 
+                  (click)="issueCommand('REBOOT')"
+                  [disabled]="(activeDrone()?.cooldowns?.reboot || 0) > 0 || activeDrone()?.state === 'REBOOTING'"
+                  class="relative px-4 py-2 bg-cyan-950/20 border border-cyan-800 text-cyan-400 font-bold uppercase text-[10px] tracking-wider transition-all disabled:opacity-40 hover:bg-cyan-900/30 flex flex-col items-center min-w-[120px] select-none">
+                  <span>CORE REBOOT</span>
+                  <span class="text-[8px] text-cyan-600">0 Energy</span>
+                  @if ((activeDrone()?.cooldowns?.reboot || 0) > 0) {
+                    <div class="absolute inset-0 bg-black/75 flex items-center justify-center text-cyan-500 font-bold text-xs">
+                      {{ (activeDrone()?.cooldowns?.reboot || 0).toFixed(1) }}s
+                    </div>
+                  }
+                </button>
+
+                <!-- Advanced Actions (Gated by hardware) -->
+                @if (hasShield()) {
+                  <button 
+                    (click)="issueCommand('PULSE')"
+                    [disabled]="(activeDrone()?.cooldowns?.pulse || 0) > 0 || (activeDrone()?.stats?.energy || 0) < 50 || activeDrone()?.state === 'REBOOTING'"
+                    class="relative px-4 py-2 bg-purple-950/20 border border-purple-800 text-purple-400 font-bold uppercase text-[10px] tracking-wider transition-all disabled:opacity-40 hover:bg-purple-900/30 flex flex-col items-center min-w-[120px] select-none">
+                    <span>EMP PULSE</span>
+                    <span class="text-[8px] text-purple-600">50 Energy</span>
+                    @if ((activeDrone()?.cooldowns?.pulse || 0) > 0) {
+                      <div class="absolute inset-0 bg-black/75 flex items-center justify-center text-purple-500 font-bold text-xs">
+                        {{ (activeDrone()?.cooldowns?.pulse || 0).toFixed(1) }}s
+                      </div>
+                    }
+                  </button>
+                }
+
+                @if (hasEnergyBlade()) {
+                  <button 
+                    (click)="issueCommand('PLASMA')"
+                    [disabled]="(activeDrone()?.cooldowns?.plasma || 0) > 0 || (activeDrone()?.stats?.energy || 0) < 45 || activeDrone()?.state === 'REBOOTING'"
+                    class="relative px-4 py-2 bg-purple-950/20 border border-purple-800 text-purple-400 font-bold uppercase text-[10px] tracking-wider transition-all disabled:opacity-40 hover:bg-purple-900/30 flex flex-col items-center min-w-[120px] select-none">
+                    <span>PLASMA STRIKE</span>
+                    <span class="text-[8px] text-purple-600">45 Energy</span>
+                    @if ((activeDrone()?.cooldowns?.plasma || 0) > 0) {
+                      <div class="absolute inset-0 bg-black/75 flex items-center justify-center text-purple-500 font-bold text-xs">
+                        {{ (activeDrone()?.cooldowns?.plasma || 0).toFixed(1) }}s
+                      </div>
+                    }
+                  </button>
+                }
+              </div>
+            </div>
+          }
         </div>
 
         <!-- Tactical Sidebar -->
@@ -296,6 +383,33 @@ export class StrikeReport implements OnInit, OnDestroy, AfterViewChecked {
 
   /** Exposing Math utility to the template. */
   Math = Math;
+
+  activeDrone = computed(() => {
+    const activeId = this.combatStore.activePlayerId();
+    if (!activeId) return null;
+    return this.combatStore.entities().find(e => e.id === activeId) || null;
+  });
+
+  hasShield = computed(() => {
+    const activeId = this.combatStore.activePlayerId();
+    if (!activeId) return false;
+    const originShuriken = this.shurikens().find(s => s.id === activeId);
+    return !!originShuriken?.shield?.shieldCapacity;
+  });
+
+  hasEnergyBlade = computed(() => {
+    const activeId = this.combatStore.activePlayerId();
+    if (!activeId) return false;
+    const originShuriken = this.shurikens().find(s => s.id === activeId);
+    return originShuriken?.blade?.id === 'blade-energy' || originShuriken?.blade?.damageType === 'ENERGY';
+  });
+
+  issueCommand(command: 'STRIKE' | 'ORBIT' | 'REBOOT' | 'PULSE' | 'PLASMA') {
+    const activeId = this.combatStore.activePlayerId();
+    if (activeId) {
+      this.combatStore.issueCommand(activeId, command);
+    }
+  }
 
   private intervalId: any;
 

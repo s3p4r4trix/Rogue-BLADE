@@ -85,6 +85,17 @@ export interface CombatEntity {
   color: string;
   hitFlash: number; // Timer for hit flash effect (seconds)
   empGroundingTimer?: number; // Timer for stun immunity (seconds)
+
+  // Command Deck manual control overrides
+  commandOverride?: 'STRIKE' | 'ORBIT' | 'REBOOT' | 'PULSE' | 'PLASMA' | null;
+  rebootSurgeTimer?: number; // Surge active timer (seconds)
+  cooldowns?: {
+    strike: number;
+    orbit: number;
+    reboot: number;
+    pulse: number;
+    plasma: number;
+  };
 }
 
 /**

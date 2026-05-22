@@ -53,23 +53,140 @@ export class CombatEngineService {
         currentTarget
       };
 
+      // ─── Command Deck & Cooldowns ───
+      const currentCooldowns = entity.cooldowns ?? { strike: 0, orbit: 0, reboot: 0, pulse: 0, plasma: 0 };
+      const updatedCooldowns = {
+        strike: Math.max(0, currentCooldowns.strike - deltaTime),
+        orbit: Math.max(0, currentCooldowns.orbit - deltaTime),
+        reboot: Math.max(0, currentCooldowns.reboot - deltaTime),
+        pulse: Math.max(0, currentCooldowns.pulse - deltaTime),
+        plasma: Math.max(0, currentCooldowns.plasma - deltaTime),
+      };
+
+      let nextState = entity.state;
+      let nextEnergy = entity.stats.energy;
+      let pulseTriggered = entity.pulseTriggered;
+      let stateTimer = entity.stateTimer;
+      let commandOverride = entity.commandOverride;
+      let rebootSurgeTimer = entity.rebootSurgeTimer || 0;
+
+      const isActivePlayer = entity.id === context.activePlayerId;
+
+      // Handle command input if active player and has command
+      if (isActivePlayer && commandOverride) {
+        if (commandOverride === 'STRIKE') {
+          if (updatedCooldowns.strike === 0 && nextEnergy >= 30) {
+            nextEnergy -= 30;
+            updatedCooldowns.strike = 4.0;
+            nextState = 'STRIKING';
+            stateTimer = 0;
+            this.store.addLog(`${entity.name} manual command: [FORCE STRIKE] executed.`);
+          } else {
+            this.store.addLog(`${entity.name} manual command: [FORCE STRIKE] failed (cooldown/energy).`);
+          }
+          commandOverride = null;
+        } else if (commandOverride === 'ORBIT') {
+          if (updatedCooldowns.orbit === 0 && nextEnergy >= 15) {
+            nextEnergy -= 15;
+            updatedCooldowns.orbit = 2.5;
+            nextState = 'ORBITING';
+            stateTimer = 0;
+            this.store.addLog(`${entity.name} manual command: [DEFENSIVE ORBIT] executed.`);
+          } else {
+            this.store.addLog(`${entity.name} manual command: [DEFENSIVE ORBIT] failed (cooldown/energy).`);
+          }
+          commandOverride = null;
+        } else if (commandOverride === 'REBOOT') {
+          if (updatedCooldowns.reboot === 0) {
+            updatedCooldowns.reboot = 15.0;
+            nextState = 'REBOOTING';
+            stateTimer = 0;
+            this.store.addLog(`${entity.name} manual command: [CORE REBOOT] initiated.`);
+          } else {
+            this.store.addLog(`${entity.name} manual command: [CORE REBOOT] failed (cooldown).`);
+          }
+          commandOverride = null;
+        } else if (commandOverride === 'PULSE') {
+          if (updatedCooldowns.pulse === 0 && nextEnergy >= 50) {
+            nextEnergy -= 50;
+            updatedCooldowns.pulse = 8.0;
+            pulseTriggered = true;
+            this.store.addLog(`${entity.name} manual command: [EMP PULSE] executed.`);
+          } else {
+            this.store.addLog(`${entity.name} manual command: [EMP PULSE] failed (cooldown/energy).`);
+          }
+          commandOverride = null;
+        } else if (commandOverride === 'PLASMA') {
+          if (updatedCooldowns.plasma === 0 && nextEnergy >= 45) {
+            nextEnergy -= 45;
+            updatedCooldowns.plasma = 6.0;
+            nextState = 'STRIKING';
+            stateTimer = 0;
+            this.store.addLog(`${entity.name} manual command: [PLASMA STRIKE] executed.`);
+          } else {
+            this.store.addLog(`${entity.name} manual command: [PLASMA STRIKE] failed (cooldown/energy).`);
+          }
+          commandOverride = null;
+        }
+      }
+
+      // ─── Energy Updates & Reboot State Machine ───
+      if (entity.type === 'PLAYER') {
+        if (nextState === 'REBOOTING') {
+          stateTimer += deltaTime;
+          if (stateTimer >= 3.0) {
+            nextState = 'PATROLLING';
+            nextEnergy = Math.round(entity.stats.maxEnergy * 0.3);
+            rebootSurgeTimer = 3.0;
+            stateTimer = 0;
+            this.store.addLog(`[SYSTEM] ${entity.name} REBOOT COMPLETE. Power restored to 30%. Energy surge active.`);
+          }
+        } else {
+          // Normal energy regeneration & drain
+          const surgeMultiplier = rebootSurgeTimer > 0 ? 1.5 : 1.0;
+          if (rebootSurgeTimer > 0) {
+            rebootSurgeTimer = Math.max(0, rebootSurgeTimer - deltaTime);
+          }
+
+          const regen = entity.stats.energyRegen * surgeMultiplier * deltaTime;
+          const isMoving = VectorMath.length(entity.velocity) > 5;
+          const drain = isMoving ? entity.stats.energyDrain * deltaTime : 0;
+
+          nextEnergy = Math.max(0, Math.min(entity.stats.maxEnergy, nextEnergy + regen - drain));
+
+          // Emergency Reboot check
+          if (nextEnergy <= 0 || entity.stats.energy <= 0) {
+            nextState = 'REBOOTING';
+            nextEnergy = 0;
+            stateTimer = 0;
+            this.store.addLog(`[SYSTEM] ${entity.name} ENERGY DEPLETED. Emergency reboot sequence initiated.`);
+          }
+        }
+      }
+
       // Step B: Tactical Override (RoutineService)
       // Evaluates player IF/THEN slots. Returns desiredVelocity or null.
-      const overrideResult = this.routineService.evaluateGambits(entity, context);
-      const overrideVelocity = (overrideResult as unknown) as Vector2D | null;
+      let desiredVelocity: Vector2D = { x: 0, y: 0 };
+      if (nextState !== 'REBOOTING') {
+        const updatedEntityForAI = { ...entity, state: nextState, stats: { ...entity.stats, energy: nextEnergy } };
+        const overrideResult = this.routineService.evaluateGambits(updatedEntityForAI, context);
+        const overrideVelocity = (overrideResult as unknown) as Vector2D | null;
 
-      // Step C: Default AI (BaseAIService)
-      // If no override, use default state machine behavior.
-      const desiredVelocity =
-        overrideVelocity ?? this.baseAIService.calculateDefaultBehavior(entity, context);
+        // Step C: Default AI (BaseAIService)
+        // If no override, use default state machine behavior.
+        desiredVelocity =
+          overrideVelocity ?? this.baseAIService.calculateDefaultBehavior(updatedEntityForAI, context);
+      }
 
       // Step D: Navigation & Physics (SteeringService)
       // Handles 5-Feeler Wall-Sliding logic and returns finalVelocity.
-      const finalVelocity = this.steeringService.calculateFinalVelocity(
-        entity,
-        desiredVelocity,
-        obstacles
-      );
+      const finalVelocity = nextState === 'REBOOTING'
+        ? { x: 0, y: 0 }
+        : this.steeringService.calculateFinalVelocity(
+            entity,
+            desiredVelocity,
+            obstacles
+          );
 
       // Step E: Kinematic Application
       // Formula from core_mechanics.md: currentSpeed = min(topSpeed, currentSpeed + (acceleration * (1 - (baseWeight / 1000))))
@@ -82,13 +199,15 @@ export class CombatEngineService {
 
       let acceleratedVelocity = { ...entity.velocity };
 
-      if (diffLen > 0) {
+      if (diffLen > 0 && nextState !== 'REBOOTING') {
         const accelStep = effectiveAcceleration * deltaTime;
         const accelDir = VectorMath.normalize(velocityDiff);
 
         // Add acceleration in the direction of the desired velocity
         const addedVel = VectorMath.mul(accelDir, Math.min(diffLen, accelStep));
         acceleratedVelocity = VectorMath.add(entity.velocity, addedVel);
+      } else if (nextState === 'REBOOTING') {
+        acceleratedVelocity = { x: 0, y: 0 };
       }
 
       // Limit to top speed
@@ -118,14 +237,23 @@ export class CombatEngineService {
       // Return immutable copy of the entity with updated kinematics and timer increments
       return {
         ...entity,
+        state: nextState,
         targetId: currentTarget?.id, // Propagate targetId for combat resolution
         position: { x: newX, y: newY },
         velocity: finalClampedVelocity,
         rotation,
+        stats: {
+          ...entity.stats,
+          energy: nextEnergy
+        },
+        commandOverride,
+        rebootSurgeTimer,
+        cooldowns: updatedCooldowns,
+        pulseTriggered,
         // Increment stateTimer only for states not handled by BaseAIService to avoid double-speed
         stateTimer:
-          entity.state === 'ORBITING' || entity.state === 'SEARCHING'
-            ? entity.stateTimer
+          nextState === 'ORBITING' || nextState === 'SEARCHING' || nextState === 'REBOOTING'
+            ? stateTimer
             : entity.stateTimer + deltaTime,
         retaliationTimer: (entity.retaliationTimer || 0) + deltaTime,
         hitFlash: Math.max(0, (entity.hitFlash || 0) - deltaTime),
@@ -197,9 +325,13 @@ export class CombatEngineService {
                 COMBAT_CONFIG.EFFECTIVENESS_MATRIX[attacker.stats.damageType]?.[
                 defender.stats.armorType
                 ] || 1.0;
+              let baseDmg = attacker.stats.baseDamage;
+              if (defender.state === 'REBOOTING') {
+                baseDmg *= 1.5;
+              }
               const finalDamage = Math.max(
                 1,
-                Math.round(attacker.stats.baseDamage * effectiveness - defender.stats.armorValue)
+                Math.round(baseDmg * effectiveness - defender.stats.armorValue)
               );
               const newHp = Math.max(0, defender.stats.hp - finalDamage);
 
@@ -272,6 +404,9 @@ export class CombatEngineService {
               const isCrit = Math.random() <= attacker.stats.critChance;
               let grossDamage =
                 attacker.stats.baseDamage * (isCrit ? attacker.stats.critMultiplier : 1.0);
+              if (target.state === 'REBOOTING') {
+                grossDamage *= 1.5;
+              }
 
               // C. Matrix Multiplier
               const mult =
@@ -404,8 +539,12 @@ export class CombatEngineService {
           hitEntity = true;
 
           // Damage Resolution (Section 5.1 & 8.10)
+          let grossDamage = p.damage;
+          if (target.state === 'REBOOTING') {
+            grossDamage *= 1.5;
+          }
           const effectiveness = COMBAT_CONFIG.EFFECTIVENESS_MATRIX[p.damageType]?.[target.stats.armorType] || 1.0;
-          const finalDamage = Math.max(1, Math.round(p.damage * effectiveness - target.stats.armorValue));
+          const finalDamage = Math.max(1, Math.round(grossDamage * effectiveness - target.stats.armorValue));
           const newHp = Math.max(0, target.stats.hp - finalDamage);
 
           // Apply Damage & Hit Flash

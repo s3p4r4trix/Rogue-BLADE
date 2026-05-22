@@ -112,6 +112,24 @@ export const CombatStore = signalStore(
     },
 
     /**
+     * Sets the manually commanded player drone entity ID.
+     */
+    setActivePlayerId(activePlayerId: string | null): void {
+      patchState(store, { activePlayerId });
+    },
+
+    /**
+     * Issues a tactical override command to a specific entity.
+     */
+    issueCommand(entityId: string, command: 'STRIKE' | 'ORBIT' | 'REBOOT' | 'PULSE' | 'PLASMA' | null): void {
+      patchState(store, (state) => ({
+        entities: state.entities.map((e) =>
+          e.id === entityId ? { ...e, commandOverride: command } : e
+        ),
+      }));
+    },
+
+    /**
      * Adds a log entry to the combat feed.
      */
     addLog(message: string): void {
