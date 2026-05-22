@@ -11,6 +11,7 @@ Before performing any research, code generation, or modification, you MUST read 
 
 1.  **[docs/game_design.md](file:///c:/Antigravity/Rogue-BLADE/docs/game_design.md)**: The overall vision and feature set for Rogue:BLADE.
 2.  **[docs/core_mechanics.md](file:///c:/Antigravity/Rogue-BLADE/docs/core_mechanics.md)**: The **Absolute Source of Truth** for all mathematical formulas, physics logic, and combat mechanics.
+3.  **[docs/development_protocols.md](file:///c:/Antigravity/Rogue-BLADE/docs/development_protocols.md)**: Coding guidelines, refactoring rules, and engineering standards for Rogue:BLADE.
 
 *Note: The agent context and role identity are defined in the sibling rule file `agent-context.md`.*
 
