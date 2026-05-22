@@ -449,9 +449,20 @@ export class PcbBackground implements AfterViewInit, OnDestroy {
     const dt = Math.min(ts - this.lastTs, 50);
     this.lastTs = ts;
 
-    const ctx = this.elCanvas.getContext('2d')!;
-    const W   = this.elCanvas.width;
-    const H   = this.elCanvas.height;
+    const el = this.elCanvas;
+    if (!el) {
+      this.animFrameId = requestAnimationFrame(this.loop);
+      return;
+    }
+
+    const ctx = el.getContext('2d');
+    if (!ctx) {
+      this.animFrameId = requestAnimationFrame(this.loop);
+      return;
+    }
+
+    const W   = el.width;
+    const H   = el.height;
 
     ctx.clearRect(0, 0, W, H);
 

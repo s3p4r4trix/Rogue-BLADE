@@ -461,3 +461,23 @@ Specialized units like the EMP Warden utilize non-projectile Area-of-Effect atta
 3.  **Shield Strip**: Any drone caught in the pulse with `shields > 0` suffers immediate **Shield Collapse** (shields set to 0).
 4.  **Stun**: Any drone caught in the pulse with `shields == 0` enters the `STUNNED` state for 1.5 seconds.
 5.  **Visuals**: Indicated by an expanding cyan ring and a 300ms hit flash on affected units.
+
+### 8.15 Stuck Detection and Space-Aware Escape Behavior
+
+To prevent player-owned drones from becoming permanently blocked or hovering in place before obstacles, they execute a stuck-detection and space-aware recovery procedure.
+
+1.  **Stuck Conditions**: A player-owned drone is considered "stuck" if its actual speed is below a minimum threshold for a continuous duration of time.
+    *   **Speed Threshold**: `STUCK_SPEED_THRESHOLD_RATIO = 0.20` (20% of the drone's `maxSpeed`).
+    *   **Stuck Duration**: `STUCK_DURATION_LIMIT = 0.5` seconds.
+    *   **Exclusion States**: Stuck detection is not calculated when the drone is in `REBOOTING` or `STUNNED` states.
+2.  **Escape Direction Sweep**: Once designated as stuck, the drone performs a 360-degree sweep of its surroundings to find the direction with the longest obstacle-free space.
+    *   **Angle Resolution**: 8 directions at 45-degree increments (`0, 45, 90, 135, 180, 225, 270, 315` degrees).
+    *   **Clear Distance Calculation**: For each direction vector $\mathbf{d}$, calculate the distance to the nearest obstacle (AABB) or arena boundary within a maximum check range (`ESCAPE_SWEEP_DISTANCE = 1000`).
+    *   **Selection**: Select the direction $\mathbf{d}_{escape}$ that yields the maximum clear distance.
+3.  **Escape Execution**: Upon selecting $\mathbf{d}_{escape}$, the drone enters an escape state overriding normal movement logic.
+    *   **Desired Velocity Override**: The drone overrides its normal `desiredVelocity` input to point along $\mathbf{d}_{escape}$ at full speed:
+        $$\mathbf{v}_{desired} = \mathbf{d}_{escape} \times \text{maxSpeed}$$
+    *   **Escape Termination**: The escape state terminates when either of the following conditions is met:
+        *   The actual speed recovers to at least `ESCAPE_RECOVERY_SPEED_RATIO = 0.50` (50% of `maxSpeed`).
+        *   An escape timeout is reached: `ESCAPE_TIMEOUT = 0.5` seconds.
+    *   **Reset**: When terminated, the escape variables are cleared, and normal Gambit or Base AI routines resume.

@@ -96,6 +96,9 @@ export interface CombatEntity {
     pulse: number;
     plasma: number;
   };
+  stuckTimer?: number;
+  escapeTimer?: number;
+  escapeDirection?: Vector2D;
 }
 
 /**

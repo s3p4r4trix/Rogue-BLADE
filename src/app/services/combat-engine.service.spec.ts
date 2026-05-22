@@ -174,10 +174,10 @@ describe('CombatEngineService Integration', () => {
    * (effectiveAcceleration = accel * (1 - weight/1000)).
    */
   it('should scale acceleration based on entity weight', () => {
-    const lightEntity = createMockEntity('light', 'PLAYER', 100, 100);
+    const lightEntity = createMockEntity('light', 'ENEMY', 100, 100);
     lightEntity.stats.weight = 100; // 0.899 mult (1 - 100/999)
     lightEntity.stats.acceleration = 100;
-    const heavyEntity = createMockEntity('heavy', 'PLAYER', 200, 200);
+    const heavyEntity = createMockEntity('heavy', 'ENEMY', 200, 200);
     heavyEntity.stats.weight = 500; // 0.499 mult (1 - 500/999)
     heavyEntity.stats.acceleration = 100;
 
@@ -418,4 +418,191 @@ describe('CombatEngineService Integration', () => {
     expect(updatedPlayer.stats.energy).toBe(30); // 30% of max energy (100)
     expect(updatedPlayer.rebootSurgeTimer).toBeCloseTo(3.0);
   });
+
+  /**
+   * WHY: Tangential deflection during glancing blows prevents stuck states by
+   * computing a velocity tangent to the target collider and applying friction / speed clamp.
+   */
+  it('should compute correct tangential deflection and clamp speed for glancing blows', () => {
+    const player = createMockEntity('p1', 'PLAYER', 105, 100);
+    const enemy = createMockEntity('e1', 'ENEMY', 110, 100);
+    player.state = 'PATROLLING';
+    player.velocity = { x: 200, y: 0 };
+    player.stats.acceleration = 0; // Prevent speed change during update tick mapping
+    player.stats.maxSpeed = 300;
+
+    mockStore.entities.mockReturnValue([player, enemy]);
+    mockSensorService.getEnemiesInRadar.mockReturnValue([enemy]);
+
+    // Speed of 200. Friction = 0.8 => 160. Clamp floor is 300 * 0.4 = 120. 160 > 120, so 160 is used.
+    // At player newX = 125, player is to the right of enemy (110). Normal is (1, 0).
+    // t1: (0, 1), t2: (0, -1). dot(refDir, t1) = 0 >= 0, so t1 is picked.
+    // Expected velocity: (0, 160)
+    service.updateTick(0.1);
+
+    const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedPlayer = updated.find(e => e.id === 'p1')!;
+    expect(updatedPlayer.state).toBe('ORBITING');
+    expect(updatedPlayer.velocity.x).toBeCloseTo(0);
+    expect(updatedPlayer.velocity.y).toBeCloseTo(160);
+
+    // Test clamping with low speed: speed = 40.
+    // Player newX = 105 + 40 * 0.1 = 109 (left of enemy 110). Normal is (-1, 0).
+    // t1: (0, -1), t2: (0, 1). dot(refDir, t1) = 0 >= 0, so t1 is picked.
+    // Friction = 0.8 => 32. Clamp floor is 120. Expected velocity: (0, -120)
+    mockStore.setEntities.mockClear();
+    player.velocity = { x: 40, y: 0 };
+    service.updateTick(0.1);
+
+    const updatedLowSpeed: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedPlayerLowSpeed = updatedLowSpeed.find(e => e.id === 'p1')!;
+    expect(updatedPlayerLowSpeed.velocity.x).toBeCloseTo(0);
+    expect(updatedPlayerLowSpeed.velocity.y).toBeCloseTo(-120);
+  });
+
+  /**
+   * WHY: Tangential deflection during full strikes ensures player drones exit strikes
+   * tangentially to the target's boundary, preserving kinetic momentum.
+   */
+  it('should compute correct tangential deflection and clamp speed for strikes', () => {
+    const player = createMockEntity('p1', 'PLAYER', 105, 100);
+    const enemy = createMockEntity('e1', 'ENEMY', 110, 100);
+    player.state = 'STRIKING';
+    player.targetId = 'e1';
+    player.velocity = { x: 200, y: 0 };
+    player.stats.acceleration = 0;
+    player.stats.maxSpeed = 300;
+
+    mockStore.entities.mockReturnValue([player, enemy]);
+    mockSensorService.getEnemiesInRadar.mockReturnValue([enemy]);
+
+    // Speed of 200. Friction = 0.8 => 160. Clamp floor = 120. Expected: (0, 160)
+    service.updateTick(0.1);
+
+    const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedPlayer = updated.find(e => e.id === 'p1')!;
+    expect(updatedPlayer.state).toBe('ORBITING');
+    expect(updatedPlayer.velocity.x).toBeCloseTo(0);
+    expect(updatedPlayer.velocity.y).toBeCloseTo(160);
+
+    // Test clamping with low speed: speed = 40. Expected: (0, -120)
+    mockStore.setEntities.mockClear();
+    player.velocity = { x: 40, y: 0 };
+    service.updateTick(0.1);
+
+    const updatedLowSpeed: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedPlayerLowSpeed = updatedLowSpeed.find(e => e.id === 'p1')!;
+    expect(updatedPlayerLowSpeed.velocity.x).toBeCloseTo(0);
+    expect(updatedPlayerLowSpeed.velocity.y).toBeCloseTo(-120);
+  });
+
+  describe('Stuck Detection and Space-Aware Escape Behavior', () => {
+    it('should increment stuckTimer when player drone speed is below 20% maxSpeed', () => {
+      const player = createMockEntity('p1', 'PLAYER', 100, 100);
+      player.stats.maxSpeed = 200;
+      player.velocity = { x: 30, y: 0 }; // 30 < 200 * 0.2 = 40
+      mockStore.entities.mockReturnValue([player]);
+
+      service.updateTick(0.1);
+
+      const updated = mockStore.setEntities.mock.calls[0][0][0];
+      expect(updated.stuckTimer).toBeCloseTo(0.1);
+      expect(updated.escapeTimer).toBeUndefined();
+    });
+
+    it('should reset stuckTimer when speed recovers above 20% maxSpeed', () => {
+      const player = createMockEntity('p1', 'PLAYER', 100, 100);
+      player.stats.maxSpeed = 200;
+      player.velocity = { x: 50, y: 0 }; // 50 > 40
+      player.stuckTimer = 0.3;
+      mockStore.entities.mockReturnValue([player]);
+
+      service.updateTick(0.1);
+
+      const updated = mockStore.setEntities.mock.calls[0][0][0];
+      expect(updated.stuckTimer).toBe(0);
+    });
+
+    it('should trigger escape when stuck duration reaches limit and sweep directions', () => {
+      const player = createMockEntity('p1', 'PLAYER', 100, 100);
+      player.stats.maxSpeed = 200;
+      player.velocity = { x: 10, y: 0 }; // Stuck
+      player.stuckTimer = 0.45; // Triggers escape with deltaTime = 0.1
+      mockStore.entities.mockReturnValue([player]);
+
+      service.updateTick(0.1);
+
+      const updated = mockStore.setEntities.mock.calls[0][0][0];
+      expect(updated.stuckTimer).toBe(0);
+      expect(updated.escapeTimer).toBe(0.5);
+      expect(updated.escapeDirection).toBeDefined();
+      expect(updated.escapeDirection.x).toBeCloseTo(Math.cos(45 * Math.PI / 180));
+      expect(updated.escapeDirection.y).toBeCloseTo(Math.sin(45 * Math.PI / 180));
+    });
+
+    it('should override desiredVelocity to maxSpeed in escapeDirection during escape mode', () => {
+      const player = createMockEntity('p1', 'PLAYER', 100, 100);
+      player.stats.maxSpeed = 200;
+      player.escapeDirection = { x: 0, y: 1 };
+      player.escapeTimer = 0.4;
+      player.velocity = { x: 0, y: 0 };
+      player.stats.acceleration = 1000;
+      mockStore.entities.mockReturnValue([player]);
+
+      service.updateTick(0.1);
+
+      const updated = mockStore.setEntities.mock.calls[0][0][0];
+      expect(updated.velocity.y).toBeGreaterThan(0);
+      expect(updated.escapeTimer).toBeCloseTo(0.3);
+    });
+
+    it('should terminate escape mode when speed recovers to >= 50% maxSpeed', () => {
+      const player = createMockEntity('p1', 'PLAYER', 100, 100);
+      player.stats.maxSpeed = 200;
+      player.escapeDirection = { x: 1, y: 0 };
+      player.escapeTimer = 0.4;
+      player.velocity = { x: 105, y: 0 }; // 105 >= 100
+      mockStore.entities.mockReturnValue([player]);
+
+      service.updateTick(0.1);
+
+      const updated = mockStore.setEntities.mock.calls[0][0][0];
+      expect(updated.escapeTimer).toBeUndefined();
+      expect(updated.escapeDirection).toBeUndefined();
+      expect(updated.stuckTimer).toBe(0);
+    });
+
+    it('should terminate escape mode on timeout', () => {
+      const player = createMockEntity('p1', 'PLAYER', 100, 100);
+      player.stats.maxSpeed = 200;
+      player.escapeDirection = { x: 1, y: 0 };
+      player.escapeTimer = 0.05;
+      player.velocity = { x: 20, y: 0 };
+      mockStore.entities.mockReturnValue([player]);
+
+      service.updateTick(0.1);
+
+      const updated = mockStore.setEntities.mock.calls[0][0][0];
+      expect(updated.escapeTimer).toBeUndefined();
+      expect(updated.escapeDirection).toBeUndefined();
+    });
+
+    it('should propagate state machine mutations back from updatedEntityForAI', () => {
+      const player = createMockEntity('p1', 'PLAYER', 100, 100);
+      player.state = 'PATROLLING';
+      mockStore.entities.mockReturnValue([player]);
+      mockBaseAIService.calculateDefaultBehavior.mockImplementation((entity: CombatEntity) => {
+        entity.state = 'PURSUING';
+        entity.waypoint = { x: 400, y: 400 };
+        return { x: 100, y: 100 };
+      });
+
+      service.updateTick(0.1);
+
+      const updated = mockStore.setEntities.mock.calls[0][0][0];
+      expect(updated.state).toBe('PURSUING');
+      expect(updated.waypoint).toEqual({ x: 400, y: 400 });
+    });
+  });
 });
+
