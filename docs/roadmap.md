@@ -43,6 +43,7 @@ This document tracks unfinished development milestones and the locked baseline c
 - [ ] Update `StrikeRewardService` and mission scaling to reward multi-wave clears cleanly.
 
 ### Wave 4: Mobile-First Squad UI & Telemetry
+- [ ] Display wave count (`1–3 WAVES`) clearly on mission contract cards in `LiberationStrike`.
 - [ ] Add Drone Bay switcher, Semi-AI slot, and `SOLO` / `MASTER` / `SLAVE` link controls to `HardwareWorkshop` and `RoutineCompiler`.
 - [ ] Add Drone Bay 2–5 unlock cards and Semi-AI research items to `GenesisChamber`.
 - [ ] Update `CombatArenaComponent` and `ArenaRendererService` to render up to 5 player drones, multi-enemy squads, Master/Slave tether/role indicators, Chaos/Withdrawn states, and a compact Wave counter (`WAVE X/Y`).
