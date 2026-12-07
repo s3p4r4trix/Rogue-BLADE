@@ -7,7 +7,6 @@ This document tracks **only unfinished** development milestones and the locked c
 - **Pure Passive Auto-Battler:** Gambits drive 100% of combat behavior; no manual combat overrides. Arena controls stay limited to Pause/Play, `1x`/`2x` speed, and tactical overlays.
 - **Mobile-First Responsive UI:** Target `375x812` portrait through desktop with zero horizontal overflow, sticky `TopBar` (`CR / PLY / SCR`), and lightweight CSS styling.
 - **SSoT Mechanics Sync:** Update `docs/core_mechanics.md` before or concurrently with any math/mechanics code change.
-- **File Complexity Cap:** Keep every `.ts` file under `500` lines using the Orchestrator Pattern (`docs/development_protocols.md`).
 - **Save Schema Discipline:** Version persisted state (`rogueBlade_saveVersion`) and migrate cleanly when introducing breaking schema changes.
 
 ---
@@ -22,7 +21,7 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ### Wave 5: Tests & Verification
 - [ ] Add Vitest unit tests covering Semi-AI stats, `iffAccuracy` fallback, `5s` Chaos Mode, `trig_ally_critical`, `act_focus_master_target`, squad-only `< 20%` withdrawal, multi-enemy wave transitions, and Bay 2–5 persistence.
-- [ ] Audit all `.ts` files under `src/` for `< 500L` compliance, zero dead symbols, and 100% research unlock coverage.
+- [ ] Audit all `.ts` files under `src/` for zero dead symbols and 100% research unlock coverage.
 - [ ] Run `npx vitest run`, `npx ng build`, and live E2E browser verification at `375x812` and desktop.
 
 ### Wave 6: Game Feel, Combat Juice & Fun Pass

@@ -7,9 +7,7 @@ This document outlines coding standards and protocols for handling file complexi
 To maintain code readability and keep the project maintainable, large or highly complex source files must be refactored into smaller, cohesive units.
 
 ### A. Trigger Criteria
-A file must be prioritized for refactoring when both of the following conditions are met:
-1.  **Single Responsibility Principle (SRP) Violation**: The class, service, or module handles multiple distinct concerns (e.g., mixing UI command inputs, physics mechanics, collision detection, and projectile updates in a single loop).
-2.  **Size Threshold**: The file length exceeds **500 lines**.
+A file must be prioritized for refactoring when it exhibits a **Single Responsibility Principle (SRP) Violation**: the class, service, or module handles multiple distinct concerns (e.g., mixing UI command inputs, physics mechanics, collision detection, and projectile updates in a single loop).
 
 ### B. Architectural Pattern: The Orchestrator
 When refactoring a monolithic class or service, default to the **Orchestrator Pattern**:
