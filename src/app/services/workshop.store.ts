@@ -8,20 +8,22 @@ import {
   withMethods,
   withState
 } from '@ngrx/signals';
+import { COMBAT_CONFIG } from '../constants/combat-config';
 import {
   AVAILABLE_ACTIONS,
   AVAILABLE_TRIGGERS,
-  HARDWARE_INVENTORY,
   STARTER_UNLOCKED_COMPONENT_IDS,
   createDefaultRoutines,
   createDefaultShurikens,
+  createStarterShuriken,
   loadSavedRoutinesMap,
   loadShurikens,
   loadUnlockedComponents
 } from '../data/hardware-inventory.data';
 import { Action, GambitRoutine, Trigger } from '../models/gambit-model';
-import { Shuriken } from '../models/hardware-model';
+import { Shuriken, SquadRole } from '../models/hardware-model';
 import { SAVE_KEYS, safeGetItem, safeSetItem } from '../utils/storage.utils';
+import { migrateWorkshopSnapshot } from '../utils/workshop-migration.utils';
 
 export interface WorkshopState {
   availableTriggers: Trigger[];
@@ -39,13 +41,17 @@ function buildInitialWorkshopState(): WorkshopState {
   const loadedUnlocked = loadUnlockedComponents();
   const loadedRoutines = loadSavedRoutinesMap(loadedShurikens);
   const savedActiveId = safeGetItem(SAVE_KEYS.activeShuriken);
+  const resolvedActiveId =
+    savedActiveId && loadedShurikens.some((shuriken) => shuriken.id === savedActiveId)
+      ? savedActiveId
+      : loadedShurikens[0]?.id || 'shuriken-01';
 
   return {
     availableTriggers: AVAILABLE_TRIGGERS,
     availableActions: AVAILABLE_ACTIONS,
     availableShurikens: loadedShurikens,
     unlockedComponentIds: loadedUnlocked,
-    activeShurikenId: savedActiveId || loadedShurikens[0]?.id || 'shuriken-01',
+    activeShurikenId: resolvedActiveId,
     routinesMap: loadedRoutines,
     systemLogs: ['> System ready.', '> Waiting for input...'],
     selectedInfoItem: null
@@ -68,7 +74,12 @@ export const WorkshopStore = signalStore(
     }),
 
     /** Priority-ordered Gambit routines for the active Shuriken. */
-    routines: computed(() => store.routinesMap()[store.activeShurikenId()] || []),
+    routines: computed(() => {
+      const shurikens = store.availableShurikens();
+      const activeId =
+        shurikens.find((s) => s.id === store.activeShurikenId())?.id || shurikens[0]?.id || '';
+      return store.routinesMap()[activeId] || [];
+    }),
 
     /** Triggers allowed by the active Shuriken's equipped sensor. */
     unlockedTriggers: computed(() => {
@@ -85,11 +96,29 @@ export const WorkshopStore = signalStore(
     /** Solo MVP Gambit actions available to slot. */
     unlockedActions: computed(() => store.availableActions()),
 
-    /** Validates that every slotted routine has both a trigger and an action. */
+    /** Validates that every slotted routine has a trigger, action, and satisfied sensor requirement. */
     isSystemValid: computed(() => {
-      const activeRoutines = store.routinesMap()[store.activeShurikenId()] || [];
-      return activeRoutines.every((routine) => !!(routine.trigger && routine.action));
+      const shurikens = store.availableShurikens();
+      const activeShuriken =
+        shurikens.find((s) => s.id === store.activeShurikenId()) || shurikens[0];
+      const activeRoutines = activeShuriken ? store.routinesMap()[activeShuriken.id] || [] : [];
+      return activeRoutines.every(
+        (routine) =>
+          !!(routine.trigger && routine.action) &&
+          (!routine.trigger.requiredSensor ||
+            activeShuriken?.sensor?.name === routine.trigger.requiredSensor)
+      );
     }),
+
+    /** Number of unlocked Drone Bays (1–5). */
+    unlockedBayCount: computed(() => store.availableShurikens().length),
+
+    /** Shurikens currently designated as Swarm Masters with an equipped Semi-AI. */
+    availableMasters: computed(() =>
+      store
+        .availableShurikens()
+        .filter((shuriken) => shuriken.coordinationMode === 'MASTER' && shuriken.semiAI !== null)
+    ),
 
     /** Validates that every mandatory hardware slot is filled across the fleet. */
     isFleetValid: computed(() => {
@@ -112,8 +141,17 @@ export const WorkshopStore = signalStore(
   })),
 
   withMethods((store) => {
+    const resolveActiveId = (): string => {
+      const shurikens = store.availableShurikens();
+      return (
+        shurikens.find((s) => s.id === store.activeShurikenId())?.id ||
+        shurikens[0]?.id ||
+        'shuriken-01'
+      );
+    };
+
     const updateActiveRoutines = (updater: (routines: GambitRoutine[]) => GambitRoutine[]) => {
-      const activeId = store.activeShurikenId();
+      const activeId = resolveActiveId();
       const currentMap = store.routinesMap();
       const updatedRoutines = updater(currentMap[activeId] || []);
       patchState(store, {
@@ -126,64 +164,20 @@ export const WorkshopStore = signalStore(
        * Hydrates saved Shurikens to canonical inventory definitions and keeps starter unlocks clean.
        */
       migrateHardware(): void {
-        const updatedUnlocked = Array.from(
-          new Set([...store.unlockedComponentIds(), ...STARTER_UNLOCKED_COMPONENT_IDS])
+        const migrated = migrateWorkshopSnapshot(
+          store.availableShurikens(),
+          store.unlockedComponentIds(),
+          store.routinesMap()
         );
-
-        const validTriggerIds = new Set(AVAILABLE_TRIGGERS.map((t) => t.id));
-        const validActionIds = new Set(AVAILABLE_ACTIONS.map((a) => a.id));
-
-        const migratedShurikens = store.availableShurikens().map((shuriken) => {
-          const drone = { ...shuriken };
-
-          const refresh = <T extends { id: string }>(
-            current: T | string | null | undefined,
-            category: T[]
-          ): T => {
-            if (!current) return category[0];
-            const currentId = typeof current === 'string' ? current : current.id;
-            return category.find((c) => c.id === currentId) ?? category[0];
-          };
-
-          const refreshOptional = <T extends { id: string }>(
-            current: T | string | null | undefined,
-            category: T[]
-          ): T | null => {
-            if (!current) return null;
-            const currentId = typeof current === 'string' ? current : current.id;
-            return category.find((c) => c.id === currentId) ?? null;
-          };
-
-          drone.engine = refresh(drone.engine, HARDWARE_INVENTORY.engines);
-          drone.hull = refresh(drone.hull, HARDWARE_INVENTORY.hulls);
-          drone.energyCell = refresh(drone.energyCell, HARDWARE_INVENTORY.energyCells);
-          drone.sensor = refresh(drone.sensor, HARDWARE_INVENTORY.sensors);
-          drone.blade = refresh(drone.blade, HARDWARE_INVENTORY.blades);
-          drone.formDesign = refresh(drone.formDesign, HARDWARE_INVENTORY.formDesigns);
-          drone.processor = refresh(drone.processor, HARDWARE_INVENTORY.processors);
-          drone.reactor = refresh(drone.reactor, HARDWARE_INVENTORY.reactors);
-          drone.shield = refreshOptional(drone.shield, HARDWARE_INVENTORY.shields);
-          drone.semiAI = null;
-          drone.coordinationMode = 'SOLO';
-          drone.masterId = undefined;
-
-          return drone;
-        });
-
-        const sanitizedRoutinesMap: Record<string, GambitRoutine[]> = {};
-        const currentRoutinesMap = store.routinesMap();
-        for (const [id, list] of Object.entries(currentRoutinesMap)) {
-          sanitizedRoutinesMap[id] = list.map((r, index) => ({
-            priority: index + 1,
-            trigger: r.trigger && validTriggerIds.has(r.trigger.id) ? r.trigger : null,
-            action: r.action && validActionIds.has(r.action.id) ? r.action : null
-          }));
-        }
+        const resolvedActiveId = migrated.shurikens.some((s) => s.id === store.activeShurikenId())
+          ? store.activeShurikenId()
+          : migrated.shurikens[0]?.id || 'shuriken-01';
 
         patchState(store, {
-          availableShurikens: migratedShurikens,
-          unlockedComponentIds: updatedUnlocked,
-          routinesMap: sanitizedRoutinesMap
+          availableShurikens: migrated.shurikens,
+          unlockedComponentIds: migrated.unlockedComponentIds,
+          routinesMap: migrated.routinesMap,
+          activeShurikenId: resolvedActiveId
         });
       },
 
@@ -203,22 +197,100 @@ export const WorkshopStore = signalStore(
         slot: K,
         component: Shuriken[K]
       ): void {
+        const demotingMaster = slot === 'semiAI' && component === null;
         const updated = store.availableShurikens().map((shuriken) => {
-          if (shuriken.id !== shurikenId) return shuriken;
-          return { ...shuriken, [slot]: component };
+          if (shuriken.id === shurikenId) {
+            const next = { ...shuriken, [slot]: component };
+            if (demotingMaster && next.coordinationMode === 'MASTER') {
+              next.coordinationMode = 'SOLO';
+              next.masterId = undefined;
+            }
+            return next;
+          }
+          if (demotingMaster && shuriken.coordinationMode === 'SLAVE' && shuriken.masterId === shurikenId) {
+            return { ...shuriken, coordinationMode: 'SOLO' as SquadRole, masterId: undefined };
+          }
+          return shuriken;
         });
         patchState(store, { availableShurikens: updated });
       },
 
-      setCoordination(
-        shurikenId: string,
-        mode: 'SOLO' | 'MASTER' | 'SLAVE',
-        masterId?: string
-      ): void {
-        const updated = store
-          .availableShurikens()
-          .map((s) => (s.id === shurikenId ? { ...s, coordinationMode: mode, masterId } : s));
+      /**
+       * Assigns SOLO, MASTER, or SLAVE coordination role while enforcing Semi-AI and 4-slave cap invariants.
+       */
+      setCoordination(shurikenId: string, mode: SquadRole, masterId?: string): void {
+        const shurikens = store.availableShurikens();
+        const target = shurikens.find((s) => s.id === shurikenId);
+        if (!target) return;
+
+        if (mode === 'MASTER') {
+          if (!target.semiAI) return;
+          const updated = shurikens.map((s) =>
+            s.id === shurikenId ? { ...s, coordinationMode: 'MASTER' as SquadRole, masterId: undefined } : s
+          );
+          patchState(store, { availableShurikens: updated });
+          return;
+        }
+
+        if (mode === 'SLAVE') {
+          if (!masterId || masterId === shurikenId) return;
+          const master = shurikens.find((s) => s.id === masterId);
+          if (!master || master.coordinationMode !== 'MASTER' || !master.semiAI) return;
+
+          const linkedCount = shurikens.filter(
+            (s) => s.id !== shurikenId && s.coordinationMode === 'SLAVE' && s.masterId === masterId
+          ).length;
+          if (linkedCount >= COMBAT_CONFIG.SWARM.MAX_SLAVES_PER_MASTER) return;
+
+          const updated = shurikens.map((s) => {
+            if (s.id === shurikenId) {
+              return { ...s, coordinationMode: 'SLAVE' as SquadRole, masterId };
+            }
+            if (s.coordinationMode === 'SLAVE' && s.masterId === shurikenId) {
+              return { ...s, coordinationMode: 'SOLO' as SquadRole, masterId: undefined };
+            }
+            return s;
+          });
+          patchState(store, { availableShurikens: updated });
+          return;
+        }
+
+        const updated = shurikens.map((s) => {
+          if (s.id === shurikenId) {
+            return { ...s, coordinationMode: 'SOLO' as SquadRole, masterId: undefined };
+          }
+          if (s.coordinationMode === 'SLAVE' && s.masterId === shurikenId) {
+            return { ...s, coordinationMode: 'SOLO' as SquadRole, masterId: undefined };
+          }
+          return s;
+        });
         patchState(store, { availableShurikens: updated });
+      },
+
+      /**
+       * Unlocks Drone Bay 2–5 idempotently, auto-initializing starter hardware and default Gambits.
+       */
+      unlockDroneBay(bayNumber: number): void {
+        if (
+          !Number.isInteger(bayNumber) ||
+          bayNumber < 2 ||
+          bayNumber > COMBAT_CONFIG.SWARM.MAX_DRONE_BAYS
+        ) {
+          return;
+        }
+        const newDrone = createStarterShuriken(bayNumber);
+        const existing = store.availableShurikens();
+        if (existing.some((s) => s.id === newDrone.id)) return;
+
+        const currentMap = store.routinesMap();
+        patchState(store, {
+          availableShurikens: [...existing, newDrone],
+          routinesMap: {
+            ...currentMap,
+            [newDrone.id]: currentMap[newDrone.id] ?? createDefaultRoutines()
+          },
+          systemLogs: [...store.systemLogs(), `> Drone Bay ${bayNumber} online: ${newDrone.name}.`]
+        });
       },
 
       addRoutine(): void {

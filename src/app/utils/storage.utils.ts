@@ -1,8 +1,8 @@
 /**
- * Schema version for MVP local persistence.
- * Bumping this resets legacy prototype saves that had all components unlocked.
+ * Schema version for local persistence.
+ * Bumping this triggers non-destructive migration from 'mvp-1' or resets pre-MVP saves.
  */
-export const SAVE_SCHEMA_VERSION = 'mvp-1';
+export const SAVE_SCHEMA_VERSION = 'm2-1';
 
 export const SAVE_KEYS = {
   schemaVersion: 'rogueBlade_saveVersion',

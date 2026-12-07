@@ -2,38 +2,30 @@ export type TriggerType = 'trigger';
 export type ActionType = 'action';
 
 /**
- * Canonical trigger IDs supported in Solo MVP combat.
+ * Canonical trigger IDs supported in combat (Solo + Milestone 2 squad triggers).
  */
-export type SoloTriggerId =
+export type GambitTriggerId =
   | 'trig_target_acquired'
   | 'trig_self_hull_critical'
   | 'trig_incoming_fire'
   | 'trig_enemy_vulnerable'
   | 'trig_enemy_charging'
   | 'trig_enemy_shielded'
-  | 'trig_flank_exposed';
+  | 'trig_flank_exposed'
+  | 'trig_ally_critical';
 
 /**
- * Full set of trigger IDs including Milestone 2 squad triggers.
+ * Canonical action IDs supported in combat (Solo + Milestone 2 squad actions).
  */
-export type GambitTriggerId = SoloTriggerId | 'trig_ally_critical';
-
-/**
- * Canonical action IDs supported in Solo MVP combat.
- */
-export type SoloActionId =
+export type GambitActionId =
   | 'act_hit_and_run'
   | 'act_kinetic_ram'
   | 'act_flank_maneuver'
   | 'act_take_cover'
   | 'act_evasive_orbit'
   | 'act_intercept_target'
-  | 'act_shield_flare';
-
-/**
- * Full set of action IDs including Milestone 2 squad actions.
- */
-export type GambitActionId = SoloActionId | 'act_focus_master_target';
+  | 'act_shield_flare'
+  | 'act_focus_master_target';
 
 /**
  * Represents an IF condition in the Gambit programming system.

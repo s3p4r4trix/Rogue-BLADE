@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { SoloActionId, Trigger } from '../models/gambit-model';
+import { GambitActionId, Trigger } from '../models/gambit-model';
 import { WorkshopStore } from '../services/workshop.store';
 
 @Component({
@@ -171,6 +171,6 @@ export class Inventory {
   }
 
   getActionConfig(actionId: string) {
-    return COMBAT_CONFIG.GAMBIT_ACTIONS[actionId as SoloActionId];
+    return COMBAT_CONFIG.GAMBIT_ACTIONS[actionId as GambitActionId];
   }
 }

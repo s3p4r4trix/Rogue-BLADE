@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AVAILABLE_ACTIONS, AVAILABLE_TRIGGERS } from '../data/hardware-inventory.data';
 import { BehaviorContext, CombatEntity } from '../models/combat-model';
-import { SoloActionId, SoloTriggerId } from '../models/gambit-model';
+import { GambitActionId, GambitTriggerId } from '../models/gambit-model';
 import { CombatStore } from './combat-store';
 import { RoutineService } from './routine.service';
 import { SensorService } from './sensor.service';
@@ -11,8 +11,8 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
   let service: RoutineService;
   let mockStore: { addLog: ReturnType<typeof vi.fn> };
 
-  const findTrigger = (id: SoloTriggerId) => AVAILABLE_TRIGGERS.find((t) => t.id === id)!;
-  const findAction = (id: SoloActionId) => AVAILABLE_ACTIONS.find((a) => a.id === id)!;
+  const findTrigger = (id: GambitTriggerId) => AVAILABLE_TRIGGERS.find((t) => t.id === id)!;
+  const findAction = (id: GambitActionId) => AVAILABLE_ACTIONS.find((a) => a.id === id)!;
 
   const createEntity = (overrides: Partial<CombatEntity> = {}): CombatEntity => ({
     id: 'p1',
@@ -76,6 +76,10 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
     logs: [],
     isPaused: false,
     simulationSpeed: 1,
+    currentWave: 1,
+    totalWaves: 1,
+    waveTransitionTimer: 0,
+    wavesCleared: 0,
     nearbyEnemies: target ? [target] : [],
     currentTarget: target,
     ...overrides
@@ -219,7 +223,7 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
     const obstacle = { id: 'wall', x: 200, y: 200, width: 80, height: 80, zHeight: 50 };
     const ctx = createContext(enemy, { obstacles: [obstacle] });
 
-    const actions: SoloActionId[] = [
+    const actions: GambitActionId[] = [
       'act_hit_and_run',
       'act_kinetic_ram',
       'act_flank_maneuver',
@@ -246,5 +250,51 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
         expect(Number.isNaN(result.desiredVelocity!.y)).toBe(false);
       }
     }
+  });
+
+  /**
+   * WHY: core_mechanics.md Sec 7.1 requires trig_ally_critical to fire strictly below 30% HP
+   * on active (alive, non-WITHDRAWN) allies only, and Sec 7.2 requires act_focus_master_target
+   * to skip on SOLO/MASTER drones so lower-priority Gambits still execute.
+   */
+  it('should enforce trig_ally_critical < 0.30 active-ally check and skip act_focus_master_target on SOLO', () => {
+    const self = createEntity({ id: 'shuriken-01', squadRole: 'SOLO' });
+    const allyAt30 = createEntity({ id: 'shuriken-02', stats: { ...self.stats, hp: 30, maxHp: 100 } });
+    const deadAlly = createEntity({ id: 'shuriken-03', stats: { ...self.stats, hp: 0, maxHp: 100 } });
+    const withdrawnAlly = createEntity({
+      id: 'shuriken-04',
+      state: 'WITHDRAWN',
+      stats: { ...self.stats, hp: 15, maxHp: 100 }
+    });
+    const criticalAlly = createEntity({ id: 'shuriken-05', stats: { ...self.stats, hp: 29, maxHp: 100 } });
+
+    expect(
+      service.evaluateTrigger('trig_ally_critical', self, createContext(null, { entities: [self, allyAt30] }))
+    ).toBe(false);
+    expect(
+      service.evaluateTrigger('trig_ally_critical', self, createContext(null, { entities: [self, deadAlly] }))
+    ).toBe(false);
+    expect(
+      service.evaluateTrigger('trig_ally_critical', self, createContext(null, { entities: [self, withdrawnAlly] }))
+    ).toBe(false);
+    expect(
+      service.evaluateTrigger('trig_ally_critical', self, createContext(null, { entities: [self, criticalAlly] }))
+    ).toBe(true);
+
+    const enemy = createEntity({ id: 'enemy-1', type: 'ENEMY', position: { x: 250, y: 100 } });
+    const soloWithFocus = createEntity({
+      id: 'shuriken-01',
+      squadRole: 'SOLO',
+      gambits: [
+        { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction('act_focus_master_target') },
+        { priority: 2, trigger: findTrigger('trig_target_acquired'), action: findAction('act_hit_and_run') }
+      ]
+    });
+    const tick = service.executeGambitTick(
+      soloWithFocus,
+      createContext(enemy, { entities: [soloWithFocus, enemy] })
+    );
+    expect(tick.entity.activeGambit?.actionId).toBe('act_hit_and_run');
+    expect(tick.desiredVelocity).not.toBeNull();
   });
 });

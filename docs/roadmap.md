@@ -28,11 +28,11 @@ This document tracks unfinished development milestones and the locked baseline c
 - [x] Document Drone Bay 2–5 sequential unlock costs (Credits/Polymer/Scrap) and Genesis decode timers.
 
 ### Wave 2: Domain Models, Data & Research Service Refactor
-- [ ] Split `src/app/services/research.service.ts` (currently 491L) by extracting static research catalog entries into a dedicated data module so all files stay well under `500L`.
-- [ ] Add `trig_ally_critical` and `act_focus_master_target` to `gambit-model.ts`, `combat-config.ts`, and `hardware-inventory.data.ts`.
-- [ ] Re-enable Semi-AI hardware (`Scrap-Code "Feral"`, `Aegis "Guardian"`) and add Drone Bay 2–5 unlock projects in Genesis Chamber research data.
-- [ ] Extend `combat-model.ts` and `hardware-model.ts` with `SquadRole` (`SOLO` | `MASTER` | `SLAVE`), `masterId`, `chaosTimer`, `iffGlitchTimer`, `WITHDRAWN` state, and wave state fields.
-- [ ] Update `WorkshopStore` to support unlocking Bays 2–5 (auto-equipping starter kit), Master/Slave role assignment, and `rogueBlade_saveVersion` migration.
+- [x] Split `src/app/services/research.service.ts` (currently 491L) by extracting static research catalog entries into a dedicated data module so all files stay well under `500L`.
+- [x] Add `trig_ally_critical` and `act_focus_master_target` to `gambit-model.ts`, `combat-config.ts`, and `hardware-inventory.data.ts`.
+- [x] Re-enable Semi-AI hardware (`Scrap-Code "Feral"`, `Aegis "Guardian"`) and add Drone Bay 2–5 unlock projects in Genesis Chamber research data.
+- [x] Extend `combat-model.ts` and `hardware-model.ts` with `SquadRole` (`SOLO` | `MASTER` | `SLAVE`), `masterId`, `chaosTimer`, `iffGlitchTimer`, `WITHDRAWN` state, and wave state fields.
+- [x] Update `WorkshopStore` to support unlocking Bays 2–5 (auto-equipping starter kit), Master/Slave role assignment, and `rogueBlade_saveVersion` migration.
 
 ### Wave 3: Swarm AI, Multi-Enemy Waves & Withdrawal Engine
 - [ ] Update `ShurikenStatsService` to apply Semi-AI `reactionTimeMult`, Slave `15%` latency reduction, and fleet-wide `squadPower` averaging.

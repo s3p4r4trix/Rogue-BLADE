@@ -57,6 +57,10 @@ export class CombatEngineService {
         logs: this.store.logs(),
         isPaused: this.store.isPaused(),
         simulationSpeed: this.store.simulationSpeed(),
+        currentWave: this.store.currentWave(),
+        totalWaves: this.store.totalWaves(),
+        waveTransitionTimer: this.store.waveTransitionTimer(),
+        wavesCleared: this.store.wavesCleared(),
         nearbyEnemies,
         currentTarget
       };

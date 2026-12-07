@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { BehaviorContext, CombatEntity, GambitTickResult, Vector2D } from '../models/combat-model';
-import { GambitTriggerId, SoloActionId } from '../models/gambit-model';
+import { GambitActionId, GambitTriggerId } from '../models/gambit-model';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
 import { SensorService } from './sensor.service';
@@ -75,9 +75,19 @@ export class RoutineService {
     for (const gambit of sortedGambits) {
       if (!gambit.trigger || !gambit.action) continue;
 
-      const actionId = gambit.action.id as SoloActionId;
+      const actionId = gambit.action.id as GambitActionId;
       const actionConfig = COMBAT_CONFIG.GAMBIT_ACTIONS[actionId];
       if (!actionConfig) continue;
+
+      if (actionId === 'act_focus_master_target') {
+        const master =
+          entity.squadRole === 'SLAVE' && entity.masterId
+            ? context.entities.find((candidate) => candidate.id === entity.masterId)
+            : undefined;
+        if (!master || master.stats.hp <= 0 || master.state === 'WITHDRAWN' || !master.targetId) {
+          continue;
+        }
+      }
 
       const remainingCooldown = entity.gambitCooldowns?.[actionId] || 0;
       if (remainingCooldown > 0) continue;
@@ -178,8 +188,10 @@ export class RoutineService {
           (candidate) =>
             candidate.type === 'PLAYER' &&
             candidate.id !== entity.id &&
+            candidate.state !== 'WITHDRAWN' &&
+            candidate.stats.hp > 0 &&
             candidate.stats.maxHp > 0 &&
-            candidate.stats.hp / candidate.stats.maxHp <= 0.3
+            candidate.stats.hp / candidate.stats.maxHp < 0.3
         );
 
       default:
@@ -191,7 +203,7 @@ export class RoutineService {
    * Executes one of the 7 Solo MVP Gambit actions, modifying entity flags or steering vectors.
    */
   private executeActionBehavior(
-    actionId: SoloActionId,
+    actionId: GambitActionId,
     entity: CombatEntity,
     context: BehaviorContext,
     isActivation: boolean

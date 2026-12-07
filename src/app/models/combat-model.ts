@@ -1,4 +1,7 @@
-import { GambitRoutine, SoloActionId } from './gambit-model';
+import { GambitActionId, GambitRoutine } from './gambit-model';
+import { SquadRole } from './hardware-model';
+
+export type { SquadRole };
 
 /**
  * Basic 2D Vector for position and velocity.
@@ -33,6 +36,7 @@ export type AIState =
   | 'ORBITING'
   | 'SEARCHING'
   | 'REBOOTING'
+  | 'FLEEING'
   | 'WITHDRAWN'
   | 'IDLE'
   | 'SHOOTING'
@@ -43,7 +47,7 @@ export type AIState =
  * Tracks a Gambit action that is currently committed for its execution window.
  */
 export interface ActiveGambitState {
-  actionId: SoloActionId;
+  actionId: GambitActionId;
   remainingDuration: number;
 }
 
@@ -77,6 +81,8 @@ export interface StrikeSettlement {
   hullRemaining: number;
   maxHull: number;
   enemyName: string;
+  wavesCleared?: number;
+  totalWaves?: number;
 }
 
 /**
@@ -127,6 +133,11 @@ export interface CombatEntity {
   // AI / Logic
   state: AIState;
   archetype?: string;
+  squadRole?: SquadRole;
+  masterId?: string;
+  iffAccuracy?: number;
+  chaosTimer?: number;
+  iffGlitchTimer?: number;
   pulseTriggered?: boolean;
   gambits: GambitRoutine[];
   activeGambit?: ActiveGambitState | null;
@@ -196,6 +207,10 @@ export interface CombatState {
   logs: string[];
   isPaused: boolean;
   simulationSpeed: 1 | 2;
+  currentWave: number;
+  totalWaves: number;
+  waveTransitionTimer: number;
+  wavesCleared: number;
 }
 
 /**

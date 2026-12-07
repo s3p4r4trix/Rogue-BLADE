@@ -1,4 +1,4 @@
-import { SoloActionId } from '../models/gambit-model';
+import { GambitActionId } from '../models/gambit-model';
 import { MissionDifficulty } from '../models/mission-model';
 
 export interface GambitActionConfig {
@@ -87,7 +87,7 @@ export const COMBAT_CONFIG = {
     EMP: { UNARMORED: 0.0, HEAVY_ARMOR: 0.0, ENERGY_SHIELD: 1.0 }
   } as Record<string, Record<string, number>>,
 
-  /** Parameter table for all 7 Solo MVP Gambit actions (core_mechanics.md Section 7.2). */
+  /** Parameter table for all 8 Gambit actions (core_mechanics.md Section 7.2). */
   GAMBIT_ACTIONS: {
     act_hit_and_run: { energyCost: 0, duration: 1.5, cooldown: 2.5, speedMult: 1.25 },
     act_kinetic_ram: { energyCost: 30, duration: 1.8, cooldown: 4.0, speedMult: 1.35 },
@@ -108,8 +108,23 @@ export const COMBAT_CONFIG = {
       orbitRadius: 130
     },
     act_intercept_target: { energyCost: 0, duration: 1.5, cooldown: 2.5, speedMult: 1.15 },
-    act_shield_flare: { energyCost: 40, duration: 1.5, cooldown: 6.0, speedMult: 1.0 }
-  } as Record<SoloActionId, GambitActionConfig>,
+    act_shield_flare: { energyCost: 40, duration: 1.5, cooldown: 6.0, speedMult: 1.0 },
+    act_focus_master_target: { energyCost: 0, duration: 1.5, cooldown: 2.0, speedMult: 1.15 }
+  } as Record<GambitActionId, GambitActionConfig>,
+
+  /** Milestone 2 Swarm coordination, wave transition, and withdrawal thresholds (core_mechanics.md Sections 2.H, 6.4, 8.9). */
+  SWARM: {
+    MAX_DRONE_BAYS: 5,
+    MAX_SLAVES_PER_MASTER: 4,
+    SLAVE_LATENCY_MULT: 0.85,
+    IFF_GLITCH_DURATION: 0.5,
+    CHAOS_MODE_DURATION: 5.0,
+    WITHDRAWAL_HP_THRESHOLD: 0.2,
+    FLEE_SPEED_MULT: 1.2,
+    WITHDRAWAL_EDGE_RADIUS: 30,
+    WAVE_TRANSITION_DURATION: 1.5,
+    WAVE_DEFEAT_SALVAGE_BONUS: 0.2
+  },
 
   /** Tier scaling configuration for enemy archetypes (core_mechanics.md Section 6.3). */
   TIER_SCALING: {

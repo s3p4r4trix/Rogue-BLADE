@@ -13,7 +13,11 @@ const initialState: CombatState = {
   success: false,
   logs: [],
   isPaused: false,
-  simulationSpeed: 1
+  simulationSpeed: 1,
+  currentWave: 1,
+  totalWaves: 1,
+  waveTransitionTimer: 0,
+  wavesCleared: 0
 };
 
 /**

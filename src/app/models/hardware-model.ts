@@ -9,6 +9,11 @@ export type DamageType = 'SLASHING' | 'KINETIC' | 'ENERGY' | 'EMP';
 export type ArmorType = 'UNARMORED' | 'HEAVY_ARMOR' | 'ENERGY_SHIELD';
 
 /**
+ * Swarm coordination role assigned to a Shuriken in the Workshop.
+ */
+export type SquadRole = 'SOLO' | 'MASTER' | 'SLAVE';
+
+/**
  * Base interface for all Shuriken hardware parts.
  */
 export interface HardwareComponent {
@@ -151,7 +156,7 @@ export interface Shuriken {
   semiAI: SemiAI | null; // Optional slot
 
   // Coordination Mode
-  coordinationMode: 'SOLO' | 'MASTER' | 'SLAVE';
+  coordinationMode: SquadRole;
   masterId?: string; // If SLAVE, which master are we following?
 
   stats: ShurikenStats;
