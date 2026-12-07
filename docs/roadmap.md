@@ -40,6 +40,13 @@ This document tracks **only unfinished** development milestones and the locked c
 - [ ] Audit all `.ts` files under `src/` for `< 500L` compliance, zero dead symbols, and 100% research unlock coverage.
 - [ ] Run `npx vitest run`, `npx ng build`, and live E2E browser verification at `375x812` and desktop.
 
+### Wave 6: Game Feel, Combat Juice & Fun Pass
+- [ ] Render distinct canvas silhouettes and speed-scaled spin for all 5 Form Designs (`Shuriken`, `Disc`, `Dagger`, `Sphere`, `Ion-Edge`) and 4 Zenith enemy archetypes (`Scythe`, `Guardian`, `Phalanx`, `EMP Warden`).
+- [ ] Add combat impact juice: velocity motion trails, directional strike sparks/slash arcs, shield-break shatter rings, wave transition banners, and micro-screenshake on heavy crits / Kinetic Ram / EMP Pulse.
+- [ ] Replace always-on floating state text above units with clean visual state cues (Master/Slave tether, Chaos static flicker, Fleeing indicator, brief Gambit trigger callout pops) so 5v3 combat stays readable at `375x812`.
+- [ ] Add procedural WebAudio SFX (`6–8` core sounds: slash, kinetic thud, shield deflect/break, laser shot, EMP pulse, wave clear) with mute/volume controls in Settings.
+- [ ] Run a playtest & fun pass across Bays 1–5 and Tiers I–IV; tune TTK, wave pacing, and economy numbers in `docs/core_mechanics.md` if builds feel samey or fights drag.
+
 ---
 
 ## Milestone 3: Full Roguelite & Sector Campaign
@@ -52,11 +59,10 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ---
 
-## Milestone 4: Game Feel, Audio, Visuals & Endgame Polish
+## Milestone 4: Onboarding, PWA & Endgame Polish
 
-- [ ] **Procedural WebAudio SFX:** Synthesized sound effects for kinetic strikes, glancing blows, shield flares, EMP pulses, wave transitions, and UI actions with mute/volume controls in Settings.
-- [ ] **Visual Polish & Chassis Identity:** Distinct canvas silhouettes for all 5 Form Designs (`Shuriken`, `Disc`, `Dagger`, `Sphere`, `Ion-Edge`), velocity/deflection trails, and wave transition banners.
-- [ ] **Onboarding & Balance Pass:** Concise first-run Gambit/Workshop walkthrough and economy/difficulty tuning across Bays 1–5 and Tiers I–IV.
+- [ ] **UI Audio & Ambient Polish:** Expand procedural WebAudio with subtle UI feedback and ambient workshop/arena layers.
+- [ ] **Onboarding & Late-Game Balance:** Concise first-run Gambit/Workshop walkthrough and full campaign economy/difficulty tuning across M3 Sectors.
 - [ ] **Mobile PWA & Ergonomics:** Installable PWA manifest, refined mobile touch targets, and save export/import in Settings.
 - [ ] **Endgame — Endless Simulation Matrix:** Limit-testing endless wave mode unlocked after defeating the final Zenith Monolith.
 
