@@ -68,11 +68,11 @@ To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use th
 
 # ✅ Live Features
 
-* **Hardware Workshop:** Assemble Smart-Shuriken loadouts across Engines, Hulls, Energy Cells, Reactors, Sensors, Blades, Processors, Shield Generators, and Form Designs with live stat and weight previews.
-* **Routine Compiler (Gambit UI):** Program priority-ordered IF/THEN AI overrides using drag-and-drop slots with sensor-gated Triggers and energy-budgeted Actions.
-* **Genesis Chamber:** Reverse-engineer Zenith tech into Workshop blueprints (23 hardware components, Drone Bays 2–5, and Semi-AI modules).
-* **2D Combat Arena:** Pure passive auto-battler deploying up to 5 squad drones with Master/Slave Swarm AI, emergency withdrawal, Base AI state machine, Gambit overrides, wall-sliding obstacle avoidance, corner navigation, ranged projectiles, EMP AoE pulses, `1x`/`2x` speed, and tactical overlays.
-* **Liberation Strike & Salvage:** Tiered multi-wave combat contracts (`Tier I`–`IV`, `1–3` waves) against Zenith archetypes (`Scythe Drone`, `Guardian Unit`, `Phalanx Tank`, `EMP Warden`) with Credits, Polymer, Scrap, and wave-scaled defeat salvage.
+* **Hardware Workshop & Rogue OS Squad Controls:** Assemble Smart-Shuriken loadouts across 1–5 Drone Bays with a shared bay switcher, Semi-AI module slot, `SOLO` / `MASTER` / `SLAVE` squad link controls, and live stat/weight previews.
+* **Routine Compiler (Gambit UI):** Program priority-ordered IF/THEN AI overrides per Drone Bay using drag-and-drop slots with sensor-gated Triggers and energy-budgeted Actions.
+* **Genesis Chamber:** Reverse-engineer Zenith tech into Workshop blueprints (23 hardware components, Drone Bays 2–5, and Semi-AI modules), with a dedicated Squad Expansion queue (`Active Bays: X / 5`).
+* **2D Combat Arena:** Pure passive auto-battler deploying up to 5 role-colored squad drones with Master/Slave tethers, Chaos flicker, Withdrawn ghosts, `WAVE X/Y` and `SQUAD x/y` HUD chips, emergency withdrawal, Base AI state machine, Gambit overrides, wall-sliding obstacle avoidance, corner navigation, ranged projectiles, EMP AoE pulses, `1x`/`2x` speed, and tactical overlays.
+* **Liberation Strike & Squad Telemetry:** Tiered multi-wave combat contracts (`Tier I`–`IV`, `1–3 WAVES` badges, pre-flight role chips), compact mobile-first `Squad Vitals` and `Hostile Targets` telemetry, and per-drone `Squad Outcome` settlement reports.
 * **Local Persistence:** Versioned `localStorage` save state (`rogueBlade_saveVersion`) with automatic in-place migration.
 
 For upcoming milestones, see [docs/roadmap.md](./docs/roadmap.md).

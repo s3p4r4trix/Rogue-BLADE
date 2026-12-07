@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { CombatEntity, StrikeSettlement } from '../models/combat-model';
+import { CombatEntity, DroneOutcome, StrikeSettlement } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
+import { getDroneVitalStatus } from '../utils/squad-display.utils';
 import { PlayerStore } from './player.store';
 import { ScrapFilterService } from './scrap-filter.service';
 import { WorkshopStore } from './workshop.store';
@@ -67,12 +68,22 @@ export class StrikeRewardService {
 
     let hullRemaining = 0;
     let maxHull = 0;
+    const droneOutcomes: DroneOutcome[] = [];
 
     for (const drone of deployedDrones) {
       const droneHull = Math.max(0, Math.round(drone.stats.hp));
       const droneMaxHull = Math.max(0, Math.round(drone.stats.maxHp));
       hullRemaining += droneHull;
       maxHull += droneMaxHull;
+
+      droneOutcomes.push({
+        id: drone.id,
+        name: drone.name,
+        squadRole: drone.squadRole ?? 'SOLO',
+        hp: droneHull,
+        maxHp: droneMaxHull,
+        status: getDroneVitalStatus(drone.stats.hp, drone.state)
+      });
 
       this.workshopStore.recordCombatStats(drone.id, {
         enemiesKilled: success ? wavesCleared : 0,
@@ -92,7 +103,8 @@ export class StrikeRewardService {
       maxHull,
       enemyName,
       wavesCleared,
-      totalWaves
+      totalWaves,
+      droneOutcomes
     };
   }
 

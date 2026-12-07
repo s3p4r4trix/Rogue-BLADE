@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  computed,
   effect,
   inject,
   input,
@@ -45,6 +46,14 @@ import { WorkshopStore } from '../services/workshop.store';
 
       <div class="relative w-full aspect-square bg-[#05050a] rounded-lg overflow-hidden border border-white/10">
         <canvas #combatCanvas width="800" height="800" class="block w-full h-full"></canvas>
+        <div data-testid="arena-wave-counter"
+             class="pointer-events-none absolute top-2 left-2 text-xs font-mono bg-black/70 border border-red-500/50 text-red-300 px-2 py-0.5">
+          WAVE {{ store.currentWave() }}/{{ store.totalWaves() }}{{ store.waveTransitionTimer() > 0 ? ' // CLEAR' : '' }}
+        </div>
+        <div data-testid="arena-squad-counter"
+             class="pointer-events-none absolute top-2 right-2 text-xs font-mono bg-black/70 border border-cyan-500/50 text-cyan-300 px-2 py-0.5">
+          SQUAD {{ store.activePlayerEntities().length }}/{{ totalPlayerCount() }}
+        </div>
         <div class="absolute inset-0 pointer-events-none opacity-[0.04]"
              [style.background-image]="'radial-gradient(circle, #22d3ee 1px, transparent 1px)'"
              [style.background-size]="'40px 28px'">
@@ -67,6 +76,10 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   shurikens = input<Shuriken[]>([]);
   showTacticalOverlays = input<boolean>(false);
   missionComplete = output<{ success: boolean }>();
+
+  readonly totalPlayerCount = computed(
+    () => this.store.entities().filter((entity) => entity.type === 'PLAYER').length
+  );
 
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('combatCanvas');
   private ctx: CanvasRenderingContext2D | null = null;
@@ -125,7 +138,8 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
         obstacles: this.store.obstacles(),
         projectiles: this.store.projectiles(),
         pulses: this.store.pulses(),
-        showTacticalOverlays: this.showTacticalOverlays()
+        showTacticalOverlays: this.showTacticalOverlays(),
+        timeElapsed: this.store.timeElapsed()
       });
     }
 
@@ -183,7 +197,7 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
         drone,
         routines,
         { x: startX + index * spacing, y: 720 },
-        shurikens
+        squadToDeploy
       );
     });
 

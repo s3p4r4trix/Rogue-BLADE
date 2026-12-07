@@ -1,7 +1,10 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, Projectile, PulseEffect } from '../models/combat-model';
+import { SQUAD_RENDER_CONFIG, getDroneStatusLabel } from '../utils/squad-display.utils';
+import { getBayNumber } from '../utils/squad-link.utils';
 import { VectorMath } from '../utils/vector-math.utils';
+import { ArenaSquadRendererService } from './arena-squad-renderer.service';
 
 export interface ArenaRenderFrame {
   entities: CombatEntity[];
@@ -9,6 +12,7 @@ export interface ArenaRenderFrame {
   projectiles: Projectile[];
   pulses: PulseEffect[];
   showTacticalOverlays: boolean;
+  timeElapsed: number;
 }
 
 /**
@@ -17,6 +21,8 @@ export interface ArenaRenderFrame {
  */
 @Injectable({ providedIn: 'root' })
 export class ArenaRendererService {
+  private readonly squadRenderer = inject(ArenaSquadRendererService);
+
   public readonly perspectiveScaleY = 0.7;
   public readonly arenaSize = COMBAT_CONFIG.ARENA_SIZE;
 
@@ -31,7 +37,9 @@ export class ArenaRendererService {
     ctx.strokeRect(0, 0, this.arenaSize, this.arenaSize * this.perspectiveScaleY);
 
     this.drawObstacles(ctx, frame.obstacles);
+    this.squadRenderer.drawTethers(ctx, frame.entities, this.perspectiveScaleY);
 
+    const badgeLabels = this.buildIndexLabels(frame.entities);
     const sortedEntities = [...frame.entities].sort((a, b) => {
       const sortA = a.position.y - a.z * this.perspectiveScaleY;
       const sortB = b.position.y - b.z * this.perspectiveScaleY;
@@ -39,7 +47,7 @@ export class ArenaRendererService {
     });
 
     for (const entity of sortedEntities) {
-      this.drawEntity(ctx, entity);
+      this.drawEntity(ctx, entity, badgeLabels.get(entity.id) ?? '', frame.timeElapsed);
     }
 
     if (frame.showTacticalOverlays) {
@@ -71,7 +79,46 @@ export class ArenaRendererService {
     }
   }
 
-  private drawEntity(ctx: CanvasRenderingContext2D, entity: CombatEntity): void {
+  private buildIndexLabels(entities: CombatEntity[]): Map<string, string> {
+    const labels = new Map<string, string>();
+    let playerIndex = 0;
+    let enemyIndex = 0;
+
+    for (const entity of entities) {
+      if (entity.type === 'PLAYER') {
+        labels.set(entity.id, String(getBayNumber(entity.id, playerIndex)));
+        playerIndex++;
+      } else {
+        enemyIndex++;
+        labels.set(entity.id, `H${enemyIndex}`);
+      }
+    }
+    return labels;
+  }
+
+  private getPlayerBodyColor(entity: CombatEntity): string {
+    if (entity.squadRole === 'MASTER') return SQUAD_RENDER_CONFIG.masterColor;
+    if (entity.squadRole === 'SLAVE') return SQUAD_RENDER_CONFIG.slaveColor;
+    return SQUAD_RENDER_CONFIG.soloColor;
+  }
+
+  private drawEntity(
+    ctx: CanvasRenderingContext2D,
+    entity: CombatEntity,
+    badgeLabel: string,
+    timeElapsed: number
+  ): void {
+    if (entity.type === 'PLAYER' && entity.stats.hp <= 0) {
+      this.squadRenderer.drawWreck(ctx, entity, this.perspectiveScaleY);
+      return;
+    }
+
+    const isWithdrawn = entity.state === 'WITHDRAWN';
+    if (isWithdrawn) {
+      ctx.save();
+      ctx.globalAlpha = SQUAD_RENDER_CONFIG.withdrawnAlpha;
+    }
+
     const x = entity.position.x;
     const groundY = entity.position.y * this.perspectiveScaleY;
     const bodyY = (entity.position.y - entity.z) * this.perspectiveScaleY;
@@ -101,7 +148,7 @@ export class ArenaRendererService {
     }
 
     // Shield Flare Damage Immunity Aura
-    if ((entity.damageImmunityTimer || 0) > 0) {
+    if (!isWithdrawn && (entity.damageImmunityTimer || 0) > 0) {
       ctx.beginPath();
       ctx.strokeStyle = '#67e8f9';
       ctx.lineWidth = 3;
@@ -126,7 +173,8 @@ export class ArenaRendererService {
       ctx.shadowBlur = 15;
       ctx.shadowColor = '#FFFFFF';
     } else {
-      ctx.fillStyle = entity.type === 'PLAYER' ? '#06b6d4' : entity.color || '#ef4444';
+      ctx.fillStyle =
+        entity.type === 'PLAYER' ? this.getPlayerBodyColor(entity) : entity.color || '#ef4444';
       ctx.shadowBlur = 0;
     }
 
@@ -137,6 +185,12 @@ export class ArenaRendererService {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    this.squadRenderer.drawRoleCue(ctx, entity, bodyY, this.perspectiveScaleY);
+    this.squadRenderer.drawChaosCue(ctx, entity, bodyY, timeElapsed, this.perspectiveScaleY);
+    if (badgeLabel) {
+      this.squadRenderer.drawIndexBadge(ctx, badgeLabel, x, bodyY);
+    }
 
     // Facing Indicator
     const noseX = x + Math.cos(entity.rotation) * (radius + 4);
@@ -152,15 +206,30 @@ export class ArenaRendererService {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.font = 'bold 10px "Courier New", monospace';
     ctx.textAlign = 'center';
-    const label = entity.activeGambit
-      ? `${entity.activeGambit.actionId.replace('act_', '').toUpperCase()}`
-      : entity.state;
+    const label =
+      entity.type === 'PLAYER'
+        ? getDroneStatusLabel({
+            state: entity.state,
+            chaosTimer: entity.chaosTimer,
+            iffGlitchTimer: entity.iffGlitchTimer,
+            activeGambit: entity.activeGambit,
+            hp: entity.stats.hp
+          })
+        : entity.activeGambit
+          ? `${entity.activeGambit.actionId.replace('act_', '').toUpperCase()}`
+          : entity.state;
     ctx.fillText(label, x, bodyY - 18);
+
+    if (isWithdrawn) {
+      ctx.restore();
+    }
   }
 
   private drawStrikeReadyBadges(ctx: CanvasRenderingContext2D, entities: CombatEntity[]): void {
     for (const entity of entities) {
-      if (entity.type !== 'PLAYER') continue;
+      if (entity.type !== 'PLAYER' || entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') {
+        continue;
+      }
       const currentSpeed = VectorMath.length(entity.velocity);
       const minStrikeSpeed = entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
       if (currentSpeed >= minStrikeSpeed && entity.state !== 'STRIKING') {
@@ -192,6 +261,7 @@ export class ArenaRendererService {
     this.drawStrikeReadyBadges(ctx, entities);
 
     for (const entity of entities) {
+      if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') continue;
       const x = entity.position.x;
       const y = entity.position.y * this.perspectiveScaleY;
       const radarRadius = entity.stats.sensorRange || COMBAT_CONFIG.RANGES.RADAR_RANGE;

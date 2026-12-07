@@ -139,4 +139,54 @@ describe('StrikeRewardService', () => {
     expect(settlement.totalWaves).toBe(3);
     expect(mockWorkshopStore.recordCombatStats).toHaveBeenCalledTimes(2);
   });
+
+  /**
+   * WHY: StrikeReport renders per-drone outcome rows distinguishing WITHDRAWN from DESTROYED.
+   */
+  it('should record droneOutcomes with WITHDRAWN and DESTROYED statuses', () => {
+    const withdrawnDrone = statsService.createPlayerCombatEntity(
+      { ...DEFAULT_SHURIKEN, id: 'shuriken-01', name: 'Alpha' },
+      [],
+      { x: 200, y: 720 }
+    );
+    withdrawnDrone.squadRole = 'MASTER';
+    withdrawnDrone.stats.hp = 12;
+    withdrawnDrone.state = 'WITHDRAWN';
+
+    const destroyedDrone = statsService.createPlayerCombatEntity(
+      { ...DEFAULT_SHURIKEN, id: 'shuriken-02', name: 'Beta' },
+      [],
+      { x: 400, y: 720 }
+    );
+    destroyedDrone.squadRole = 'SLAVE';
+    destroyedDrone.stats.hp = 0;
+
+    const settlement = service.settleStrike(
+      sampleMission,
+      false,
+      25,
+      [withdrawnDrone, destroyedDrone],
+      'Zenith',
+      { wavesCleared: 0, totalWaves: 1 }
+    );
+
+    expect(settlement.droneOutcomes).toEqual([
+      {
+        id: 'shuriken-01',
+        name: 'Alpha',
+        squadRole: 'MASTER',
+        hp: 12,
+        maxHp: 80,
+        status: 'WITHDRAWN'
+      },
+      {
+        id: 'shuriken-02',
+        name: 'Beta',
+        squadRole: 'SLAVE',
+        hp: 0,
+        maxHp: 80,
+        status: 'DESTROYED'
+      }
+    ]);
+  });
 });

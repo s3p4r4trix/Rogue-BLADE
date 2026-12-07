@@ -8,6 +8,7 @@ import { MissionStore } from '../services/mission.store';
 import { PlayerStore } from '../services/player.store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
+import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
 
 @Component({
   selector: 'app-liberation-strike',
@@ -26,7 +27,7 @@ import { WorkshopStore } from '../services/workshop.store';
               <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-red-400">
                 LIBERATION STRIKE
               </h1>
-              <p class="text-xs text-red-500 uppercase">Select Contract &amp; Deploy Drone</p>
+              <p class="text-xs text-red-500 uppercase">Select Contract &amp; Deploy Squad</p>
             </div>
           </div>
         </header>
@@ -43,11 +44,22 @@ import { WorkshopStore } from '../services/workshop.store';
                 <div class="p-3 border space-y-2"
                      [ngClass]="status.isFit ? 'border-green-700 bg-green-950/20' : 'border-red-800 bg-black/60'">
                   <div class="flex justify-between items-center gap-2">
-                    <span class="font-bold text-sm"
-                          [ngClass]="status.isFit ? 'text-green-300' : 'text-red-300'">
-                      {{ status.shuriken.name }}
-                    </span>
-                    <span class="text-xs font-bold uppercase px-2 py-0.5 border"
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="font-bold text-sm truncate"
+                            [ngClass]="status.isFit ? 'text-green-300' : 'text-red-300'">
+                        {{ status.shuriken.name }}
+                      </span>
+                      <span data-testid="preflight-role"
+                            class="text-[10px] font-bold uppercase px-1.5 py-0.5 border shrink-0"
+                            [ngClass]="status.shuriken.coordinationMode === 'MASTER'
+                              ? 'border-amber-600 text-amber-300'
+                              : status.shuriken.coordinationMode === 'SLAVE'
+                                ? 'border-purple-600 text-purple-300'
+                                : 'border-cyan-700 text-cyan-300'">
+                        {{ roleShortLabel[status.shuriken.coordinationMode] }}
+                      </span>
+                    </div>
+                    <span class="text-xs font-bold uppercase px-2 py-0.5 border shrink-0"
                           [ngClass]="status.isFit ? 'text-green-400 border-green-700' : 'text-red-400 border-red-800'">
                       {{ status.isFit ? 'READY' : 'UNFIT' }}
                     </span>
@@ -61,6 +73,7 @@ import { WorkshopStore } from '../services/workshop.store';
                       Gambits
                     </button>
                     <a routerLink="/hardware"
+                       (click)="configureHardware(status.shuriken.id)"
                        class="flex-1 py-2 text-xs border border-blue-700 text-blue-300 hover:bg-blue-900/30 uppercase text-center min-h-[38px] inline-flex items-center justify-center">
                       Hardware
                     </a>
@@ -74,7 +87,7 @@ import { WorkshopStore } from '../services/workshop.store';
                  [ngClass]="isLaunchReady() ? 'text-green-400' : 'text-red-400 font-bold'">
                 {{
                   isLaunchReady()
-                    ? 'Drone verified for autonomous deployment.'
+                    ? 'Squad verified for autonomous deployment.'
                     : 'Assign >= 1 valid Gambit and valid hardware weight <= 999.'
                 }}
               </p>
@@ -105,16 +118,23 @@ import { WorkshopStore } from '../services/workshop.store';
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               @for (contract of availableContracts(); track contract.id) {
                 @let preview = getScaledEnemyPreview(contract);
+                @let waves = contract.totalWaves ?? 1;
                 <div (click)="selectContract(contract)"
                      class="bg-[#050110] border-2 p-4 flex flex-col gap-3 cursor-pointer transition-colors"
                      [ngClass]="selectedContract()?.id === contract.id
                        ? 'border-red-400 bg-[#0b041c]'
                        : 'border-red-900/40 hover:border-red-700'">
                   <div class="flex justify-between items-center gap-2">
-                    <span class="px-2 py-0.5 text-xs font-bold uppercase border border-red-500/50 text-red-300">
-                      {{ contract.difficulty }}
-                    </span>
-                    <span class="text-xs text-gray-400">{{ contract.durationSeconds }}s</span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-2 py-0.5 text-xs font-bold uppercase border border-red-500/50 text-red-300">
+                        {{ contract.difficulty }}
+                      </span>
+                      <span data-testid="contract-wave-count"
+                            class="px-2 py-0.5 text-xs font-bold uppercase border border-amber-500/50 text-amber-300">
+                        {{ waves }} {{ waves === 1 ? 'WAVE' : 'WAVES' }}
+                      </span>
+                    </div>
+                    <span class="text-xs text-gray-400 shrink-0">{{ contract.durationSeconds }}s</span>
                   </div>
 
                   <div>
@@ -169,6 +189,7 @@ export class LiberationStrike {
   private readonly router = inject(Router);
 
   protected readonly maxWeight = COMBAT_CONFIG.PHYSICS.MAX_DEPLOYABLE_WEIGHT;
+  protected readonly roleShortLabel = SQUAD_ROLE_SHORT_LABEL;
 
   readonly availableContracts = this.missionStore.availableContracts;
   readonly selectedContract = signal<MissionContract | null>(null);
@@ -219,6 +240,11 @@ export class LiberationStrike {
   configureShuriken(shurikenId: string): void {
     this.workshopStore.setActiveShuriken(shurikenId);
     this.router.navigate(['/routine']);
+  }
+
+  /** Selects the clicked drone bay before navigating to Hardware Workshop. */
+  configureHardware(shurikenId: string): void {
+    this.workshopStore.setActiveShuriken(shurikenId);
   }
 
   deploySwarm(): void {

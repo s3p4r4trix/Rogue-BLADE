@@ -69,6 +69,18 @@ export interface GambitTickResult {
 }
 
 /**
+ * Per-drone lifecycle snapshot recorded in post-battle settlement telemetry.
+ */
+export interface DroneOutcome {
+  id: string;
+  name: string;
+  squadRole: SquadRole;
+  hp: number;
+  maxHp: number;
+  status: 'ACTIVE' | 'WITHDRAWN' | 'DESTROYED';
+}
+
+/**
  * Post-combat reward settlement snapshot returned to StrikeReport.
  */
 export interface StrikeSettlement {
@@ -83,6 +95,7 @@ export interface StrikeSettlement {
   enemyName: string;
   wavesCleared?: number;
   totalWaves?: number;
+  droneOutcomes?: DroneOutcome[];
 }
 
 /**

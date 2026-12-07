@@ -20,13 +20,6 @@ This document tracks **only unfinished** development milestones and the locked c
 - **Multi-Enemy Encounters:** Refactor `CombatStore` from singular `enemyEntity` to `enemyEntities[]` with Tiered Sequential Waves (Tier I: 1 wave of 1–2 hostiles; Tier II+: 2–3 waves of mixed Zenith squads).
 - **Squad-Only Emergency Withdrawal:** Automatic `< 20%` HP `FLEEING` -> `WITHDRAWN` triggers only while `>= 2` active player drones remain; the last active drone fights to `0 HP` under player Gambits. Withdrawn drones exit safely at the arena edge; defeat occurs at `0` active drones.
 
-### Wave 4: Mobile-First Squad UI & Telemetry
-- [ ] Display wave count (`1–3 WAVES`) clearly on mission contract cards in `LiberationStrike`.
-- [ ] Add Drone Bay switcher, Semi-AI slot, and `SOLO` / `MASTER` / `SLAVE` link controls to `HardwareWorkshop` and `RoutineCompiler`.
-- [ ] Add Drone Bay 2–5 unlock cards and Semi-AI research items to `GenesisChamber`.
-- [ ] Update `CombatArenaComponent` and `ArenaRendererService` to render up to 5 player drones, multi-enemy squads, Master/Slave tether/role indicators, Chaos/Withdrawn states, and a compact Wave counter (`WAVE X/Y`).
-- [ ] Update `CombatTelemetryPanel` and `StrikeReport` to display compact multi-drone and multi-hostile vitals cleanly at `375x812` and desktop without horizontal overflow.
-
 ### Wave 5: Tests & Verification
 - [ ] Add Vitest unit tests covering Semi-AI stats, `iffAccuracy` fallback, `5s` Chaos Mode, `trig_ally_critical`, `act_focus_master_target`, squad-only `< 20%` withdrawal, multi-enemy wave transitions, and Bay 2–5 persistence.
 - [ ] Audit all `.ts` files under `src/` for `< 500L` compliance, zero dead symbols, and 100% research unlock coverage.

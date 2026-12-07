@@ -1,9 +1,10 @@
 # Routine Compiler (Rogue OS)
 
-Routine Compiler lets a player build, reorder, clear, and delete priority-ordered `IF Condition -> THEN Action` Gambit slots within the equipped Processor's capacity and upload them to the active drone.
+Routine Compiler lets a player switch between Drone Bays 1–5, adjust Semi-AI and `SOLO` / `MASTER` / `SLAVE` links, and build, reorder, clear, and delete priority-ordered `IF Condition -> THEN Action` Gambit slots within the equipped Processor's capacity and upload them to the active drone.
 
 ## Sub-features
 
+- `routine-bay-switcher` shares the `BAY 1`–`BAY 5`, `Semi-AI Module`, and `SOLO` / `MASTER` / `SLAVE` controls above the Gambit stack.
 - `routine-edit-slot` changes `IF Condition` and `THEN Action` dropdowns and updates the System Reference inspector.
 - `routine-reorder-and-delete` moves slots up/down (`▲`/`▼`), clears (`CLR`), or removes (`DEL`) slots and re-numbers priorities (`P1`, `P2`, ...).
 - `routine-capacity-gate` disables `+ Allocate Priority Slot` when `routines.length === processorCapacity`.

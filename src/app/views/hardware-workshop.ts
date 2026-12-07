@@ -1,7 +1,16 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  viewChild
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { DroneDiagnosticsPanel } from '../components/drone-diagnostics-panel';
+import { SquadBayControls } from '../components/squad-bay-controls';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { CyberOption, Shuriken } from '../models/hardware-model';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
@@ -10,7 +19,7 @@ import { WorkshopStore } from '../services/workshop.store';
 @Component({
   selector: 'app-hardware-workshop',
   standalone: true,
-  imports: [CommonModule, RouterLink, DroneDiagnosticsPanel],
+  imports: [CommonModule, RouterLink, DroneDiagnosticsPanel, SquadBayControls],
   template: `
     <div class="min-h-screen text-blue-300 p-4 sm:p-6 font-mono">
       <div class="max-w-7xl mx-auto space-y-6">
@@ -25,7 +34,7 @@ import { WorkshopStore } from '../services/workshop.store';
               <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-blue-400">
                 HARDWARE // WORKSHOP
               </h1>
-              <p class="text-xs text-blue-600">Solo Drone Assembly &amp; Tuning</p>
+              <p class="text-xs text-blue-600">Squad Drone Assembly &amp; Tuning</p>
             </div>
           </div>
 
@@ -41,6 +50,8 @@ import { WorkshopStore } from '../services/workshop.store';
             </button>
           </div>
         </header>
+
+        <app-squad-bay-controls />
 
         @if (activeShuriken(); as shuriken) {
           <section class="bg-[#030014]/95 border border-blue-900/50 p-4 sm:p-6 space-y-6 neuro-panel">
@@ -197,6 +208,18 @@ export class HardwareWorkshop {
   readonly inventory = HARDWARE_INVENTORY;
   readonly activeShuriken = this.workshopStore.activeShuriken;
   readonly unlockedCount = computed(() => this.workshopStore.unlockedComponentIds().length);
+  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+
+  constructor() {
+    // Sync DOM input directly so switching between identically named bays clears unsaved text.
+    effect(() => {
+      const shuriken = this.activeShuriken();
+      const inputEl = this.nameInput()?.nativeElement;
+      if (shuriken && inputEl) {
+        inputEl.value = shuriken.name;
+      }
+    });
+  }
 
   readonly activeShurikenStats = computed(() => {
     const shuriken = this.activeShuriken();
@@ -207,9 +230,13 @@ export class HardwareWorkshop {
       : null;
   });
 
-  readonly isDeployable = computed(
-    () => this.workshopStore.isFleetValid() && !!this.activeShurikenStats()?.isDeployable
-  );
+  /** Fleet-level deployability invariant to which bay tab is currently inspected. */
+  readonly isDeployable = computed(() => {
+    const fleet = this.workshopStore.availableShurikens();
+    return fleet.some(
+      (shuriken) => this.statsService.calculateStats(shuriken, { fleet }).isDeployable
+    );
+  });
 
   readonly formDesignOptions = computed<CyberOption[]>(() =>
     this.getUnlocked(this.inventory.formDesigns, this.activeShuriken()?.formDesign?.id).map((c) => ({
@@ -275,8 +302,13 @@ export class HardwareWorkshop {
   });
 
   rename(id: string, newName: string): void {
-    if (newName.trim()) {
-      this.workshopStore.renameShuriken(id, newName.trim());
+    const trimmed = newName.trim();
+    if (trimmed) {
+      this.workshopStore.renameShuriken(id, trimmed);
+    }
+    const inputEl = this.nameInput()?.nativeElement;
+    if (inputEl) {
+      inputEl.value = trimmed || this.activeShuriken()?.name || '';
     }
   }
 

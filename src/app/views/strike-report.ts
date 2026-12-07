@@ -8,6 +8,8 @@ import { CombatStore } from '../services/combat-store';
 import { MissionStore } from '../services/mission.store';
 import { StrikeRewardService } from '../services/strike-reward.service';
 import { WorkshopStore } from '../services/workshop.store';
+import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
+import { getBayNumber } from '../utils/squad-link.utils';
 
 @Component({
   selector: 'app-strike-report',
@@ -69,7 +71,7 @@ import { WorkshopStore } from '../services/workshop.store';
                   {{ result.success ? 'STRIKE VICTORY // TARGET NEUTRALIZED' : 'STRIKE FAILED // EMERGENCY SALVAGE' }}
                 </h2>
                 <p class="text-xs text-gray-300">
-                  Target: {{ result.enemyName }} | Duration: {{ result.durationSeconds.toFixed(1) }}s | Drone Hull: {{ result.hullRemaining }} / {{ result.maxHull }}
+                  Target: {{ result.enemyName }} | Duration: {{ result.durationSeconds.toFixed(1) }}s | Squad Hull: {{ result.hullRemaining }} / {{ result.maxHull }} | Waves: {{ result.wavesCleared ?? 0 }}/{{ result.totalWaves ?? 1 }}
                 </p>
               </div>
             </div>
@@ -93,6 +95,35 @@ import { WorkshopStore } from '../services/workshop.store';
               <p class="text-xs text-cyan-300">
                 Auto-Scrap converted {{ result.convertedPolymerToScrap }} Polymer into Scrap.
               </p>
+            }
+
+            @if (result.droneOutcomes && result.droneOutcomes.length > 0) {
+              <div data-testid="settlement-outcomes"
+                   class="bg-black/50 border border-white/10 p-3 rounded space-y-1.5">
+                <div class="text-xs font-bold uppercase text-gray-400">Squad Outcome</div>
+                @for (outcome of result.droneOutcomes; track outcome.id; let idx = $index) {
+                  <div data-testid="outcome-row"
+                       class="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 items-center text-xs">
+                    <span class="px-1.5 py-0.5 text-[10px] font-bold border border-cyan-800 text-cyan-300">
+                      B{{ getBayNum(outcome.id, idx) }}
+                    </span>
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="font-bold text-white truncate">{{ outcome.name }}</span>
+                      <span class="text-[10px] px-1 border border-white/20 text-gray-300 shrink-0">
+                        {{ roleShortLabel[outcome.squadRole] }}
+                      </span>
+                    </div>
+                    <span class="font-mono font-bold shrink-0"
+                          [ngClass]="outcome.status === 'ACTIVE'
+                            ? 'text-green-400'
+                            : outcome.status === 'WITHDRAWN'
+                              ? 'text-gray-400'
+                              : 'text-red-400'">
+                      {{ outcome.status }} {{ outcome.hp }}/{{ outcome.maxHp }}
+                    </span>
+                  </div>
+                }
+              </div>
             }
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
@@ -137,6 +168,7 @@ export class StrikeReport implements OnInit {
   private readonly rewardService = inject(StrikeRewardService);
   readonly combatStore = inject(CombatStore);
 
+  protected readonly roleShortLabel = SQUAD_ROLE_SHORT_LABEL;
   readonly mission = this.missionStore.activeStrikeMission;
   readonly shurikens = this.workshopStore.availableShurikens;
   readonly showOverlays = signal<boolean>(false);
@@ -176,6 +208,10 @@ export class StrikeReport implements OnInit {
     this.missionStore.refreshContracts();
     this.missionStore.clearStrike();
     this.router.navigate([route]);
+  }
+
+  getBayNum(id: string, fallbackIndex: number): number {
+    return getBayNumber(id, fallbackIndex);
   }
 
   formatTime(totalSeconds: number): string {

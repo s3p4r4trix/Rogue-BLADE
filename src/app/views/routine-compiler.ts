@@ -4,13 +4,14 @@ import { RouterLink } from '@angular/router';
 import { CompilerConsole } from '../components/compiler-console';
 import { GambitSlot } from '../components/gambit-slot';
 import { Inventory } from '../components/inventory';
+import { SquadBayControls } from '../components/squad-bay-controls';
 import { PlayerStore } from '../services/player.store';
 import { WorkshopStore } from '../services/workshop.store';
 
 @Component({
   selector: 'app-routine-compiler',
   standalone: true,
-  imports: [CommonModule, RouterLink, Inventory, GambitSlot, CompilerConsole],
+  imports: [CommonModule, RouterLink, Inventory, GambitSlot, CompilerConsole, SquadBayControls],
   template: `
     <div class="min-h-screen p-4 sm:p-6 font-mono text-green-300">
       <div class="max-w-7xl mx-auto space-y-5">
@@ -36,6 +37,8 @@ import { WorkshopStore } from '../services/workshop.store';
             HARDWARE WORKSHOP
           </a>
         </header>
+
+        <app-squad-bay-controls />
 
         <!-- Mobile Tab Switcher (< lg) -->
         <div class="grid grid-cols-2 gap-2 lg:hidden">

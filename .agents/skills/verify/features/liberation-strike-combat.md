@@ -1,13 +1,13 @@
 # Liberation Strike & Combat Arena
 
-Liberation Strike lets a player inspect squad readiness, pick a tiered bounty contract, watch their autonomous Smart-Shuriken fight inside the 2D Canvas arena, and collect Credits, Polymer, and Scrap salvage.
+Liberation Strike lets a player inspect squad readiness (`SOLO` / `MSTR` / `SLV`), pick a tiered bounty contract showing `1 WAVE`–`3 WAVES`, watch up to 5 autonomous Smart-Shurikens fight multi-wave Zenith squads inside the 2D Canvas arena, and collect Credits, Polymer, and Scrap salvage with per-drone `Squad Outcome` details.
 
 ## Sub-features
 
-- `strike-contract-select` displays Pre-Flight readiness and active contracts on `/liberation` and enables `[ DEPLOY STRIKE ]` once a contract is chosen.
-- `strike-arena-controls` renders the 800x800 2D Canvas on `/strike-report` and toggles `SPEED: 1X`/`2X`, `OVERLAYS: OFF`/`ON`, and `PAUSE`/`RESUME`.
-- `strike-wave-telemetry` shows live `WAVE X/Y` hostile vitals, drone hull/energy, and timestamped combat logs in Tactical Telemetry.
-- `strike-settlement-salvage` settles victory or `RETREAT` into the post-battle Settlement card and persists earned Credits/Scrap in TopBar and `rogueBlade_resources`.
+- `strike-contract-select` displays Pre-Flight readiness (with role chips) and `1 WAVE` / `2 WAVES` / `3 WAVES` contract cards on `/liberation` and enables `[ DEPLOY STRIKE ]` once a contract is chosen.
+- `strike-arena-controls` renders the 800x800 2D Canvas on `/strike-report` with `WAVE X/Y` and `SQUAD x/y` HUD chips, and toggles `SPEED: 1X`/`2X`, `OVERLAYS: OFF`/`ON`, and `PAUSE`/`RESUME`.
+- `strike-wave-telemetry` shows compact `Hostile Targets` (`H1`–`H3`) and `Squad Vitals` (`B1`–`B5`, role, HP/SH/EN) plus timestamped combat logs in Tactical Telemetry.
+- `strike-settlement-salvage` settles victory or `RETREAT` into the post-battle Settlement card (`Squad Hull:`, `Waves:`, and `Squad Outcome` rows) and persists earned Credits/Scrap in TopBar and `rogueBlade_resources`.
 
 ## How to get to it (user POV)
 

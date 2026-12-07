@@ -1,14 +1,17 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ResearchProjectCard } from '../components/research-project-card';
+import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { ResearchProject } from '../models/research-model';
 import { PlayerStore } from '../services/player.store';
 import { ResearchService } from '../services/research.service';
+import { WorkshopStore } from '../services/workshop.store';
 
 @Component({
   selector: 'app-genesis-chamber',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, ResearchProjectCard],
   template: `
     <div class="min-h-screen text-purple-300 p-4 sm:p-6 font-mono">
       <div class="max-w-7xl mx-auto space-y-6">
@@ -66,75 +69,55 @@ import { ResearchService } from '../services/research.service';
             }
           </section>
 
-          <!-- Reverse Engineering Queue -->
-          <section class="lg:col-span-8 bg-[#030014]/95 border border-purple-900/50 p-5 neuro-panel space-y-4">
-            <div class="flex flex-wrap justify-between items-center gap-2 border-b border-purple-800 pb-2">
-              <h2 class="text-base text-purple-400 font-bold uppercase tracking-wider">
-                Blueprint Queue ({{ completedCount() }} / {{ projects().length }})
-              </h2>
-            </div>
+          <!-- Squad Expansion & Reverse Engineering Queue -->
+          <div class="lg:col-span-8 space-y-6">
+            <section data-testid="squad-expansion"
+                     class="bg-[#030014]/95 border border-purple-900/50 p-5 neuro-panel space-y-4">
+              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-purple-800 pb-2">
+                <h2 class="text-base text-purple-400 font-bold uppercase tracking-wider">
+                  SQUAD EXPANSION // DRONE BAYS &amp; SEMI-AI ({{ squadCompletedCount() }}/{{ squadProjects().length }})
+                </h2>
+                <span class="text-xs font-bold text-cyan-300">
+                  Active Bays: {{ workshopStore.unlockedBayCount() }} / 5
+                </span>
+              </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              @for (project of projects(); track project.id) {
-                @let prereqsMet = research.arePrerequisitesMet(project);
-                <div class="p-4 border flex flex-col gap-3"
-                     [ngClass]="{
-                       'border-green-700 bg-green-950/15': project.isCompleted,
-                       'border-purple-400 bg-purple-950/20': project.isStarted,
-                       'border-purple-800/70 bg-black/70': !project.isStarted && !project.isCompleted && prereqsMet,
-                       'border-gray-800 bg-black/40 opacity-60': !project.isCompleted && !prereqsMet
-                     }">
-                  <div class="flex justify-between items-center gap-2">
-                    <span class="text-xs font-bold px-2 py-0.5 border uppercase"
-                          [ngClass]="project.isCompleted ? 'border-green-600 text-green-400' : 'border-purple-700 text-purple-300'">
-                      {{ project.isCompleted ? 'UNLOCKED' : project.category }}
-                    </span>
-                    <span class="text-xs text-purple-400">{{ project.timeToCompleteSeconds }}s</span>
-                  </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @for (project of squadProjects(); track project.id) {
+                  <app-research-project-card
+                    [project]="project"
+                    [prereqsMet]="research.arePrerequisitesMet(project)"
+                    [canAfford]="canAfford(project)"
+                    [decoderBusy]="!!activeProjectId()"
+                    [prereqLabels]="getPrereqLabels(project)"
+                    [resources]="playerStore.resources()"
+                    [statLine]="getSquadStatLine(project)"
+                    (decode)="startResearch($event)" />
+                }
+              </div>
+            </section>
 
-                  <div>
-                    <h3 class="text-sm font-bold text-white uppercase">{{ project.name }}</h3>
-                    <p class="text-xs text-gray-300 mt-1">{{ project.description }}</p>
-                  </div>
+            <section class="bg-[#030014]/95 border border-purple-900/50 p-5 neuro-panel space-y-4">
+              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-purple-800 pb-2">
+                <h2 class="text-base text-purple-400 font-bold uppercase tracking-wider">
+                  Blueprint Queue ({{ blueprintCompletedCount() }} / {{ blueprintProjects().length }})
+                </h2>
+              </div>
 
-                  @if (!prereqsMet && !project.isCompleted) {
-                    <p class="text-xs text-yellow-400">
-                      Requires: {{ getPrereqLabels(project) }}
-                    </p>
-                  }
-
-                  <div class="mt-auto pt-3 border-t border-purple-900/30">
-                    @if (!project.isCompleted && !project.isStarted) {
-                      <div class="grid grid-cols-3 gap-2 mb-3 text-xs text-center">
-                        <div [ngClass]="playerStore.resources().polymer >= project.costPolymer ? 'text-blue-300' : 'text-red-400'">
-                          PLY {{ project.costPolymer }}
-                        </div>
-                        <div [ngClass]="playerStore.resources().scrap >= project.costScrap ? 'text-orange-300' : 'text-red-400'">
-                          SCR {{ project.costScrap }}
-                        </div>
-                        <div [ngClass]="playerStore.resources().credits >= project.costCredits ? 'text-yellow-300' : 'text-red-400'">
-                          CR {{ project.costCredits }}
-                        </div>
-                      </div>
-                      <button (click)="startResearch(project.id)"
-                              [disabled]="!prereqsMet || !canAfford(project) || !!activeProjectId()"
-                              class="w-full py-2.5 bg-purple-900/40 border border-purple-500 text-purple-200 uppercase text-xs font-bold hover:bg-purple-600 hover:text-black disabled:opacity-40 disabled:cursor-not-allowed min-h-[40px]">
-                        {{ !prereqsMet ? 'PREREQUISITE LOCKED' : activeProjectId() ? 'DECODER BUSY' : 'DECODE BLUEPRINT' }}
-                      </button>
-                    } @else if (project.isStarted) {
-                      <div class="text-center py-2 text-purple-300 text-xs font-bold uppercase animate-pulse">
-                        Decoding ({{ project.progressPercent.toFixed(0) }}%)...
-                      </div>
-                    } @else {
-                      <div class="text-center py-2 text-green-400 text-xs font-bold uppercase border border-green-800/50 bg-green-950/20">
-                        Available in Workshop
-                      </div>
-                    }
-                  </div>
-                </div>
-              }
-            </div>
-          </section>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @for (project of blueprintProjects(); track project.id) {
+                  <app-research-project-card
+                    [project]="project"
+                    [prereqsMet]="research.arePrerequisitesMet(project)"
+                    [canAfford]="canAfford(project)"
+                    [decoderBusy]="!!activeProjectId()"
+                    [prereqLabels]="getPrereqLabels(project)"
+                    [resources]="playerStore.resources()"
+                    (decode)="startResearch($event)" />
+                }
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -144,6 +127,7 @@ import { ResearchService } from '../services/research.service';
 export class GenesisChamber {
   readonly research = inject(ResearchService);
   readonly playerStore = inject(PlayerStore);
+  readonly workshopStore = inject(WorkshopStore);
 
   readonly projects = this.research.projects;
   readonly activeProjectId = this.research.activeProjectId;
@@ -152,9 +136,40 @@ export class GenesisChamber {
     this.projects().find((project) => project.id === this.activeProjectId())
   );
 
-  readonly completedCount = computed(
-    () => this.projects().filter((project) => project.isCompleted).length
+  readonly squadProjects = computed(() => {
+    const squad = this.projects().filter(
+      (project) =>
+        project.unlockedBayNumber !== undefined || project.unlockedComponentId?.startsWith('semi-')
+    );
+    return [...squad].sort((a, b) => {
+      const aBay = a.unlockedBayNumber ?? Number.MAX_SAFE_INTEGER;
+      const bBay = b.unlockedBayNumber ?? Number.MAX_SAFE_INTEGER;
+      return aBay - bBay;
+    });
+  });
+
+  readonly blueprintProjects = computed(() =>
+    this.projects().filter(
+      (project) =>
+        project.unlockedBayNumber === undefined && !project.unlockedComponentId?.startsWith('semi-')
+    )
   );
+
+  readonly squadCompletedCount = computed(
+    () => this.squadProjects().filter((project) => project.isCompleted).length
+  );
+
+  readonly blueprintCompletedCount = computed(
+    () => this.blueprintProjects().filter((project) => project.isCompleted).length
+  );
+
+  /** Formats Semi-AI stat highlights so players can compare IFF and reaction scaling before decoding. */
+  getSquadStatLine(project: ResearchProject): string | null {
+    if (!project.unlockedComponentId?.startsWith('semi-')) return null;
+    const semiAI = HARDWARE_INVENTORY.semiAIs.find((ai) => ai.id === project.unlockedComponentId);
+    if (!semiAI) return null;
+    return `IFF ${semiAI.iffAccuracy}% | Reaction x${semiAI.reactionTimeMult}`;
+  }
 
   canAfford(project: ResearchProject): boolean {
     const resources = this.playerStore.resources();
