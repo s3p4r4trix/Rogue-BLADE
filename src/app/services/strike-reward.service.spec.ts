@@ -1,0 +1,105 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MissionContract } from '../models/mission-model';
+import { PlayerStore } from './player.store';
+import { ScrapFilterService } from './scrap-filter.service';
+import { ShurikenStatsService } from './shuriken-stats.service';
+import { DEFAULT_SHURIKEN } from '../data/hardware-inventory.data';
+import { StrikeRewardService } from './strike-reward.service';
+import { WorkshopStore } from './workshop.store';
+
+describe('StrikeRewardService', () => {
+  let service: StrikeRewardService;
+  let mockPlayerStore: any;
+  let mockWorkshopStore: any;
+  const statsService = new ShurikenStatsService();
+
+  const sampleMission: MissionContract = {
+    id: 'm1',
+    targetName: 'Zenith Outpost',
+    description: 'Test mission',
+    difficulty: 'Tier I (Low)',
+    durationSeconds: 60,
+    expectedResistance: 'Light',
+    enemyTypeId: 'SCYTHE_DRONE',
+    potentialLoot: {
+      polymerMin: 80,
+      polymerMax: 80,
+      scrapMin: 100,
+      scrapMax: 100,
+      creditsBonus: 200
+    }
+  };
+
+  beforeEach(() => {
+    mockPlayerStore = {
+      autoScrapTier: vi.fn(() => 0),
+      addResources: vi.fn(),
+      incrementSuccessfulRuns: vi.fn(),
+      incrementFailedRuns: vi.fn()
+    };
+
+    mockWorkshopStore = {
+      recordCombatStats: vi.fn()
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        StrikeRewardService,
+        ScrapFilterService,
+        { provide: PlayerStore, useValue: mockPlayerStore },
+        { provide: WorkshopStore, useValue: mockWorkshopStore }
+      ]
+    });
+
+    service = TestBed.inject(StrikeRewardService);
+  });
+
+  /**
+   * WHY: Victory must grant contract loot to PlayerStore, apply Auto-Scrap conversion when active,
+   * increment successfulRuns, and record drone combat telemetry.
+   */
+  it('should award contract loot, apply Auto-Scrap conversion, and record stats on Victory', () => {
+    mockPlayerStore.autoScrapTier.mockReturnValue(2); // 50% Polymer -> Scrap
+    const playerEntity = statsService.createPlayerCombatEntity(
+      { ...DEFAULT_SHURIKEN, id: 's1', name: 'Drone' },
+      [],
+      { x: 100, y: 700 }
+    );
+    playerEntity.stats.hp = 60;
+
+    const settlement = service.settleStrike(sampleMission, true, 18.4, playerEntity, 'Scythe');
+
+    expect(settlement.success).toBe(true);
+    expect(settlement.polymerEarned).toBe(40); // 80 * 0.5
+    expect(settlement.scrapEarned).toBe(140); // 100 + 40 converted
+    expect(settlement.convertedPolymerToScrap).toBe(40);
+    expect(settlement.creditsEarned).toBe(200);
+    expect(mockPlayerStore.addResources).toHaveBeenCalledWith({
+      polymer: 40,
+      scrap: 140,
+      credits: 200
+    });
+    expect(mockPlayerStore.incrementSuccessfulRuns).toHaveBeenCalledTimes(1);
+    expect(mockWorkshopStore.recordCombatStats).toHaveBeenCalledWith('s1', {
+      enemiesKilled: 1,
+      lostHealth: 20,
+      timeOnline: 18
+    });
+  });
+
+  /**
+   * WHY: Early-game defeat must still yield partial Scrap and Credits salvage so players
+   * with zero starting resources can never get permanently soft-locked out of Genesis upgrades.
+   */
+  it('should award partial salvage floor and increment failedRuns on Defeat', () => {
+    const settlement = service.settleStrike(sampleMission, false, 30, undefined, 'Scythe');
+
+    expect(settlement.success).toBe(false);
+    expect(settlement.polymerEarned).toBe(0);
+    expect(settlement.scrapEarned).toBe(25); // 100 * 0.25
+    expect(settlement.creditsEarned).toBe(30); // 200 * 0.15
+    expect(mockPlayerStore.incrementFailedRuns).toHaveBeenCalledTimes(1);
+    expect(mockWorkshopStore.recordCombatStats).not.toHaveBeenCalled();
+  });
+});

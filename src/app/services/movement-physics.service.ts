@@ -130,7 +130,10 @@ export class MovementPhysicsService {
     deltaTime: number
   ): CombatEntity {
     // Incorporate structural weight penalty: mass reduces effective acceleration force
-    const weightFactor = Math.max(0, 1 - entity.stats.weight / COMBAT_CONFIG.PHYSICS.MAX_DEPLOYABLE_WEIGHT);
+    const weightFactor = Math.max(
+      0,
+      1 - entity.stats.weight / COMBAT_CONFIG.PHYSICS.WEIGHT_SCALE_DIVISOR
+    );
     const effectiveAcceleration = entity.stats.acceleration * weightFactor;
 
     // Linear interpolation of current velocity towards target steered velocity

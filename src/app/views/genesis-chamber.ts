@@ -1,165 +1,178 @@
-import { Component, ChangeDetectionStrategy, inject, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ResearchService } from '../services/research.service';
-import { PlayerStore } from '../services/player.store';
 import { ResearchProject } from '../models/research-model';
+import { PlayerStore } from '../services/player.store';
+import { ResearchService } from '../services/research.service';
 
 @Component({
   selector: 'app-genesis-chamber',
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-    <div class="min-h-screen text-purple-300 p-8 font-mono relative">
-      <header class="mb-6 flex justify-between items-end border-b-2 border-purple-800 pb-2">
-        <div class="flex items-center gap-4">
-          <a routerLink="/hub" class="text-purple-500 border border-purple-800 hover:bg-purple-900/50 px-3 py-1 font-mono text-sm uppercase transition-colors">
-              < BACK_TO_HUB
-          </a>
-          <div>
-            <h1 class="text-2xl font-bold tracking-widest text-purple-400 drop-shadow-[0_0_5px_rgba(192,132,252,0.5)]">
+    <div class="min-h-screen text-purple-300 p-4 sm:p-6 font-mono">
+      <div class="max-w-7xl mx-auto space-y-6">
+        <header class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-purple-800 pb-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <a routerLink="/hub"
+               class="text-purple-400 border border-purple-800 hover:bg-purple-900/50 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
+              &lt; BACK_TO_HUB
+            </a>
+            <div>
+              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-purple-400">
                 GENESIS CHAMBER // RESEARCH
-            </h1>
-            <p class="text-sm text-purple-700">Accessing Zenith Technology Databanks</p>
+              </h1>
+              <p class="text-xs text-purple-500">Reverse-Engineer Zenith Tech into Workshop Blueprints</p>
+            </div>
           </div>
-        </div>
-      </header>
-      
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 h-[75vh]">
-        <!-- Active Research -->
-        <div class="lg:col-span-1 bg-[#030014]/95 border border-purple-900/50 p-6 neuro-panel flex flex-col">
-          <h2 class="text-xl text-purple-400 font-bold mb-6 border-b border-purple-800 pb-2 flex items-center gap-2 uppercase tracking-widest">
-            <span class="text-purple-700">|</span> CURRENT_PROJECT
-          </h2>
 
-          @if (activeProject(); as project) {
-            <div class="flex-1 flex flex-col justify-center animate-in fade-in duration-500">
-               <div class="text-6xl text-purple-400 mb-8 text-center animate-spin-slow">⚛</div>
-               <h3 class="text-2xl font-black text-white text-center mb-2 uppercase">{{ project.name }}</h3>
-               <p class="text-xs text-purple-600 text-center mb-10 italic">"{{ project.description }}"</p>
-               
-               <div class="space-y-2">
-                 <div class="flex justify-between text-[10px] uppercase font-bold text-purple-500 tracking-tighter">
-                   <span>Processing_Logic</span>
-                   <span>{{ project.progressPercent.toFixed(1) }}%</span>
-                 </div>
-                 <div class="w-full h-4 bg-purple-950/20 border border-purple-900 overflow-hidden relative">
-                    <div class="h-full bg-purple-500 shadow-[0_0_15px_#a855f7] transition-all duration-300" [style.width.%]="project.progressPercent"></div>
-                    <div class="absolute inset-0 flex items-center justify-center mix-blend-difference text-[8px] font-black uppercase">Decoding...</div>
-                 </div>
-               </div>
-            </div>
-          } @else {
-            <div class="flex-1 flex flex-col items-center justify-center opacity-30">
-               <div class="text-6xl text-purple-900 mb-4 font-black">?</div>
-               <p class="text-xs uppercase tracking-[0.2em]">Cores Idle. Select project.</p>
-            </div>
-          }
-        </div>
+          <a routerLink="/hardware"
+             class="bg-blue-900/30 border border-blue-600 text-blue-300 hover:bg-blue-800/50 px-4 py-2 text-xs uppercase font-bold min-h-[40px] inline-flex items-center">
+            WORKSHOP
+          </a>
+        </header>
 
-        <!-- Research Grid -->
-        <div class="lg:col-span-2 bg-[#030014]/95 border border-purple-900/50 p-6 neuro-panel overflow-y-auto">
-          <h2 class="text-xl text-purple-400 font-bold mb-6 border-b border-purple-800 pb-2 flex items-center gap-2 uppercase tracking-widest">
-            <span class="text-purple-700">|</span> REVERSE_ENGINEERING_QUEUE
-          </h2>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Active Project Panel -->
+          <section class="lg:col-span-4 bg-[#030014]/95 border border-purple-900/50 p-5 neuro-panel space-y-4">
+            <h2 class="text-base text-purple-400 font-bold border-b border-purple-800 pb-2 uppercase tracking-wider">
+              Active Decoder
+            </h2>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            @for (project of projects(); track project.id) {
-              <div class="p-4 border transition-all duration-300 relative group overflow-hidden flex flex-col"
-                   [ngClass]="{
-                     'border-purple-500 bg-purple-950/10': project.isStarted || project.isCompleted,
-                     'border-purple-900/30 bg-black opacity-70 hover:opacity-100 hover:border-purple-700': !project.isStarted && !project.isCompleted && canAfford(project),
-                     'border-red-900/20 bg-black opacity-30 grayscale cursor-not-allowed': !project.isStarted && !project.isCompleted && !canAfford(project)
-                   }">
-                
-                <div class="flex justify-between items-start mb-3">
-                   <div class="text-[8px] font-black px-2 py-0.5 border uppercase tracking-widest"
-                        [ngClass]="project.isCompleted ? 'bg-green-900/20 border-green-800 text-green-500' : 'bg-purple-900/20 border-purple-800 text-purple-400'">
-                     {{ project.isCompleted ? 'COMPLETE' : project.category }}
-                   </div>
-                   @if (project.isCompleted) {
-                     <span class="text-green-500 text-sm">✓</span>
-                   }
+            @if (activeProject(); as project) {
+              <div class="space-y-4 py-2">
+                <div class="text-center">
+                  <div class="text-4xl text-purple-400 mb-2">⚛</div>
+                  <h3 class="text-lg font-black text-white uppercase">{{ project.name }}</h3>
+                  <p class="text-xs text-purple-400 mt-1">{{ project.description }}</p>
                 </div>
 
-                <h3 class="text-lg font-bold text-white mb-1 uppercase tracking-tighter">{{ project.name }}</h3>
-                <p class="text-[10px] text-purple-700 mb-4 leading-tight">{{ project.description }}</p>
-
-                <div class="mt-auto pt-4 border-t border-purple-900/20">
-                   @if (!project.isCompleted && !project.isStarted) {
-                     <div class="grid grid-cols-3 gap-2 mb-4">
-                       <div class="text-center" [ngClass]="playerStore.resources().polymer >= project.costPolymer ? 'text-purple-400' : 'text-red-900'">
-                         <div class="text-[7px] uppercase">Poly</div>
-                         <div class="text-xs font-bold">{{ project.costPolymer }}</div>
-                       </div>
-                       <div class="text-center" [ngClass]="playerStore.resources().scrap >= project.costScrap ? 'text-purple-400' : 'text-red-900'">
-                         <div class="text-[7px] uppercase">Scrap</div>
-                         <div class="text-xs font-bold">{{ project.costScrap }}</div>
-                       </div>
-                       <div class="text-center" [ngClass]="playerStore.resources().credits >= project.costCredits ? 'text-purple-400' : 'text-red-900'">
-                         <div class="text-[7px] uppercase">Creds</div>
-                         <div class="text-xs font-bold">{{ project.costCredits }}</div>
-                       </div>
-                     </div>
-                     <button (click)="startResearch(project.id)"
-                             [disabled]="!canAfford(project) || activeProjectId()"
-                             class="w-full py-2 bg-purple-900/30 border border-purple-600 text-purple-400 uppercase text-[10px] font-bold tracking-[0.2em] transition-all hover:bg-purple-600 hover:text-black disabled:opacity-30 disabled:cursor-not-allowed">
-                       [ INITIALIZE ]
-                     </button>
-                   } @else if (project.isStarted) {
-                      <div class="text-center py-2 animate-pulse text-purple-400 text-[10px] font-black uppercase tracking-widest">
-                         In Progress...
-                      </div>
-                   } @else {
-                      <div class="text-center py-2 text-green-500 text-[10px] font-black uppercase tracking-widest border border-green-900/30 bg-green-950/10">
-                         Data Unlocked: {{ project.unlockedComponentId }}
-                      </div>
-                   }
+                <div class="space-y-2">
+                  <div class="flex justify-between text-xs font-bold text-purple-300">
+                    <span>Decoding Blueprint</span>
+                    <span>{{ project.progressPercent.toFixed(0) }}%</span>
+                  </div>
+                  <div class="w-full h-3 bg-purple-950/40 border border-purple-800 overflow-hidden">
+                    <div class="h-full bg-purple-500 transition-all duration-300"
+                         [style.width.%]="project.progressPercent"></div>
+                  </div>
                 </div>
               </div>
+            } @else {
+              <div class="py-8 text-center text-purple-500 space-y-2">
+                <div class="text-3xl font-bold">IDLE</div>
+                <p class="text-xs">Select an unlocked blueprint from the queue to start decoding.</p>
+              </div>
             }
-          </div>
+          </section>
+
+          <!-- Reverse Engineering Queue -->
+          <section class="lg:col-span-8 bg-[#030014]/95 border border-purple-900/50 p-5 neuro-panel space-y-4">
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b border-purple-800 pb-2">
+              <h2 class="text-base text-purple-400 font-bold uppercase tracking-wider">
+                Blueprint Queue ({{ completedCount() }} / {{ projects().length }})
+              </h2>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              @for (project of projects(); track project.id) {
+                @let prereqsMet = research.arePrerequisitesMet(project);
+                <div class="p-4 border flex flex-col gap-3"
+                     [ngClass]="{
+                       'border-green-700 bg-green-950/15': project.isCompleted,
+                       'border-purple-400 bg-purple-950/20': project.isStarted,
+                       'border-purple-800/70 bg-black/70': !project.isStarted && !project.isCompleted && prereqsMet,
+                       'border-gray-800 bg-black/40 opacity-60': !project.isCompleted && !prereqsMet
+                     }">
+                  <div class="flex justify-between items-center gap-2">
+                    <span class="text-xs font-bold px-2 py-0.5 border uppercase"
+                          [ngClass]="project.isCompleted ? 'border-green-600 text-green-400' : 'border-purple-700 text-purple-300'">
+                      {{ project.isCompleted ? 'UNLOCKED' : project.category }}
+                    </span>
+                    <span class="text-xs text-purple-400">{{ project.timeToCompleteSeconds }}s</span>
+                  </div>
+
+                  <div>
+                    <h3 class="text-sm font-bold text-white uppercase">{{ project.name }}</h3>
+                    <p class="text-xs text-gray-300 mt-1">{{ project.description }}</p>
+                  </div>
+
+                  @if (!prereqsMet && !project.isCompleted) {
+                    <p class="text-xs text-yellow-400">
+                      Requires: {{ getPrereqLabels(project) }}
+                    </p>
+                  }
+
+                  <div class="mt-auto pt-3 border-t border-purple-900/30">
+                    @if (!project.isCompleted && !project.isStarted) {
+                      <div class="grid grid-cols-3 gap-2 mb-3 text-xs text-center">
+                        <div [ngClass]="playerStore.resources().polymer >= project.costPolymer ? 'text-blue-300' : 'text-red-400'">
+                          PLY {{ project.costPolymer }}
+                        </div>
+                        <div [ngClass]="playerStore.resources().scrap >= project.costScrap ? 'text-orange-300' : 'text-red-400'">
+                          SCR {{ project.costScrap }}
+                        </div>
+                        <div [ngClass]="playerStore.resources().credits >= project.costCredits ? 'text-yellow-300' : 'text-red-400'">
+                          CR {{ project.costCredits }}
+                        </div>
+                      </div>
+                      <button (click)="startResearch(project.id)"
+                              [disabled]="!prereqsMet || !canAfford(project) || !!activeProjectId()"
+                              class="w-full py-2.5 bg-purple-900/40 border border-purple-500 text-purple-200 uppercase text-xs font-bold hover:bg-purple-600 hover:text-black disabled:opacity-40 disabled:cursor-not-allowed min-h-[40px]">
+                        {{ !prereqsMet ? 'PREREQUISITE LOCKED' : activeProjectId() ? 'DECODER BUSY' : 'DECODE BLUEPRINT' }}
+                      </button>
+                    } @else if (project.isStarted) {
+                      <div class="text-center py-2 text-purple-300 text-xs font-bold uppercase animate-pulse">
+                        Decoding ({{ project.progressPercent.toFixed(0) }}%)...
+                      </div>
+                    } @else {
+                      <div class="text-center py-2 text-green-400 text-xs font-bold uppercase border border-green-800/50 bg-green-950/20">
+                        Available in Workshop
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
         </div>
       </div>
     </div>
   `,
-  styles: [],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class GenesisChamber {
-  /** Reference to the research system managing project states. */
-  research = inject(ResearchService);
-  
-  /** Centralized player state store. */
-  playerStore = inject(PlayerStore);
+  readonly research = inject(ResearchService);
+  readonly playerStore = inject(PlayerStore);
 
-  /** Signal containing all available research projects. */
-  projects = this.research.projects;
-  
-  /** Signal containing the ID of the currently active research project. */
-  activeProjectId = this.research.activeProjectId;
-  
-  /** Computed signal that returns the project object for the currently active research. */
-  activeProject = computed(() => this.projects().find(project => project.id === this.activeProjectId()));
+  readonly projects = this.research.projects;
+  readonly activeProjectId = this.research.activeProjectId;
 
-  /**
-   * Checks if the player has enough resources to begin a specific research project.
-   * @param project The project to evaluate.
-   * @returns True if the player can afford all required costs.
-   */
+  readonly activeProject = computed(() =>
+    this.projects().find((project) => project.id === this.activeProjectId())
+  );
+
+  readonly completedCount = computed(
+    () => this.projects().filter((project) => project.isCompleted).length
+  );
+
   canAfford(project: ResearchProject): boolean {
-    const playerResources = this.playerStore.resources();
-    return playerResources.polymer >= project.costPolymer && 
-           playerResources.scrap >= project.costScrap && 
-           playerResources.credits >= project.costCredits;
+    const resources = this.playerStore.resources();
+    return (
+      resources.polymer >= project.costPolymer &&
+      resources.scrap >= project.costScrap &&
+      resources.credits >= project.costCredits
+    );
   }
 
-  /**
-   * Initiates the research process for a given project ID.
-   * Logic: Triggers the background timer and resource deduction in the ResearchService.
-   * @param projectId The ID of the project to start.
-   */
-  startResearch(projectId: string) {
+  getPrereqLabels(project: ResearchProject): string {
+    const all = this.projects();
+    return project.prerequisites
+      .map((preId) => all.find((p) => p.id === preId)?.name || preId)
+      .join(', ');
+  }
+
+  startResearch(projectId: string): void {
     this.research.startResearch(projectId);
   }
 }

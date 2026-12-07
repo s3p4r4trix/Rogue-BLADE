@@ -1,0 +1,250 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { AVAILABLE_ACTIONS, AVAILABLE_TRIGGERS } from '../data/hardware-inventory.data';
+import { BehaviorContext, CombatEntity } from '../models/combat-model';
+import { SoloActionId, SoloTriggerId } from '../models/gambit-model';
+import { CombatStore } from './combat-store';
+import { RoutineService } from './routine.service';
+import { SensorService } from './sensor.service';
+
+describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
+  let service: RoutineService;
+  let mockStore: { addLog: ReturnType<typeof vi.fn> };
+
+  const findTrigger = (id: SoloTriggerId) => AVAILABLE_TRIGGERS.find((t) => t.id === id)!;
+  const findAction = (id: SoloActionId) => AVAILABLE_ACTIONS.find((a) => a.id === id)!;
+
+  const createEntity = (overrides: Partial<CombatEntity> = {}): CombatEntity => ({
+    id: 'p1',
+    name: 'Player_01',
+    type: 'PLAYER',
+    position: { x: 100, y: 100 },
+    z: 25,
+    velocity: { x: 100, y: 0 },
+    rotation: 0,
+    radius: 12,
+    color: '#06b6d4',
+    state: 'PURSUING',
+    gambits: [],
+    gambitCooldowns: {},
+    gambitEvalTimer: 0.5,
+    activeGambit: null,
+    damageImmunityTimer: 0,
+    evasionBonus: 0,
+    stateTimer: 0,
+    retaliationTimer: 0,
+    hitFlash: 0,
+    stats: {
+      hp: 100,
+      maxHp: 100,
+      shields: 0,
+      maxShields: 0,
+      armorValue: 2,
+      armorType: 'UNARMORED',
+      evasionRate: 0.05,
+      stealthValue: 0,
+      energy: 100,
+      maxEnergy: 100,
+      energyRegen: 5,
+      energyDrain: 5,
+      speed: 100,
+      maxSpeed: 230,
+      acceleration: 230,
+      weight: 80,
+      baseDamage: 20,
+      damageType: 'SLASHING',
+      critChance: 0.05,
+      critMultiplier: 1.5,
+      sensorRange: 400,
+      effectiveReactionTime: 0.2
+    },
+    ...overrides
+  });
+
+  const createContext = (
+    target: CombatEntity | null,
+    overrides: Partial<BehaviorContext> = {}
+  ): BehaviorContext => ({
+    entities: target ? [target] : [],
+    obstacles: [],
+    projectiles: [],
+    pulses: [],
+    deltaTime: 0.1,
+    timeElapsed: 1.0,
+    isFinished: false,
+    success: false,
+    logs: [],
+    isPaused: false,
+    simulationSpeed: 1,
+    nearbyEnemies: target ? [target] : [],
+    currentTarget: target,
+    ...overrides
+  });
+
+  beforeEach(() => {
+    mockStore = { addLog: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        RoutineService,
+        SensorService,
+        { provide: CombatStore, useValue: mockStore }
+      ]
+    });
+    service = TestBed.inject(RoutineService);
+  });
+
+  /**
+   * WHY: Verifies every Solo trigger matches core_mechanics.md Section 7.1 rules,
+   * including <= 30% Hull Critical, zero-shield/stunned Enemy Vulnerable, and Flank dot product.
+   */
+  it('should accurately evaluate all 7 Solo MVP triggers', () => {
+    const enemy = createEntity({
+      id: 'e1',
+      type: 'ENEMY',
+      position: { x: 250, y: 100 },
+      rotation: 0, // Facing +X, away from player at x=100
+      retaliationTimer: 1.6
+    });
+    enemy.stats.shields = 50;
+    enemy.stats.fireCooldownSeconds = 2.0;
+
+    const player = createEntity({ position: { x: 100, y: 100 } });
+    player.stats.hp = 30; // Exactly 30%
+
+    const projectile = {
+      id: 'proj-1',
+      position: { x: 200, y: 100 },
+      velocity: { x: -300, y: 0 }, // Flying toward player
+      damage: 10,
+      damageType: 'ENERGY' as const,
+      sourceId: 'e1',
+      radius: 3
+    };
+
+    const ctx = createContext(enemy, { entities: [player, enemy], projectiles: [projectile] });
+
+    expect(service.evaluateTrigger('trig_target_acquired', player, ctx)).toBe(true);
+    expect(service.evaluateTrigger('trig_self_hull_critical', player, ctx)).toBe(true);
+    expect(service.evaluateTrigger('trig_incoming_fire', player, ctx)).toBe(true);
+    expect(service.evaluateTrigger('trig_enemy_shielded', player, ctx)).toBe(true);
+    expect(service.evaluateTrigger('trig_enemy_charging', player, ctx)).toBe(true);
+    expect(service.evaluateTrigger('trig_flank_exposed', player, ctx)).toBe(true);
+    expect(service.evaluateTrigger('trig_enemy_vulnerable', player, ctx)).toBe(false);
+
+    enemy.stats.shields = 0;
+    expect(service.evaluateTrigger('trig_enemy_vulnerable', player, ctx)).toBe(true);
+  });
+
+  /**
+   * WHY: Gambits must pay energy ONCE on activation, respect commit duration and cooldown,
+   * and fall back to lower-priority routines when energy is insufficient.
+   */
+  it('should deduct energy once on activation, commit for duration, enforce cooldown, and fall back when low energy', () => {
+    const enemy = createEntity({ id: 'e1', type: 'ENEMY', position: { x: 300, y: 100 } });
+    const player = createEntity({
+      gambits: [
+        {
+          priority: 1,
+          trigger: findTrigger('trig_target_acquired'),
+          action: findAction('act_kinetic_ram') // 30 energy
+        },
+        {
+          priority: 2,
+          trigger: findTrigger('trig_target_acquired'),
+          action: findAction('act_evasive_orbit') // 0 energy fallback
+        }
+      ]
+    });
+    player.stats.energy = 35;
+
+    const ctx = createContext(enemy);
+    const firstTick = service.executeGambitTick(player, ctx);
+
+    expect(firstTick.desiredVelocity).not.toBeNull();
+    expect(firstTick.entity.stats.energy).toBe(5); // Paid 30 once
+    expect(firstTick.entity.activeGambit?.actionId).toBe('act_kinetic_ram');
+    expect(firstTick.entity.gambitCooldowns?.['act_kinetic_ram']).toBe(4.0);
+
+    // Second tick continues commit without deducting energy again
+    const secondTick = service.executeGambitTick(firstTick.entity, ctx);
+    expect(secondTick.entity.stats.energy).toBe(5);
+
+    // After commit clears while on cooldown or low energy, slot 2 fallback triggers
+    const postCooldownLowEnergy = createEntity({
+      ...firstTick.entity,
+      activeGambit: null,
+      gambitCooldowns: {},
+      gambitEvalTimer: 0.5,
+      stats: { ...firstTick.entity.stats, energy: 10 }
+    });
+    const fallbackTick = service.executeGambitTick(postCooldownLowEnergy, ctx);
+    expect(fallbackTick.entity.activeGambit?.actionId).toBe('act_evasive_orbit');
+    expect(fallbackTick.entity.evasionBonus).toBe(0.25);
+  });
+
+  /**
+   * WHY: Processor reaction time gates Gambit evaluation cadence so higher-tier processors
+   * react noticeably faster in combat than legacy Abacus chips.
+   */
+  it('should gate fresh Gambit evaluation behind effectiveReactionTime', () => {
+    const enemy = createEntity({ id: 'e1', type: 'ENEMY', position: { x: 250, y: 100 } });
+    const player = createEntity({
+      gambitEvalTimer: 0.0,
+      gambits: [
+        { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction('act_hit_and_run') }
+      ]
+    });
+    player.stats.effectiveReactionTime = 0.5;
+
+    const early = service.executeGambitTick(player, createContext(enemy, { deltaTime: 0.1 }));
+    expect(early.desiredVelocity).toBeNull();
+    expect(early.entity.activeGambit).toBeNull();
+
+    const ready = service.executeGambitTick(early.entity, createContext(enemy, { deltaTime: 0.45 }));
+    expect(ready.desiredVelocity).not.toBeNull();
+    expect(ready.entity.activeGambit?.actionId).toBe('act_hit_and_run');
+  });
+
+  /**
+   * WHY: All 7 Solo Gambit actions must produce valid finite steering vectors (or Shield Flare
+   * immunity) without producing NaN coordinates even with obstacles or zero targets.
+   */
+  it('should execute all 7 Solo actions cleanly without NaN steering', () => {
+    const enemy = createEntity({
+      id: 'e1',
+      type: 'ENEMY',
+      position: { x: 400, y: 400 },
+      velocity: { x: 50, y: -30 }
+    });
+    const obstacle = { id: 'wall', x: 200, y: 200, width: 80, height: 80, zHeight: 50 };
+    const ctx = createContext(enemy, { obstacles: [obstacle] });
+
+    const actions: SoloActionId[] = [
+      'act_hit_and_run',
+      'act_kinetic_ram',
+      'act_flank_maneuver',
+      'act_take_cover',
+      'act_evasive_orbit',
+      'act_intercept_target',
+      'act_shield_flare'
+    ];
+
+    for (const actionId of actions) {
+      const player = createEntity({
+        gambits: [
+          { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction(actionId) }
+        ]
+      });
+      const result = service.executeGambitTick(player, ctx);
+      expect(result.entity.activeGambit?.actionId).toBe(actionId);
+      if (actionId === 'act_shield_flare') {
+        expect(result.entity.damageImmunityTimer).toBe(1.5);
+        expect(result.desiredVelocity).toBeNull();
+      } else {
+        expect(result.desiredVelocity).not.toBeNull();
+        expect(Number.isNaN(result.desiredVelocity!.x)).toBe(false);
+        expect(Number.isNaN(result.desiredVelocity!.y)).toBe(false);
+      }
+    }
+  });
+});

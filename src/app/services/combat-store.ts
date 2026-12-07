@@ -1,6 +1,6 @@
 import { computed } from '@angular/core';
-import { signalStore, withState, withMethods, patchState, withComputed } from '@ngrx/signals';
-import { CombatEntity, AABB, CombatState, Projectile, PulseEffect } from '../models/combat-model';
+import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
+import { AABB, CombatEntity, CombatState, Projectile, PulseEffect } from '../models/combat-model';
 
 const initialState: CombatState = {
   entities: [],
@@ -13,141 +13,111 @@ const initialState: CombatState = {
   success: false,
   logs: [],
   isPaused: false,
-  activePlayerId: null,
+  simulationSpeed: 1
 };
 
 /**
- * SignalStore for managing the combat simulation state.
- * This is the single source of truth for the synchronous game loop.
+ * SignalStore for managing the active combat simulation state.
+ * Single source of truth for the synchronous game loop and telemetry UI.
  */
 export const CombatStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
   withComputed((store) => ({
-    /** Returns the primary enemy entity hull telemetry. */
-    enemyEntity: computed(() => store.entities().find(e => e.type === 'ENEMY')),
-    enemyHull: computed(() => store.entities().find(e => e.type === 'ENEMY')?.stats.hp ?? 0),
-    enemyMaxHull: computed(() => store.entities().find(e => e.type === 'ENEMY')?.stats.maxHp ?? 0),
-    
-    /** Returns formatted statuses for all player-owned drones. */
-    squadStatuses: computed(() => store.entities()
-      .filter(e => e.type === 'PLAYER')
-      .map(e => ({
-        id: e.id,
-        name: e.name,
-        hp: e.stats.hp,
-        maxHp: e.stats.maxHp,
-        energy: e.stats.energy,
-        maxEnergy: e.stats.maxEnergy,
-        shields: e.stats.shields,
-        maxShields: e.stats.maxShields,
-        rebootTicks: e.state === 'REBOOTING' ? Math.ceil(e.stateTimer * 10) : 0,
-        state: e.state
-      })))
+    /** Primary enemy entity telemetry. */
+    enemyEntity: computed(() => store.entities().find((e) => e.type === 'ENEMY')),
+    enemyHull: computed(() => store.entities().find((e) => e.type === 'ENEMY')?.stats.hp ?? 0),
+    enemyMaxHull: computed(
+      () => store.entities().find((e) => e.type === 'ENEMY')?.stats.maxHp ?? 0
+    ),
+
+    /** Formatted vitals and active Gambit status for player drones. */
+    squadStatuses: computed(() =>
+      store
+        .entities()
+        .filter((e) => e.type === 'PLAYER')
+        .map((e) => ({
+          id: e.id,
+          name: e.name,
+          hp: e.stats.hp,
+          maxHp: e.stats.maxHp,
+          energy: e.stats.energy,
+          maxEnergy: e.stats.maxEnergy,
+          shields: e.stats.shields,
+          maxShields: e.stats.maxShields,
+          rebootTicks: e.state === 'REBOOTING' ? Math.ceil(e.stateTimer * 10) : 0,
+          state: e.state,
+          activeGambit: e.activeGambit ?? null,
+          damageImmunityTimer: e.damageImmunityTimer ?? 0
+        }))
+    )
   })),
   withMethods((store) => ({
-    /**
-     * Updates the deltaTime for the current frame.
-     */
+    /** Updates frame deltaTime and cumulative combat time. */
     setDeltaTime(dt: number): void {
-      patchState(store, (state) => ({ 
+      patchState(store, (state) => ({
         deltaTime: dt,
         timeElapsed: state.timeElapsed + dt
       }));
     },
 
-    /**
-     * Updates a single entity's properties.
-     */
+    /** Updates a single entity's properties. */
     updateEntity(entityId: string, partialEntity: Partial<CombatEntity>): void {
       patchState(store, (state) => ({
-        entities: state.entities.map((e) =>
-          e.id === entityId ? { ...e, ...partialEntity } : e
-        ),
+        entities: state.entities.map((e) => (e.id === entityId ? { ...e, ...partialEntity } : e))
       }));
     },
 
-    /**
-     * Sets the entire entities list.
-     */
+    /** Replaces the entire entities list. */
     setEntities(entities: CombatEntity[]): void {
       patchState(store, { entities });
     },
 
-    /**
-     * Sets the obstacles in the arena.
-     */
+    /** Sets the arena obstacles. */
     setObstacles(obstacles: AABB[]): void {
       patchState(store, { obstacles });
     },
 
-    /**
-     * Sets the projectiles in the arena.
-     */
+    /** Sets active projectiles. */
     setProjectiles(projectiles: Projectile[]): void {
       patchState(store, { projectiles });
     },
 
-    /**
-     * Sets the visual pulse effects in the arena.
-     */
+    /** Sets visual pulse effects. */
     setPulses(pulses: PulseEffect[]): void {
       patchState(store, { pulses });
     },
 
-    /**
-     * Adds a single pulse effect to the arena.
-     */
+    /** Adds a visual pulse effect. */
     addPulse(pulse: PulseEffect): void {
       patchState(store, (state) => ({
         pulses: [...state.pulses, pulse]
       }));
     },
 
-    /**
-     * Toggles the simulation pause state.
-     */
+    /** Toggles or sets simulation pause state. */
     setPaused(isPaused: boolean): void {
       patchState(store, { isPaused });
     },
 
-    /**
-     * Sets the manually commanded player drone entity ID.
-     */
-    setActivePlayerId(activePlayerId: string | null): void {
-      patchState(store, { activePlayerId });
+    /** Sets simulation playback speed (`1x` or `2x`). */
+    setSimulationSpeed(simulationSpeed: 1 | 2): void {
+      patchState(store, { simulationSpeed });
     },
 
-    /**
-     * Issues a tactical override command to a specific entity.
-     */
-    issueCommand(entityId: string, command: 'STRIKE' | 'ORBIT' | 'REBOOT' | 'PULSE' | 'PLASMA' | null): void {
-      patchState(store, (state) => ({
-        entities: state.entities.map((e) =>
-          e.id === entityId ? { ...e, commandOverride: command } : e
-        ),
-      }));
-    },
-
-    /**
-     * Adds a log entry to the combat feed.
-     */
+    /** Appends a timestamped log line capped at the most recent 50 entries. */
     addLog(message: string): void {
       patchState(store, (state) => ({
         logs: [...state.logs.slice(-49), `[${state.timeElapsed.toFixed(1)}s] ${message}`]
       }));
     },
 
-    /**
-     * Sets the mission completion status.
-     */
+    /** Marks the combat simulation finished with victory/defeat state. */
     setFinished(success: boolean): void {
       patchState(store, { isFinished: true, success });
     },
 
-    /**
-     * Resets the entire store for a new simulation.
-     */
+    /** Resets combat state for a fresh encounter. */
     reset(): void {
       patchState(store, initialState);
     }

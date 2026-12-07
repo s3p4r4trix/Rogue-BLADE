@@ -1,0 +1,110 @@
+import { COMBAT_CONFIG } from '../constants/combat-config';
+import { CombatEntity, DamageType } from '../models/combat-model';
+
+/**
+ * Breakdown of resolved damage across immunity, evasion, shields, and hull armor.
+ */
+export interface DamageResolutionResult {
+  evaded: boolean;
+  blockedByImmunity: boolean;
+  shieldDamage: number;
+  hullDamage: number;
+  remainingShields: number;
+  remainingHp: number;
+  totalDamage: number;
+}
+
+/**
+ * Single damage resolution pipeline for strikes, glancing blows, and projectiles.
+ * Enforces core_mechanics.md Sections 4.3, 5.1, and 5.4.
+ */
+export function resolveIncomingDamage(
+  target: CombatEntity,
+  grossDamage: number,
+  damageType: DamageType,
+  randomRoll: number = Math.random()
+): DamageResolutionResult {
+  if ((target.damageImmunityTimer || 0) > 0) {
+    return {
+      evaded: false,
+      blockedByImmunity: true,
+      shieldDamage: 0,
+      hullDamage: 0,
+      remainingShields: target.stats.shields,
+      remainingHp: target.stats.hp,
+      totalDamage: 0
+    };
+  }
+
+  // Rebooting drones lose all evasion; otherwise combine engine evasion + active Gambit bonus
+  const effectiveEvasion =
+    target.state === 'REBOOTING'
+      ? 0
+      : Math.min(
+          COMBAT_CONFIG.PHYSICS.MAX_EVASION_CAP,
+          target.stats.evasionRate + (target.evasionBonus || 0)
+        );
+
+  if (effectiveEvasion > 0 && randomRoll <= effectiveEvasion) {
+    return {
+      evaded: true,
+      blockedByImmunity: false,
+      shieldDamage: 0,
+      hullDamage: 0,
+      remainingShields: target.stats.shields,
+      remainingHp: target.stats.hp,
+      totalDamage: 0
+    };
+  }
+
+  const adjustedGross =
+    target.state === 'REBOOTING'
+      ? grossDamage * COMBAT_CONFIG.PHYSICS.REBOOT_VULNERABILITY_MULT
+      : grossDamage;
+
+  let remainingShields = target.stats.shields;
+  let shieldDamage = 0;
+  let hullDamage = 0;
+  let remainingGross = adjustedGross;
+
+  if (remainingShields > 0 && adjustedGross > 0) {
+    const shieldEffectiveness =
+      COMBAT_CONFIG.EFFECTIVENESS_MATRIX[damageType]?.['ENERGY_SHIELD'] ?? 1.0;
+    const potentialShieldDamage =
+      shieldEffectiveness > 0 ? Math.max(1, Math.round(adjustedGross * shieldEffectiveness)) : 0;
+
+    if (potentialShieldDamage > 0) {
+      if (potentialShieldDamage <= remainingShields) {
+        shieldDamage = potentialShieldDamage;
+        remainingShields -= potentialShieldDamage;
+        remainingGross = 0;
+      } else {
+        shieldDamage = remainingShields;
+        const overflowRatio = (potentialShieldDamage - remainingShields) / potentialShieldDamage;
+        remainingShields = 0;
+        remainingGross = adjustedGross * overflowRatio;
+      }
+    }
+  }
+
+  let remainingHp = target.stats.hp;
+  if (remainingGross > 0) {
+    const hullEffectiveness =
+      COMBAT_CONFIG.EFFECTIVENESS_MATRIX[damageType]?.[target.stats.armorType] ?? 1.0;
+    hullDamage = Math.max(
+      1,
+      Math.round(remainingGross * hullEffectiveness - target.stats.armorValue)
+    );
+    remainingHp = Math.max(0, target.stats.hp - hullDamage);
+  }
+
+  return {
+    evaded: false,
+    blockedByImmunity: false,
+    shieldDamage,
+    hullDamage,
+    remainingShields,
+    remainingHp,
+    totalDamage: shieldDamage + hullDamage
+  };
+}

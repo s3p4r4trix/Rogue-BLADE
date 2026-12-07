@@ -1,4 +1,4 @@
-import { GambitRoutine } from './gambit-model';
+import { GambitRoutine, SoloActionId } from './gambit-model';
 
 /**
  * Basic 2D Vector for position and velocity.
@@ -17,19 +17,70 @@ export interface AABB {
   y: number;
   width: number;
   height: number;
-  zHeight: number; // Height of the obstacle along the Z-axis
+  zHeight: number;
 }
 
 export type DamageType = 'KINETIC' | 'SLASHING' | 'ENERGY' | 'EMP';
 export type ArmorType = 'UNARMORED' | 'HEAVY_ARMOR' | 'ENERGY_SHIELD';
 
 /**
- * Possible AI states for the state machine.
+ * Possible AI states for the entity state machine.
  */
-export type AIState = 'PATROLLING' | 'PURSUING' | 'STRIKING' | 'ORBITING' | 'SEARCHING' | 'REBOOTING' | 'WITHDRAWN' | 'IDLE' | 'SHOOTING' | 'ENGAGING' | 'STUNNED';
+export type AIState =
+  | 'PATROLLING'
+  | 'PURSUING'
+  | 'STRIKING'
+  | 'ORBITING'
+  | 'SEARCHING'
+  | 'REBOOTING'
+  | 'WITHDRAWN'
+  | 'IDLE'
+  | 'SHOOTING'
+  | 'ENGAGING'
+  | 'STUNNED';
 
 /**
- * Represents a drone or enemy in the combat arena.
+ * Tracks a Gambit action that is currently committed for its execution window.
+ */
+export interface ActiveGambitState {
+  actionId: SoloActionId;
+  remainingDuration: number;
+}
+
+/**
+ * Immutable output produced by BaseAIService without mutating the input entity.
+ */
+export interface AIBehaviorResult {
+  entity: CombatEntity;
+  desiredVelocity: Vector2D;
+  spawnedProjectiles?: Projectile[];
+}
+
+/**
+ * Immutable output produced by RoutineService Gambit evaluation.
+ */
+export interface GambitTickResult {
+  entity: CombatEntity;
+  desiredVelocity: Vector2D | null;
+}
+
+/**
+ * Post-combat reward settlement snapshot returned to StrikeReport.
+ */
+export interface StrikeSettlement {
+  success: boolean;
+  durationSeconds: number;
+  creditsEarned: number;
+  polymerEarned: number;
+  scrapEarned: number;
+  convertedPolymerToScrap: number;
+  hullRemaining: number;
+  maxHull: number;
+  enemyName: string;
+}
+
+/**
+ * Represents a player drone or hostile unit inside the combat arena.
  */
 export interface CombatEntity {
   id: string;
@@ -38,64 +89,66 @@ export interface CombatEntity {
 
   // Physics / Transform
   position: Vector2D;
-  z: number; // Elevation / Height
+  z: number;
   velocity: Vector2D;
-  rotation: number; // in radians
+  rotation: number;
 
   stats: {
     hp: number;
     maxHp: number;
     shields: number;
     maxShields: number;
+    shieldRegenRate?: number;
+    shieldEnergyCostPerRegen?: number;
     armorValue: number;
     armorType: ArmorType;
     evasionRate: number;
+    stealthValue: number;
     energy: number;
     maxEnergy: number;
     energyRegen: number;
     energyDrain: number;
-    speed: number; // Current movement speed
-    maxSpeed: number; // Top speed from engine
+    speed: number;
+    maxSpeed: number;
     acceleration: number;
     weight: number;
     baseDamage: number;
     damageType: DamageType;
     critChance: number;
     critMultiplier: number;
+    sensorRange: number;
+    canBypassObstacleLOS?: boolean;
+    effectiveReactionTime?: number;
     aoeRadius?: number;
-    pulseCooldown?: number;
-    sensorRange?: number;
+    pulseCooldownSeconds?: number;
+    fireCooldownSeconds?: number;
   };
 
   // AI / Logic
   state: AIState;
-  archetype?: string; // e.g. 'EMP_WARDEN'
-  pulseTriggered?: boolean; // Flag to execute AoE pulse
+  archetype?: string;
+  pulseTriggered?: boolean;
   gambits: GambitRoutine[];
-  targetId?: string; // ID of the entity currently being targeted
-  lastSeenPos?: Vector2D; // For SEARCHING behavior
+  activeGambit?: ActiveGambitState | null;
+  gambitCooldowns?: Record<string, number>;
+  gambitEvalTimer?: number;
+  damageImmunityTimer?: number;
+  evasionBonus?: number;
+  postHitExtendedRetreat?: boolean;
+  targetId?: string;
+  lastSeenPos?: Vector2D;
 
   // State machine helpers
-  stateTimer: number; // Generic timer for state-specific logic (e.g. searching, orbiting)
-  retaliationTimer: number; // Dedicated timer for enemy retaliation cooldown
-  waypoint?: Vector2D; // Current movement target for patrolling
+  stateTimer: number;
+  retaliationTimer: number;
+  waypoint?: Vector2D;
 
-  // Visual / Debug
-  radius: number; // Collision radius
+  // Visual / Status
+  radius: number;
   color: string;
-  hitFlash: number; // Timer for hit flash effect (seconds)
-  empGroundingTimer?: number; // Timer for stun immunity (seconds)
-
-  // Command Deck manual control overrides
-  commandOverride?: 'STRIKE' | 'ORBIT' | 'REBOOT' | 'PULSE' | 'PLASMA' | null;
-  rebootSurgeTimer?: number; // Surge active timer (seconds)
-  cooldowns?: {
-    strike: number;
-    orbit: number;
-    reboot: number;
-    pulse: number;
-    plasma: number;
-  };
+  hitFlash: number;
+  empGroundingTimer?: number;
+  rebootSurgeTimer?: number;
   stuckTimer?: number;
   escapeTimer?: number;
   escapeDirection?: Vector2D;
@@ -124,8 +177,8 @@ export interface PulseEffect {
   y: number;
   radius: number;
   maxRadius: number;
-  timer: number; // current time in animation
-  duration: number; // total animation time
+  timer: number;
+  duration: number;
 }
 
 /**
@@ -142,7 +195,7 @@ export interface CombatState {
   success: boolean;
   logs: string[];
   isPaused: boolean;
-  activePlayerId: string | null;
+  simulationSpeed: 1 | 2;
 }
 
 /**
@@ -151,16 +204,4 @@ export interface CombatState {
 export interface BehaviorContext extends CombatState {
   nearbyEnemies?: CombatEntity[];
   currentTarget?: CombatEntity | null;
-}
-
-/**
- * Result of a high-fidelity offline combat simulation.
- */
-export interface StrikeResult {
-  success: boolean;
-  durationSeconds: number;
-  remainingHull: number;
-  remainingDrones: number;
-  totalDamageDealt: number;
-  log: string[];
 }

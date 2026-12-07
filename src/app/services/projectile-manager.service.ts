@@ -1,12 +1,13 @@
 import { Injectable, inject } from '@angular/core';
-import { CombatStore } from './combat-store';
-import { CombatEntity, Projectile, PulseEffect } from '../models/combat-model';
-import { VectorMath } from '../utils/vector-math.utils';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import { CombatEntity, Projectile } from '../models/combat-model';
+import { resolveIncomingDamage } from '../utils/damage-math.utils';
+import { VectorMath } from '../utils/vector-math.utils';
+import { CombatStore } from './combat-store';
 
 /**
- * Service responsible for managing projectile kinematics/collisions, executing Area-of-Effect (AoE) pulses,
- * and animating temporary visual effect structures.
+ * Service responsible for managing projectile kinematics/collisions, immutable Area-of-Effect (AoE) pulses,
+ * and animating temporary visual pulse structures.
  */
 @Injectable({ providedIn: 'root' })
 export class ProjectileManagerService {
@@ -14,11 +15,7 @@ export class ProjectileManagerService {
 
   /**
    * Updates coordinates of active projectiles, resolving collisions against walls,
-   * obstacles, and combat entities. Applying damage and reactive target locks upon impact.
-   * 
-   * @param entities The current list of combat entities.
-   * @param deltaTime The elapsed simulation time in seconds.
-   * @returns The updated list of combat entities.
+   * obstacles, and combat entities via unified shield/armor damage rules.
    */
   public updateProjectiles(entities: CombatEntity[], deltaTime: number): CombatEntity[] {
     const projectiles = this.store.projectiles();
@@ -27,10 +24,11 @@ export class ProjectileManagerService {
     const updatedEntities = [...entities];
 
     for (const projectile of projectiles) {
-      // 1. Move projectile linearly along its current velocity vector
-      const nextPosition = VectorMath.add(projectile.position, VectorMath.mul(projectile.velocity, deltaTime));
+      const nextPosition = VectorMath.add(
+        projectile.position,
+        VectorMath.mul(projectile.velocity, deltaTime)
+      );
 
-      // 2. De-spawn projectile if it exits the arena boundaries
       if (
         nextPosition.x < 0 ||
         nextPosition.x > COMBAT_CONFIG.ARENA_SIZE ||
@@ -40,7 +38,6 @@ export class ProjectileManagerService {
         continue;
       }
 
-      // 3. De-spawn projectile if it impacts an obstacle AABB
       let hitObstacle = false;
       for (const obstacle of obstacles) {
         if (VectorMath.isPointInAABB(nextPosition, obstacle)) {
@@ -52,12 +49,10 @@ export class ProjectileManagerService {
         continue;
       }
 
-      // 4. Resolve entity collisions (Circle vs Point collision check)
       let hitEntity = false;
       for (let i = 0; i < updatedEntities.length; i++) {
         const target = updatedEntities[i];
 
-        // Skip to prevent self-collision or friendly fire from the shooting source
         if (target.id === projectile.sourceId) {
           continue;
         }
@@ -66,36 +61,46 @@ export class ProjectileManagerService {
         if (distanceValue <= target.radius + projectile.radius) {
           hitEntity = true;
 
-          // Damage calculation (Vulnerability while rebooting + armor reduction)
-          let grossDamage = projectile.damage;
-          if (target.state === 'REBOOTING') {
-            grossDamage *= 1.5;
-          }
-          const effectivenessFactor =
-            COMBAT_CONFIG.EFFECTIVENESS_MATRIX[projectile.damageType]?.[target.stats.armorType] || 1.0;
-          const finalDamage = Math.max(1, Math.round(grossDamage * effectivenessFactor - target.stats.armorValue));
-          const remainingHp = Math.max(0, target.stats.hp - finalDamage);
-
-          // Update target HP, schedule hit flash, and record impact coordinates for reactive awareness
-          updatedEntities[i] = {
-            ...target,
-            stats: { ...target.stats, hp: remainingHp },
-            hitFlash: 0.15, // 150ms impact flash
-            lastSeenPos: { ...projectile.position },
-            stateTimer: 0
-          };
-
-          // Re-engage and transition target behavior state to pursuing
-          if (updatedEntities[i].state === 'PATROLLING' || updatedEntities[i].state === 'SEARCHING') {
-            updatedEntities[i].state = 'PURSUING';
-          }
-
-          const isSourceHostile = entities.find(e => e.id === projectile.sourceId)?.type === 'ENEMY';
-          const tagPrefix = isSourceHostile ? '[HOSTILE] ' : '';
-          this.store.addLog(
-            `[COMBAT] ${tagPrefix}Projectile hit ${target.name} for ${finalDamage} DMG (${projectile.damageType}).`
+          const damageResult = resolveIncomingDamage(
+            target,
+            projectile.damage,
+            projectile.damageType
           );
-          break; // Destroy projectile on impact
+
+          const isSourceHostile =
+            entities.find((e) => e.id === projectile.sourceId)?.type === 'ENEMY';
+          const tagPrefix = isSourceHostile ? '[HOSTILE] ' : '';
+
+          if (damageResult.blockedByImmunity) {
+            this.store.addLog(
+              `[COMBAT] ${target.name} Shield Flare negated incoming ${projectile.damageType} projectile.`
+            );
+          } else if (damageResult.evaded) {
+            this.store.addLog(
+              `[COMBAT] ${tagPrefix}Projectile [EVADED] by ${target.name}.`
+            );
+          } else {
+            const shouldReengage =
+              target.state === 'PATROLLING' || target.state === 'SEARCHING';
+
+            updatedEntities[i] = {
+              ...target,
+              stats: {
+                ...target.stats,
+                hp: damageResult.remainingHp,
+                shields: damageResult.remainingShields
+              },
+              hitFlash: 0.15,
+              lastSeenPos: { ...projectile.position },
+              stateTimer: 0,
+              state: shouldReengage ? 'PURSUING' : target.state
+            };
+
+            this.store.addLog(
+              `[COMBAT] ${tagPrefix}Projectile hit ${target.name} for ${damageResult.totalDamage} DMG (${projectile.damageType}).`
+            );
+          }
+          break;
         }
       }
 
@@ -109,37 +114,60 @@ export class ProjectileManagerService {
   }
 
   /**
-   * Executes an Area-of-Effect pulse from a source entity.
-   * Collapses energy shields of targets; stuns unshielded targets.
-   * 
-   * @param source The entity emitting the pulse.
-   * @param radius The range of the pulse.
-   * @param entities The current list of combat entities.
+   * Executes an Area-of-Effect EMP pulse without mutating input entities in place.
+   * Respects Shield Flare immunity, collapses shields, or applies STUNNED paralysis.
    */
-  public executeAoEPulse(source: CombatEntity, radius: number, entities: CombatEntity[]): void {
-    const targets = entities.filter(entity => entity.type === 'PLAYER');
-
-    for (const target of targets) {
-      const distanceValue = VectorMath.dist(source.position, target.position);
-      if (distanceValue <= radius) {
-        if (target.stats.shields > 0) {
-          // Collapse shields instantly
-          target.stats.shields = 0;
-          this.store.addLog(`[COMBAT] ${target.name} SHIELD_COLLAPSE. Pulse neutralized.`);
-        } else if (!target.empGroundingTimer) {
-          // Apply STUNNED paralysis if not immune
-          target.state = 'STUNNED';
-          target.stateTimer = 0;
-          target.velocity = { x: 0, y: 0 };
-          this.store.addLog(`[COMBAT] ${target.name} STUNNED by EMP pulse.`);
-        } else {
-          this.store.addLog(`[COMBAT] ${target.name} EMP_GROUNDED. Stun resisted.`);
-        }
-        target.hitFlash = 0.3; // Stun pulse causes a longer 300ms hit flash
+  public executeAoEPulse(
+    source: CombatEntity,
+    radius: number,
+    entities: CombatEntity[]
+  ): CombatEntity[] {
+    const updatedEntities = entities.map((target) => {
+      if (target.type !== 'PLAYER') {
+        return target;
       }
-    }
 
-    // Register temporary visual pulse effect to render the expanding cyan wave
+      const distanceValue = VectorMath.dist(source.position, target.position);
+      if (distanceValue > radius) {
+        return target;
+      }
+
+      if ((target.damageImmunityTimer || 0) > 0) {
+        this.store.addLog(
+          `[COMBAT] ${target.name} Shield Flare blocked EMP pulse.`
+        );
+        return target;
+      }
+
+      if (target.stats.shields > 0) {
+        this.store.addLog(`[COMBAT] ${target.name} SHIELD_COLLAPSE. Pulse neutralized.`);
+        return {
+          ...target,
+          stats: { ...target.stats, shields: 0 },
+          hitFlash: 0.3
+        };
+      }
+
+      if (!target.empGroundingTimer) {
+        this.store.addLog(`[COMBAT] ${target.name} STUNNED by EMP pulse.`);
+        return {
+          ...target,
+          state: 'STUNNED' as const,
+          stateTimer: 0,
+          velocity: { x: 0, y: 0 },
+          activeGambit: null,
+          evasionBonus: 0,
+          hitFlash: 0.3
+        };
+      }
+
+      this.store.addLog(`[COMBAT] ${target.name} EMP_GROUNDED. Stun resisted.`);
+      return {
+        ...target,
+        hitFlash: 0.3
+      };
+    });
+
     this.store.addPulse({
       id: `pulse-${crypto.randomUUID()}`,
       x: source.position.x,
@@ -147,21 +175,21 @@ export class ProjectileManagerService {
       radius: 0,
       maxRadius: radius,
       timer: 0,
-      duration: 0.3 // 300ms visual lifespan
+      duration: 0.3
     });
+
+    return updatedEntities;
   }
 
   /**
    * Updates existing visual pulses, expanding their radius and removing expired ones.
-   * 
-   * @param deltaTime The elapsed simulation time in seconds.
    */
   public updateVisualPulses(deltaTime: number): void {
     const pulses = this.store.pulses();
     if (pulses.length === 0) return;
 
     const updatedPulses = pulses
-      .map(pulse => {
+      .map((pulse) => {
         const nextTimer = pulse.timer + deltaTime;
         const progress = Math.min(1, nextTimer / pulse.duration);
         return {
@@ -170,7 +198,7 @@ export class ProjectileManagerService {
           radius: pulse.maxRadius * progress
         };
       })
-      .filter(pulse => pulse.timer < pulse.duration);
+      .filter((pulse) => pulse.timer < pulse.duration);
 
     this.store.setPulses(updatedPulses);
   }

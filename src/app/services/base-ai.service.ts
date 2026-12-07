@@ -1,120 +1,140 @@
 import { Injectable, inject } from '@angular/core';
-import { CombatEntity, Vector2D, BehaviorContext } from '../models/combat-model';
-import { VectorMath } from '../utils/vector-math.utils';
-import { SensorService } from './sensor.service';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import {
+  AIBehaviorResult,
+  BehaviorContext,
+  CombatEntity,
+  Projectile,
+  Vector2D
+} from '../models/combat-model';
+import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
+import { SensorService } from './sensor.service';
 
 @Injectable({ providedIn: 'root' })
 export class BaseAIService {
-  private sensorService = inject(SensorService);
-  private combatStore = inject(CombatStore);
+  private readonly sensorService = inject(SensorService);
+  private readonly combatStore = inject(CombatStore);
 
   /**
-   * Calculates the default behavior (desired velocity) based on the state machine.
-   * Executed only if RoutineService returns no override action.
-   * @param entity The entity processing its AI.
-   * @param context Contextual data for decision making.
-   * @returns A vector representing the desired direction and magnitude of movement.
+   * Calculates default state-machine behavior without mutating the input entity or CombatStore projectiles.
+   * Executed when RoutineService does not override movement for the current frame.
    */
-  calculateDefaultBehavior(entity: CombatEntity, context: BehaviorContext): Vector2D {
-    let desiredVelocity: Vector2D = { x: 0, y: 0 };
-    const target = context.currentTarget;
+  public calculateDefaultBehavior(
+    entity: CombatEntity,
+    context: BehaviorContext
+  ): AIBehaviorResult {
+    const target = context.currentTarget ?? null;
 
     switch (entity.state) {
       case 'STUNNED':
-        desiredVelocity = this.handleStunned(entity, context.deltaTime);
-        break;
+        return this.handleStunned(entity, context.deltaTime);
 
-      case 'PATROLLING':
-        desiredVelocity = this.handlePatrolling(entity);
+      case 'PATROLLING': {
+        const patrol = this.handlePatrolling(entity);
         if (target) {
-          if (entity.type === 'ENEMY') {
-            entity.state = 'SHOOTING';
-            entity.stateTimer = 0;
-          } else {
-            entity.state = 'PURSUING';
-          }
+          return {
+            ...patrol,
+            entity: {
+              ...patrol.entity,
+              state: entity.type === 'ENEMY' ? 'SHOOTING' : 'PURSUING',
+              stateTimer: entity.type === 'ENEMY' ? 0 : patrol.entity.stateTimer
+            }
+          };
         }
-        break;
+        return patrol;
+      }
 
       case 'SHOOTING':
         if (!target) {
-          entity.state = 'SEARCHING';
-          entity.stateTimer = 0;
-          break;
+          return {
+            entity: { ...entity, state: 'SEARCHING', stateTimer: 0 },
+            desiredVelocity: { x: 0, y: 0 }
+          };
         }
-        desiredVelocity = this.handleShooting(entity, target, context);
-        break;
+        return this.handleShooting(entity, target);
 
       case 'ENGAGING':
         if (!target) {
-          entity.state = 'SEARCHING';
-          entity.stateTimer = 0;
-          break;
+          return {
+            entity: { ...entity, state: 'SEARCHING', stateTimer: 0 },
+            desiredVelocity: { x: 0, y: 0 }
+          };
         }
-        desiredVelocity = this.handlePursuing(entity, target, context);
-        break;
+        return this.handlePursuing(entity, target, context);
 
       case 'PURSUING':
         if (!target) {
-          entity.state = 'SEARCHING';
-          break;
+          return {
+            entity: { ...entity, state: 'SEARCHING' },
+            desiredVelocity: { x: 0, y: 0 }
+          };
         }
-        desiredVelocity = this.handlePursuing(entity, target, context);
-        break;
+        return this.handlePursuing(entity, target, context);
 
       case 'STRIKING':
         if (!target) {
-          entity.state = 'SEARCHING';
-          break;
+          return {
+            entity: { ...entity, state: 'SEARCHING' },
+            desiredVelocity: { x: 0, y: 0 }
+          };
         }
-        desiredVelocity = this.handleStriking(entity, target);
-        break;
+        return this.handleStriking(entity, target);
 
       case 'ORBITING':
         if (!target) {
-          entity.state = 'SEARCHING';
-          break;
+          return {
+            entity: { ...entity, state: 'SEARCHING', postHitExtendedRetreat: false },
+            desiredVelocity: { x: 0, y: 0 }
+          };
         }
-        desiredVelocity = this.handleOrbiting(entity, target, context.deltaTime);
-        break;
+        return this.handleOrbiting(entity, target, context.deltaTime);
 
-      case 'SEARCHING':
-        desiredVelocity = this.handleSearching(entity, context.deltaTime);
+      case 'SEARCHING': {
+        const search = this.handleSearching(entity, context.deltaTime);
         if (target) {
-          entity.state = entity.type === 'ENEMY' ? 'SHOOTING' : 'PURSUING';
-          entity.stateTimer = 0;
+          return {
+            ...search,
+            entity: {
+              ...search.entity,
+              state: entity.type === 'ENEMY' ? 'SHOOTING' : 'PURSUING',
+              stateTimer: 0
+            }
+          };
         }
-        break;
-    }
+        return search;
+      }
 
-    return desiredVelocity;
+      default:
+        return { entity, desiredVelocity: { x: 0, y: 0 } };
+    }
   }
 
-  private handlePatrolling(entity: CombatEntity): Vector2D {
-    // If no waypoint or reached waypoint, pick a new one
-    if (!entity.waypoint || VectorMath.dist(entity.position, entity.waypoint) < 10) {
-      entity.waypoint = {
+  private handlePatrolling(entity: CombatEntity): AIBehaviorResult {
+    let waypoint = entity.waypoint;
+    if (!waypoint || VectorMath.dist(entity.position, waypoint) < 10) {
+      waypoint = {
         x: Math.random() * (COMBAT_CONFIG.ARENA_SIZE - 100) + 50,
         y: Math.random() * (COMBAT_CONFIG.ARENA_SIZE - 100) + 50
       };
     }
 
-    const dir = VectorMath.normalize(VectorMath.sub(entity.waypoint, entity.position));
-    return VectorMath.mul(dir, entity.stats.maxSpeed);
+    const dir = VectorMath.normalize(VectorMath.sub(waypoint, entity.position));
+    return {
+      entity: { ...entity, waypoint },
+      desiredVelocity: VectorMath.mul(dir, entity.stats.maxSpeed)
+    };
   }
 
   private handlePursuing(
     entity: CombatEntity,
     target: CombatEntity,
     context: BehaviorContext
-  ): Vector2D {
+  ): AIBehaviorResult {
     const dist = VectorMath.dist(entity.position, target.position);
     const currentSpeed = VectorMath.length(entity.velocity);
     const minStrikeSpeed = entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
 
-    // Check Line of Sight
     const hasLOS = this.sensorService.checkLineOfSight(entity, target.position, context.obstacles);
 
     if (!hasLOS) {
@@ -127,18 +147,15 @@ export class BaseAIService {
         const corners = VectorMath.getAABBCorners(blocker);
         const safetyMargin = entity.radius + 15;
 
-        // Find the best corner to navigate around
         let bestCorner: Vector2D | null = null;
         let minTotalDist = Infinity;
 
         for (const corner of corners) {
-          // Offset corner away from center of AABB for safety
           const centerX = blocker.x + blocker.width / 2;
           const centerY = blocker.y + blocker.height / 2;
           const offsetDir = VectorMath.normalize({ x: corner.x - centerX, y: corner.y - centerY });
           const safePoint = VectorMath.add(corner, VectorMath.mul(offsetDir, safetyMargin));
 
-          // Check if corner is reachable (LOS from current pos to safePoint)
           if (this.sensorService.checkLineOfSight(entity, safePoint, context.obstacles)) {
             const d1 = VectorMath.dist(entity.position, safePoint);
             const d2 = VectorMath.dist(safePoint, target.position);
@@ -151,96 +168,118 @@ export class BaseAIService {
 
         if (bestCorner) {
           const dir = VectorMath.normalize(VectorMath.sub(bestCorner, entity.position));
-          return VectorMath.mul(dir, entity.stats.maxSpeed);
+          return {
+            entity,
+            desiredVelocity: VectorMath.mul(dir, entity.stats.maxSpeed)
+          };
         }
       }
     }
 
-    // Transition to STRIKING if in range and moving fast enough
+    let nextState = entity.state;
+    let nextStateTimer = entity.stateTimer;
+
     if (dist <= COMBAT_CONFIG.RANGES.MELEE_RANGE_BASE && currentSpeed >= minStrikeSpeed && hasLOS) {
-      entity.state = 'STRIKING';
-      entity.stateTimer = 0;
-    }
-
-    // Force retreat if stuck in melee range without speed (Sticky Pursuit fix) - PLAYER only
-    if (entity.type === 'PLAYER' && dist <= COMBAT_CONFIG.RANGES.MELEE_RANGE_BASE && currentSpeed < minStrikeSpeed) {
-      entity.state = 'ORBITING';
-      entity.stateTimer = 0;
+      nextState = 'STRIKING';
+      nextStateTimer = 0;
+    } else if (
+      entity.type === 'PLAYER' &&
+      dist <= COMBAT_CONFIG.RANGES.MELEE_RANGE_BASE &&
+      currentSpeed < minStrikeSpeed
+    ) {
+      // Force retreat if stuck in melee range without strike momentum
+      nextState = 'ORBITING';
+      nextStateTimer = 0;
     }
 
     const dir = VectorMath.normalize(VectorMath.sub(target.position, entity.position));
-    return VectorMath.mul(dir, entity.stats.maxSpeed);
+    return {
+      entity: { ...entity, state: nextState, stateTimer: nextStateTimer },
+      desiredVelocity: VectorMath.mul(dir, entity.stats.maxSpeed)
+    };
   }
 
-  private handleStriking(entity: CombatEntity, target: CombatEntity): Vector2D {
+  private handleStriking(entity: CombatEntity, target: CombatEntity): AIBehaviorResult {
     const dir = VectorMath.normalize(VectorMath.sub(target.position, entity.position));
+    let nextEntity = entity;
 
-    // Post-Strike logic: After a hit is registered (handled elsewhere), state switches to ORBITING.
-    // Here we just provide the acceleration vector "through" the target.
-
-    // If we've passed the target or hit it, we switch to ORBITING (PLAYER only)
-    if (entity.type === 'PLAYER' && VectorMath.dist(entity.position, target.position) < COMBAT_CONFIG.RANGES.STRIKE_HIT_THRESHOLD) {
-      entity.state = 'ORBITING';
-      entity.stateTimer = 0;
+    if (
+      entity.type === 'PLAYER' &&
+      VectorMath.dist(entity.position, target.position) < COMBAT_CONFIG.RANGES.STRIKE_HIT_THRESHOLD
+    ) {
+      nextEntity = {
+        ...entity,
+        state: 'ORBITING',
+        stateTimer: 0
+      };
     }
 
-    return VectorMath.mul(dir, entity.stats.maxSpeed * 1.5); // Extra acceleration for strike
+    return {
+      entity: nextEntity,
+      desiredVelocity: VectorMath.mul(dir, entity.stats.maxSpeed * 1.5)
+    };
   }
 
-  private handleOrbiting(entity: CombatEntity, target: CombatEntity, dt: number): Vector2D {
-    entity.stateTimer += dt;
+  private handleOrbiting(
+    entity: CombatEntity,
+    target: CombatEntity,
+    dt: number
+  ): AIBehaviorResult {
+    const nextStateTimer = entity.stateTimer + dt;
     const toTarget = VectorMath.sub(target.position, entity.position);
     const dist = VectorMath.length(toTarget);
 
-    // Retreat & Regroup Phase:
-    // Drones fly away until they are at least RETREAT_DISTANCE away or RETREAT_DURATION has passed.
-    if (
-      dist >= COMBAT_CONFIG.RANGES.RETREAT_DISTANCE ||
-      entity.stateTimer >= COMBAT_CONFIG.AI_TIMINGS.RETREAT_DURATION
-    ) {
-      entity.state = 'PURSUING';
-      entity.stateTimer = 0;
-      return { x: 0, y: 0 };
+    const retreatDistance = entity.postHitExtendedRetreat
+      ? COMBAT_CONFIG.RANGES.EXTENDED_RETREAT_DISTANCE
+      : COMBAT_CONFIG.RANGES.RETREAT_DISTANCE;
+    const retreatDuration = entity.postHitExtendedRetreat
+      ? COMBAT_CONFIG.AI_TIMINGS.EXTENDED_RETREAT_DURATION
+      : COMBAT_CONFIG.AI_TIMINGS.RETREAT_DURATION;
+
+    if (dist >= retreatDistance || nextStateTimer >= retreatDuration) {
+      return {
+        entity: {
+          ...entity,
+          state: 'PURSUING',
+          stateTimer: 0,
+          postHitExtendedRetreat: false
+        },
+        desiredVelocity: { x: 0, y: 0 }
+      };
     }
 
-    // Direction is AWAY from target
     const retreatDir = VectorMath.normalize(VectorMath.neg(toTarget));
-
-    // Apply full speed to get away fast
-    return VectorMath.mul(retreatDir, entity.stats.maxSpeed);
+    return {
+      entity: { ...entity, stateTimer: nextStateTimer },
+      desiredVelocity: VectorMath.mul(retreatDir, entity.stats.maxSpeed)
+    };
   }
 
-  private handleShooting(
-    entity: CombatEntity,
-    target: CombatEntity,
-    context: BehaviorContext
-  ): Vector2D {
-    // 1. Stationary Turret: Halt all movement
-    const desiredVelocity: Vector2D = { x: 0, y: 0 };
-
-    // 2. Continuous Tracking: Update rotation to face target
+  private handleShooting(entity: CombatEntity, target: CombatEntity): AIBehaviorResult {
     const toTarget = VectorMath.sub(target.position, entity.position);
-    entity.rotation = Math.atan2(toTarget.y, toTarget.x);
+    const nextRotation = Math.atan2(toTarget.y, toTarget.x);
 
-    // 3. Firing Mechanism
-    const cooldown = entity.archetype === 'EMP_WARDEN' 
-      ? (entity.stats.pulseCooldown || 4000) / 1000 
-      : COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
+    const cooldown =
+      entity.archetype === 'EMP_WARDEN'
+        ? entity.stats.pulseCooldownSeconds ?? 4.0
+        : entity.stats.fireCooldownSeconds ?? COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
 
-    if (entity.retaliationTimer >= cooldown) {
+    let pulseTriggered = entity.pulseTriggered;
+    let retaliationTimer = entity.retaliationTimer;
+    let spawnedProjectiles: Projectile[] | undefined;
+
+    if (retaliationTimer >= cooldown) {
       if (entity.archetype === 'EMP_WARDEN') {
-        // Trigger AoE Pulse instead of projectile
-        entity.pulseTriggered = true;
-        entity.retaliationTimer = 0;
-        
+        pulseTriggered = true;
+        retaliationTimer = 0;
         this.combatStore.addLog(
           `[COMBAT] [HOSTILE] ${entity.name} initiated EMP_PULSE sequence.`
         );
       } else {
         const direction = VectorMath.normalize(toTarget);
-        const velocity = VectorMath.mul(direction, 300); // PROJECTILE_SPEED from docs
+        const velocity = VectorMath.mul(direction, COMBAT_CONFIG.PHYSICS.PROJECTILE_SPEED);
 
-        const newProjectile = {
+        const newProjectile: Projectile = {
           id: `proj-${crypto.randomUUID()}`,
           position: { ...entity.position },
           velocity,
@@ -248,14 +287,11 @@ export class BaseAIService {
           damageType: entity.stats.damageType,
           sourceId: entity.id,
           targetId: target.id,
-          radius: 4
+          radius: COMBAT_CONFIG.PHYSICS.PROJECTILE_RADIUS
         };
 
-        const currentProjectiles = this.combatStore.projectiles();
-        this.combatStore.setProjectiles([...currentProjectiles, newProjectile]);
-
-        // Reset fire cooldown
-        entity.retaliationTimer = 0;
+        spawnedProjectiles = [newProjectile];
+        retaliationTimer = 0;
 
         this.combatStore.addLog(
           `[COMBAT] [HOSTILE] ${entity.name} fired ${entity.stats.damageType} projectile at ${target.name}.`
@@ -263,67 +299,91 @@ export class BaseAIService {
       }
     }
 
-    return desiredVelocity;
+    return {
+      entity: {
+        ...entity,
+        rotation: nextRotation,
+        pulseTriggered,
+        retaliationTimer
+      },
+      desiredVelocity: { x: 0, y: 0 },
+      spawnedProjectiles
+    };
   }
 
-  private handleStunned(entity: CombatEntity, dt: number): Vector2D {
-    entity.stateTimer += dt;
-    
-    // STUN duration: 1.5 seconds
-    if (entity.stateTimer >= 1.5) {
-      entity.state = 'PATROLLING';
-      entity.stateTimer = 0;
-      entity.empGroundingTimer = COMBAT_CONFIG.PHYSICS.EMP_GROUNDING_DURATION;
-      this.combatStore.addLog(`[SYSTEM] ${entity.name} REBOOT_SEQUENCE_COMPLETE. AI restored. EMP_GROUNDING_ACTIVE.`);
+  private handleStunned(entity: CombatEntity, dt: number): AIBehaviorResult {
+    const nextStateTimer = entity.stateTimer + dt;
+
+    if (nextStateTimer >= COMBAT_CONFIG.PHYSICS.STUN_DURATION) {
+      this.combatStore.addLog(
+        `[SYSTEM] ${entity.name} REBOOT_SEQUENCE_COMPLETE. AI restored. EMP_GROUNDING_ACTIVE.`
+      );
+      return {
+        entity: {
+          ...entity,
+          state: 'PATROLLING',
+          stateTimer: 0,
+          empGroundingTimer: COMBAT_CONFIG.PHYSICS.EMP_GROUNDING_DURATION
+        },
+        desiredVelocity: { x: 0, y: 0 }
+      };
     }
 
-    return { x: 0, y: 0 };
+    return {
+      entity: { ...entity, stateTimer: nextStateTimer },
+      desiredVelocity: { x: 0, y: 0 }
+    };
   }
 
-  private handleSearching(entity: CombatEntity, dt: number): Vector2D {
-    entity.stateTimer += dt;
+  private handleSearching(entity: CombatEntity, dt: number): AIBehaviorResult {
+    const nextStateTimer = entity.stateTimer + dt;
 
     if (!entity.lastSeenPos) {
-      entity.state = 'PATROLLING';
-      return { x: 0, y: 0 };
+      return {
+        entity: { ...entity, state: 'PATROLLING' },
+        desiredVelocity: { x: 0, y: 0 }
+      };
     }
 
     const distToLastSeen = VectorMath.dist(entity.position, entity.lastSeenPos);
 
-    // 1. Move to last seen position
-    // We face the last-seen-point and move in that direction.
     if (distToLastSeen > 5) {
-      // If we haven't timed out (3s total search memory)
-      if (entity.stateTimer < COMBAT_CONFIG.AI_TIMINGS.SEARCH_TOTAL_TIME) {
+      if (nextStateTimer < COMBAT_CONFIG.AI_TIMINGS.SEARCH_TOTAL_TIME) {
         const dir = VectorMath.normalize(VectorMath.sub(entity.lastSeenPos, entity.position));
-        return VectorMath.mul(dir, entity.stats.maxSpeed);
-      } else {
-        // Search timeout: return to patrolling
-        entity.state = 'PATROLLING';
-        entity.stateTimer = 0;
-        entity.lastSeenPos = undefined;
-        return { x: 0, y: 0 };
+        return {
+          entity: { ...entity, stateTimer: nextStateTimer },
+          desiredVelocity: VectorMath.mul(dir, entity.stats.maxSpeed)
+        };
       }
+
+      return {
+        entity: {
+          ...entity,
+          state: 'PATROLLING',
+          stateTimer: 0,
+          lastSeenPos: undefined
+        },
+        desiredVelocity: { x: 0, y: 0 }
+      };
     }
 
-    // 2. Arrived: Rotate 360 degrees to spot hostiles
-    // We stay at the last-seen-point and spin.
-    const scanTime = entity.stateTimer - (distToLastSeen <= 5 ? 0 : 0); 
-    // Wait, stateTimer is total time. We need to know how long we've been scanning.
-    // Let's use the remaining time for scanning until search_total_time.
-    
-    if (entity.stateTimer < COMBAT_CONFIG.AI_TIMINGS.SEARCH_TOTAL_TIME) {
-      // Rotation logic: Spin in place
-      entity.rotation +=
-        ((Math.PI * 2) / COMBAT_CONFIG.AI_TIMINGS.SEARCH_SCAN_TIME) * dt;
-      return { x: 0, y: 0 };
+    if (nextStateTimer < COMBAT_CONFIG.AI_TIMINGS.SEARCH_TOTAL_TIME) {
+      const nextRotation =
+        entity.rotation + ((Math.PI * 2) / COMBAT_CONFIG.AI_TIMINGS.SEARCH_SCAN_TIME) * dt;
+      return {
+        entity: { ...entity, stateTimer: nextStateTimer, rotation: nextRotation },
+        desiredVelocity: { x: 0, y: 0 }
+      };
     }
 
-    // 3. Final Timeout
-    entity.state = 'PATROLLING';
-    entity.stateTimer = 0;
-    entity.lastSeenPos = undefined;
-
-    return { x: 0, y: 0 };
+    return {
+      entity: {
+        ...entity,
+        state: 'PATROLLING',
+        stateTimer: 0,
+        lastSeenPos: undefined
+      },
+      desiredVelocity: { x: 0, y: 0 }
+    };
   }
 }

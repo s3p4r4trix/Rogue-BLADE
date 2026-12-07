@@ -92,7 +92,9 @@ Forms apply a global multiplier to the final stats.
 
 *   **Scrap-Capacitor:** shieldCapacity: 50, regenRate: 2, energyCostPerRegen: 5, weight: 10
 
-### H. Semi-AI (The Brain - OPTIONAL)
+### H. Semi-AI (The Brain - OPTIONAL, Milestone 2)
+
+> **Solo MVP Scope:** Semi-AI hardware and Master/Slave Swarm Coordination are deferred to **Milestone 2 (Squad Mode)**. Solo MVP builds run as 1 autonomous unit using the Processor's internal `effectiveReactionTime`.
 
 A Shuriken with an equipped Semi-AI is designated as a MASTER. A Shuriken without a Semi-AI is designated as SOLO unless slaved to a Master.
 
@@ -101,7 +103,7 @@ A Shuriken with an equipped Semi-AI is designated as a MASTER. A Shuriken withou
 *   **Swarm Coordination:** Masters manage SLAVE units. Slaves receive the Master's iffAccuracy and a 15% Latency reduction.
 *   **Processor Synergy:** Equipping a Semi-AI on a Shuriken provides a direct performance boost to the internal Processor, reducing its base reaction time.    
 *   **Operational Risk (Grace Period):** If a Master is destroyed, Slaves do NOT suffer an immediate permanent penalty. Instead, they enter a 5-second "Chaos Mode" (erratic movement, basic attacks only) before reverting to their internal base reaction time without the Master's buffs.
-    
+
 
 3\. Deployment Constraints
 --------------------------
@@ -120,8 +122,9 @@ A Shuriken with an equipped Semi-AI is designated as a MASTER. A Shuriken withou
 The currentSpeed of a Shuriken is updated every tick based on its acceleration and baseWeight.
 
 *   **Example:** A shuriken with baseWeight of 100 will have its acceleration multiplied by (1 - 0.1) = 0.9. A shuriken with baseWeight of 500 will have its acceleration multiplied by (1 - 0.5) = 0.5.
-*   **Formula:** currentSpeed = min(topSpeed, currentSpeed + (acceleration \* (1 - (baseWeight / 1000))))
-*   **Constraint:** baseWeight MUST be < 1000 for valid deployment. Acceleration becomes 0 at 1000 mass.
+*   **Formula:** `weightFactor = max(0, 1 - (baseWeight / 1000))`
+*   **Formula:** `currentSpeed = min(topSpeed, currentSpeed + (acceleration * weightFactor * deltaTime))`
+*   **Constraint:** `baseWeight <= 999` (strictly `< 1000`) for valid deployment. Acceleration reaches 0 at 1000 mass.
 
 ### 4.2 Kinetic Damage Scaling (Momentum)
 
@@ -137,8 +140,8 @@ Blunt/Kinetic weapons deal more damage the heavier and faster the Shuriken is.
 
 To prevent the "Death Spiral" of doing zero damage and moving slowly until death: If currentEnergy drops to 0, the drone initiates an Emergency Reboot.
 
-*   **Phase 1 (Shutdown):** The drone shuts down completely for 3 seconds (topSpeed = 0, evasion = 0).
-*   **Phase 2 (Vulnerability):** During Shutdown, the drone takes +50% incoming damage.
+*   **Phase 1 (Shutdown):** The drone shuts down completely for 3 seconds (topSpeed = 0, evasionRate = 0 against all incoming strikes, glancing blows, and projectiles).
+*   **Phase 2 (Vulnerability):** During Shutdown, the drone takes +50% incoming damage (`1.5x` gross multiplier).
 *   **Phase 3 (Restoration):** After 3 seconds, energy instantly restores to 30% of maximum.
 *   **Phase 4 (Post-Reboot Surge):** Energy systems recharge at 150% efficiency for 3 seconds *following* the instant restoration.
 
@@ -160,145 +163,141 @@ Triggered by specialized AoE attacks (e.g., EMP Pulse) when a drone has no activ
 
 When a Shuriken attacks an enemy, the damageType is checked against the enemy's armorType. The resulting damage is multiplied by the effectiveness factor.
 
-| Damage Type | vs UNARMORED (Flesh/Light) | vs HEAVY ARMOR (Mechs) | vs ENERGY SHIELD (DEFERRED) |
-|-------------|----------------------------|------------------------|-----------------------------|
+| Damage Type | vs UNARMORED (Flesh/Light) | vs HEAVY ARMOR (Mechs) | vs ENERGY SHIELD |
+|-------------|----------------------------|------------------------|------------------|
 | SLASHING (Razor) | 1.5x (150%) | 0.4x (40%) | 0.8x (80%) |
 | KINETIC (Blunt) | 1.0x (100%) | 1.5x (150%) | 0.5x (50%) |
 | ENERGY (Plasma) | 1.0x (100%) | 1.0x (100%) | 2.0x (200%) |
 | EMP (Utility) | 0.0x (Stun only) | 0.0x (Stun only) | Shield Collapse (100%) |
 
-### 5.1 Damage Calculation Formula
+### 5.1 Unified Incoming Damage Calculation
 
-*   **Roll for Crit:** if (Math.random() <= critChance) -> isCrit = true
-*   **Base Calc:** grossDamage = baseDamage \* (isCrit ? critMultiplier : 1.0)
-*   **Matrix Multiplier:** grossDamage = grossDamage \* effectivenessMatrix\[weaponType\]\[enemyArmor\]
-*   **Armor Mitigation (Flat):** netDamage = max(1, grossDamage - enemyArmorValue)
-*   **Evasion Check:** if (Math.random() <= enemyEvasionRate) -> netDamage = 0
+All incoming attacks (strikes, glancing blows, and projectiles) resolve through one pipeline:
 
-_(Note: Net damage always deals at least 1 point of damage unless completely evaded, to prevent zero-damage infinite loops)._
+1.  **Immunity Check (Shield Flare):** If `damageImmunityTimer > 0`, negate all damage and EMP stun effects (`netDamage = 0`).
+2.  **Evasion Check:** Compute `effectiveEvasion = (state === 'REBOOTING') ? 0 : min(0.75, evasionRate + evasionBonus)`. If `Math.random() <= effectiveEvasion`, the attack misses (`netDamage = 0`).
+3.  **Reboot Vulnerability:** If `state === 'REBOOTING'`, multiply `grossDamage` by `1.5`.
+4.  **Shield Absorption & Overflow:** If `shields > 0`, compute `shieldDamage = round(grossDamage * effectivenessMatrix[damageType]['ENERGY_SHIELD'])` (flat `armorValue` does NOT mitigate shield damage). Deduct from `shields`:
+    *   If `shieldDamage <= shields`: `shields -= shieldDamage`, hull takes `0` damage.
+    *   If `shieldDamage > shields`: `shields = 0`, and the unabsorbed fraction `remainingGross = grossDamage * ((shieldDamage - previousShields) / shieldDamage)` passes into hull damage.
+5.  **Hull Damage & Flat Armor:** If hull takes remaining damage, `hullDamage = max(1, round(remainingGross * effectivenessMatrix[damageType][armorType] - armorValue))`.
 
-### 5.3 Glancing Blows (Low-Speed Collisions)
-
-If a **Player-owned Shuriken** collides with an enemy while NOT in the STRIKING state (currentSpeed < MIN_STRIKE_SPEED), it deals a "Glancing Blow". This provides a baseline damage source even when momentum is low. Zenith hostiles do not deal collision damage and rely entirely on ranged projectiles.
-
-*   **Logic:** Baseline contact damage without the benefit of the Kinetic Momentum Multiplier.
-*   **Formula:** glancingDamage = max(1, (baseDamage * effectivenessMatrix[weaponType][enemyArmor]) - enemyArmorValue)
-*   **Post-Contact:** Attacker immediately enters ORBITING state and deflects tangentially (see Section 8.6) to prepare for a proper strike.
+_(Note: Unblocked, un-evaded hull hits always deal at least 1 point of damage to prevent zero-damage infinite loops)._
 
 ### 5.2 Combat Frequency & Cooldowns
 
-Combat is not purely turn-based but uses a high-frequency simulation (0.1s increments).
+Combat uses a continuous real-time simulation loop driven by `deltaTime`.
 
-*   **Shuriken Attack Speed (Reaction Time Scaling):** A Shuriken's baseReactionTime is affected by its physical inertia (Weight), acceleration (Acceleration), processing power (Processor Speed), and AI integration (Semi-AI).
-    *   **Formula:** effectiveReactionTime = baseReactionTime \* (1.0 + (baseWeight / 250) - (acceleration / 1000)) / (1.0 + (processorSpeed / 20)) \* semiAiMultiplier
-    *   **Minimum Floor:** effectiveReactionTime cannot drop below 0.15x of baseReactionTime.
-        
-    *   **Result:** Heavy, low-acceleration drones attack slowly but hit with more momentum. Light, high-acceleration drones strike with high frequency but less kinetic impact.
-        
-*   **Hostile Attack Speed (Tiered Cooldowns):** Hostile aggression scales with mission difficulty.    
-    *   **Tier I:** 1.5s - 2.5s cooldown.
-    *   **Tier II:** 0.8s - 1.5s cooldown.
-    *   **Tier III:** 0.4s - 0.8s cooldown.
-        
-*   **Targeting:** Hostiles randomly target any allied Shuriken that is not currently Stealthed.
-    
+*   **Shuriken Reaction Time Scaling:** A Shuriken's `baseReactionTime` scales with inertia (Weight), acceleration, processing power (Processor Speed), and Semi-AI integration (Milestone 2; defaults to `1.0` in Solo MVP):
+    *   **Formula:** `effectiveReactionTime = baseReactionTime * (1.0 + (baseWeight / 250) - (acceleration / 1000)) / (1.0 + (processorSpeed / 20)) * semiAiMultiplier`
+    *   **Minimum Floor:** `effectiveReactionTime` cannot drop below `0.15 * baseReactionTime`.
+*   **Hostile Attack Speed (Tiered Cooldowns):** Hostile weapon cooldowns scale deterministically by Mission Tier:
+    *   **Tier I (Low):** `2.0s` cooldown (`FIRE_RATE`).
+    *   **Tier II (Moderate):** `1.3s` cooldown.
+    *   **Tier III (High):** `0.7s` cooldown.
+*   **Targeting:** Hostiles acquire valid targets within radar range, FOV cone (120 degrees), and clear LOS.
+
+### 5.3 Glancing Blows (Low-Speed Collisions)
+
+If a **Player-owned Shuriken** collides with an enemy while NOT in the `STRIKING` state (`currentSpeed < MIN_STRIKE_SPEED`), it deals a "Glancing Blow". Zenith hostiles do not deal collision damage and rely entirely on ranged projectiles or AoE pulses.
+
+*   **Logic:** Baseline contact damage using `baseDamage` without Kinetic Momentum or Critical Hit multipliers, resolved through Section 5.1 (immunity, evasion, shields, armor).
+*   **Post-Contact:** Attacker immediately enters `ORBITING` state and deflects tangentially (Section 8.6) to prepare for a proper strike pass.
+
+### 5.4 Shield Capacity & Regeneration
+
+*   **Total Shield Capacity:** `maxShields = hull.shieldCapacity + (shieldGenerator ? shieldGenerator.shieldCapacity : 0)`.
+*   **Per-Tick Shield Regeneration:** When `shields < maxShields`, `shieldRegenRate > 0`, and `state` is neither `REBOOTING` nor `STUNNED`:
+    *   `deltaShield = min(maxShields - shields, shieldRegenRate * deltaTime)`
+    *   `energyCost = deltaShield * shieldEnergyCostPerRegen`
+    *   If `currentEnergy >= energyCost`: add `deltaShield` to `shields` and subtract `energyCost` from `currentEnergy`.
 
 6\. Mission Difficulty & Scaling
 --------------------------------
 
-Mission resistance and rewards scale dynamically based on the average power level of the player's current drone squad and their operational history.
+Mission resistance and rewards scale dynamically based on the player's squad power, mission tier, and successful run history.
 
 ### 6.1 Squad Power Calculation
 
-The tactical potential of a drone is condensed into a squadPower value used to benchmark mission difficulty.
-
-*   **Formula:** squadPower = (routineCapacity \* 25) + (baseDamage \* 15) + (maxHP \* 0.5)
-*   **Averaging:** For missions, the average squadPower of all available shurikens is used.
+*   **Formula:** `squadPower = (routineCapacity * 25) + (baseDamage * 15) + (maxHP * 0.5)`
+*   **Averaging:** For missions, the average `squadPower` of all available shurikens is used.
 
 ### 6.2 Progression Multipliers (Tiers)
 
-Missions are categorized into Tiers, each applying a multiplier to the base loot and enemy stats. These multipliers scale slowly with the number of successfulRuns.
-*   **Tier I (Low):** tierMultiplier = min(0.8, 0.4 + (successfulRuns \* 0.01))
-*   **Tier II (Moderate):** tierMultiplier = min(2.0, 1.0 + (successfulRuns \* 0.02))
-*   **Tier III (High):** tierMultiplier = min(5.0, 2.5 + (successfulRuns \* 0.05))
-    
+Missions are categorized into Tiers, each applying a multiplier to contract loot:
+*   **Tier I (Low):** `tierMultiplier = min(0.8, 0.4 + (successfulRuns * 0.01))`
+*   **Tier II (Moderate):** `tierMultiplier = min(2.0, 1.0 + (successfulRuns * 0.02))`
+*   **Tier III (High):** `tierMultiplier = min(5.0, 2.5 + (successfulRuns * 0.05))`
+*   **Base Loot:** `baseLoot = squadPower * tierMultiplier`
 
-### 6.3 Enemy Health Scaling
+### 6.3 Archetype-Preserving Enemy Scaling
 
-Enemy durability is directly linked to the expected reward tier of the mission.
+Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCYTHE_DRONE`, `GUARDIAN_UNIT`, `PHALANX_TANK`, `EMP_WARDEN`) so enemy archetypes preserve their armor/shield identities across tiers:
 
-*   **Base Loot:** baseLoot = squadPower \* tierMultiplier    
-*   **Enemy Hull:** hull = floor(baseLoot \* 1.5)    
+*   **Tier Multipliers (`TIER_SCALING`):**
+    *   **Tier I (Low):** `hpMult = 1.0`, `shieldMult = 1.0`, `fireRateSeconds = 2.0`
+    *   **Tier II (Moderate):** `hpMult = 1.6`, `shieldMult = 1.6`, `fireRateSeconds = 1.3`
+    *   **Tier III (High):** `hpMult = 2.4`, `shieldMult = 2.4`, `fireRateSeconds = 0.7`
+    *   **Tier IV (Extreme):** `hpMult = 3.2`, `shieldMult = 3.2`, `fireRateSeconds = 0.5`
+*   **Run Progression Scale:** `runScale = min(1.5, 1.0 + (successfulRuns * 0.02))`
+*   **Final Enemy Vitals:**
+    *   `finalMaxHp = floor(template.stats.maxHp * tier.hpMult * runScale)`
+    *   `finalMaxShields = floor(template.stats.maxShields * tier.shieldMult * runScale)`
 
-_(Note: High-tier missions result in significantly more durable Zenith hostiles that require optimized routines and hardware to neutralize within the mission window)._
+7\. Movement & Physics Logic (The Base AI & Gambit Overrides)
+-------------------------------------------------------------
 
-7\. Movement & Physics Logic (The Base AI)
-------------------------------------------
+The Drone AI evaluates player-programmed Gambit Slots on top of an underlying "Hidden Default" State Machine.
 
-The Drone AI operates on an underlying "Hidden Default" State Machine before evaluating any user-programmed Gambit Slots.
-
-*   **Default Logic Loop:** PATROLLING (Target = null) -> LOS CLEAR -> PURSUING/SHOOTING -> IN MELEE RANGE -> STRIKING -> DEFLECTION/RETREATING -> LOS BLOCKED -> SEARCHING.    
-*   **Action Fallbacks:** If an IF condition in the user's Gambit slots is met, but the THEN action cannot be executed (e.g., insufficient energy), the simulation skips the routine and evaluates the next one.    
-*   **Default Fallback:** If no gambit conditions are met, the drone reverts to the Hidden Default state machine behavior.    
+*   **Default Logic Loop:** `PATROLLING` (Target = null) -> `PURSUING`/`SHOOTING` (LOS CLEAR) -> `STRIKING` (IN MELEE RANGE + STRIKE SPEED) -> `ORBITING` (POST-HIT DEFLECTION) -> `SEARCHING` (LOS LOST).
+*   **Evaluation Cadence:** When no Gambit override is actively committing, the drone checks its priority-ordered Gambit slots every `effectiveReactionTime` seconds.
+*   **Single-Charge Commit & Cooldown:** When a Gambit trigger evaluates true and the action is off cooldown with `currentEnergy >= energyCost`, `energyCost` is deducted **once** upon activation, the action commits for its `duration`, and enters its per-action `cooldown`.
+*   **Action Fallbacks:** If a trigger matches, but energy is insufficient or the action is on cooldown, the evaluator skips that slot and checks the next slot. If none execute, control reverts to the Hidden Default State Machine.
 
 ### 7.1 Triggers (IF Components)
 
-Every trigger must evaluate to a boolean (true / false). Many triggers are locked unless the specific sensor is equipped in the hardware phase. In the Rogue OS UI, these are presented with tactical designations.
+Every trigger evaluates to a boolean (`true` / `false`). Sensor-gated triggers require the corresponding sensor equipped in the Workshop.
 
 *   **trig_target_acquired** (Tactical: _Target: Acquired_)
     *   **reqSensor:** None (Baseline)
-    *   **logic:** Returns true if any enemy is within the sensor lock radius.
+    *   **logic:** Returns true if any enemy is within effective sensor lock range.
 *   **trig_self_hull_critical** (Tactical: _Self: Hull Critical_)
     *   **reqSensor:** None (Internal)
-    *   **logic:** Returns true if currentHp < 30% of maxHp.
+    *   **logic:** Returns true if `currentHp / maxHp <= 0.30`.
 *   **trig_incoming_fire** (Tactical: _Self: Incoming Fire_)
     *   **reqSensor:** Thermal/Lidar Matrix
-    *   **logic:** Returns true if an enemy projectile is on a collision course.
+    *   **logic:** Returns true if an enemy projectile within `sensorRange` is moving toward the drone (`dot(projDir, toDrone) > 0.8`).
 *   **trig_enemy_vulnerable** (Tactical: _Enemy: Vulnerable_)
     *   **reqSensor:** Thermal/Lidar Matrix
-    *   **logic:** Returns true if target is stunned or has zero shields.
+    *   **logic:** Returns true if target `state === 'STUNNED'` OR `shields <= 0`.
 *   **trig_enemy_charging** (Tactical: _Enemy: Charging_)
     *   **reqSensor:** EM Scanner
-    *   **logic:** Returns true if target is spooling a high-energy attack.
+    *   **logic:** Returns true if target's retaliation cooldown is within `0.5s` of firing or pulsing.
 *   **trig_enemy_shielded** (Tactical: _Enemy: Shield Active_)
     *   **reqSensor:** EM Scanner
-    *   **logic:** Returns true if the target has active energy shields.
-*   **trig_ally_critical** (Tactical: _Ally: Critical_)
-    *   **reqSensor:** Radar Array
-    *   **logic:** Returns true if a nearby allied drone is below 30% HP.
+    *   **logic:** Returns true if `target.shields > 0`.
 *   **trig_flank_exposed** (Tactical: _Tactical: Flank Exposed_)
     *   **reqSensor:** Terahertz Array
-    *   **logic:** Returns true if target is facing away from the drone.
+    *   **logic:** Returns true if target is facing away from the drone (`dot(toDrone, targetForward) < 0`).
+*   **trig_ally_critical** (Tactical: _Ally: Critical_ — **Milestone 2: Squad Mode**)
+    *   **reqSensor:** Radar Array
+    *   **logic:** Returns true if a nearby allied drone is below 30% HP.
 
 ### 7.2 Actions (THEN Components)
 
-Actions dictate the behavior of the Shuriken once a trigger is met. Some actions have specific energy costs or hardware synergies.
+Actions override Base AI steering or grant defensive status effects upon activation:
 
-*   **act_hit_and_run** (Tactical: _Execute: Hit & Run_)
-    *   **behavior:** Executes a standard strike then immediately initiates a maximum distance retreat.
-    *   **energyCost:** 0
-*   **act_kinetic_ram** (Tactical: _Execute: Kinetic Ram_)
-    *   **behavior:** Maximizes acceleration toward the target to maximize the momentum multiplier.
-    *   **energyCost:** 30
-*   **act_flank_maneuver** (Tactical: _Execute: Flank Maneuver_)
-    *   **behavior:** Repaths to move behind the target's current facing direction.
-    *   **energyCost:** 15
-*   **act_take_cover** (Tactical: _Execute: Take Cover_)
-    *   **behavior:** Moves to the nearest obstacle to break line-of-sight.
-    *   **energyCost:** 10
-*   **act_evasive_orbit** (Tactical: _Execute: Evasive Orbit_)
-    *   **behavior:** Circles the target at high speed with erratic course corrections.
-    *   **energyCost:** 0
-*   **act_intercept_target** (Tactical: _Execute: Intercept_)
-    *   **behavior:** Moves to intercept the target's current trajectory.
-    *   **energyCost:** 0
-*   **act_shield_flare** (Tactical: _Execute: Shield Flare_)
-    *   **behavior:** Overloads shields to briefly grant damage immunity.
-    *   **energyCost:** 40
-*   **act_focus_master_target** (Tactical: _Execute: Focus Fire_)
-    *   **behavior:** Targets the same entity currently being engaged by the Swarm Master.
-    *   **energyCost:** 0
-        
+| Action ID | Designation | Energy Cost | Duration | Cooldown | Tactical Behavior |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| `act_hit_and_run` | Execute: Hit & Run | 0 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit retreat (`220u` / `1.4s`). |
+| `act_kinetic_ram` | Execute: Kinetic Ram | 30 | 1.8s | 4.0s | Charges directly at target at `1.35x` maxSpeed and enters `STRIKING` when in melee range. |
+| `act_flank_maneuver` | Execute: Flank Maneuver | 15 | 1.5s | 3.5s | Steers at `1.15x` maxSpeed to a point `100u` behind target's facing vector (clamped to arena). |
+| `act_take_cover` | Execute: Take Cover | 10 | 2.0s | 4.0s | Finds nearest AABB obstacle and moves at `1.10x` maxSpeed to an offset corner breaking target LOS. |
+| `act_evasive_orbit` | Execute: Evasive Orbit | 0 | 1.8s | 3.0s | Orbits target at `~130u` radius with sinusoidal weave and grants `+0.25` evasion bonus (max `0.75`). |
+| `act_intercept_target` | Execute: Intercept | 0 | 1.5s | 2.5s | Steers at `1.15x` maxSpeed toward predicted target trajectory (`pos + vel * clamp(dist / maxSpeed, 0.1, 1.0)`). |
+| `act_shield_flare` | Execute: Shield Flare | 40 | 1.5s | 6.0s | Grants `1.5s` `damageImmunityTimer` (blocks all incoming damage and EMP stun) while Base AI steers normally. |
+| `act_focus_master_target` | Execute: Focus Fire *(Milestone 2)* | 0 | — | — | Deferred to Milestone 2 Squad Mode. Targets Swarm Master's active target. |
+
 
 8\. 2D Combat Arena: Spatial Mechanics & Math
 ---------------------------------------------
@@ -332,15 +331,15 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
 *   **Dynamic Length:** feelerLength = 40 + (currentSpeed \* 0.5). (BASE\_FEELER\_LENGTH = 40, SPEED\_LOOKAHEAD\_FACTOR = 0.5).
 *   **Wall-Sliding:** Instead of bouncing off walls, the AI uses vector projection to slide parallel to the obstacle surface (see 8.4 Collision Detection for math).
 
-**Pursuit (actionStandardStrike):** Moves in a straight, interpolated line directly toward a visible target entity. (Requires active sensor lock).
+**Pursuit (Base AI `PURSUING`):** Moves toward a visible target entity (using Corner Navigation if an obstacle blocks LOS). Requires active sensor lock.
 
-**Fighting (Combat Engagement):** Triggered when in meleeRange, at strike velocity, and with clear LOS.
+**Fighting (Combat Engagement):** Triggered when in `meleeRange`, at strike velocity (`>= 40%` topSpeed), and with clear LOS.
 
-**Patrol (Idle Navigation):**When no target is known or seen, the unit moves at 100% topSpeed between random waypoints within the arena to scan for threats.
+**Patrol (Idle Navigation):** When no target is known or seen, the unit moves at 100% `topSpeed` between random waypoints within the arena to scan for threats.
 
-**Retreat & Regroup (actionDefendAlly / Post-Strike):** Calculates a vector to guide the fly-by away from the target entity. The drone maintains this retreat until it is at least 150 units away or 1.0 seconds have elapsed. Used to build up maximum momentum before a new strike pass.
+**Retreat & Regroup (Post-Strike `ORBITING`):** Calculates a vector to guide the fly-by away from the target entity. The drone maintains this retreat until at least `150` units away (`220` units extended) or `1.0s` (`1.4s` extended) has elapsed to rebuild strike momentum.
 
-**Flee / Retreat (actionEmergencyWithdrawal):** Calculates the vector directly away from the nearest enemy and moves toward the furthest arena boundary.
+**Flee / Retreat (Milestone 2 `FLEEING`):** Calculates the vector directly away from the nearest enemy toward the furthest arena boundary.
 
 ### 8.4 Collision Detection
 
@@ -366,79 +365,80 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
 ### 8.5 Sensors & Detection
 
 **Radius Checks (AoE):** Simple Euclidean distance check between entities on the 2D ground plane.
-*   **Radar Range:** sensorRange (default 800 units). Returns true if dist(drone, target) <= sensorRange.
-*   **Melee Range:** meleeRange (default 30 units). Returns true if dist(drone, target) <= meleeRange. (Calculation uses entity.radius + target.radius + 15).
+*   **Stealth-Adjusted Sensor Range:** `effectiveRange = max(80, entity.stats.sensorRange - (target.stats.stealthValue * 3))`. Returns true if `dist(entity, target) <= effectiveRange`.
+*   **Melee Range:** `meleeRange = entity.radius + target.radius + 15`.
 
-**Initial Detection (No Omniscience):** Drones start a mission with lastSeenPos = null and begin in the PATROLLING state. They have no information about enemy coordinates until they achieve a "Sensor Lock" (Range <= sensorRange AND LOS is clear).
+**Initial Detection (No Omniscience):** Drones start a mission with `lastSeenPos = null` and begin in `PATROLLING`. They have no information about enemy coordinates until they achieve a Sensor Lock (`dist <= effectiveRange` AND clear LOS, or Terahertz bypass).
 
-**Line of Sight (ifEnemyBehindCover):** A parametric ray is cast from the drone's position to the target. If the ray segment intersects any obstacle AABB, the target is obscured (returns true). Terahertz Sensors ignore this intersection for detection purposes, allowing a lock through obstacles.
+**Line of Sight & Terahertz Bypass:** A parametric ray is cast from the entity's position to the target. If the ray intersects any obstacle AABB taller than `entity.z`, LOS is blocked. Units equipped with a **Terahertz Array (`sens-terahertz`)** bypass obstacle occlusion for target lock detection (`canBypassObstacleLOS = true`).
 
 **Enemy Vision (Dynamic FOV Polygon):** Enemies have a 120-degree field of view (FOV).
 *   **Angle:** ±1.05 radians (~60 degrees) from current rotation.
-*   **Dynamic Clipping:** The FOV is rendered as a visibility polygon. Rays are cast at 0.05 radian increments across the 120-degree arc.    
+*   **Dynamic Clipping:** The FOV is rendered as a visibility polygon. Rays are cast across the 120-degree arc.
 
 ### 8.6 Strike Velocity Gating & Deflection
 
 Drones must reach a minimum velocity before a strike attempt is valid. This prevents low-energy "humping" where a drone sticks to a target.
-*   **Minimum Strike Speed:** MIN_STRIKE_SPEED = 0.4 (40% of topSpeed)
-*   **Gate Check:** canStrike = currentSpeed >= (topSpeed \* MIN_STRIKE_SPEED)
-*   **Post-Strike Deflection:** Immediately after registering a hit, drones execute a tangential fly-by rather than bouncing backward. The velocity vector is rotated outward from the current **facing direction (rotation)** by 45 to 90 degrees. The speed used for the fly-by is derived from the drone's velocity immediately prior to impact (scaled by a positive friction multiplier, e.g. 0.8), ensuring kinetic momentum is preserved as the drone "slices" through the target. The drone's state shifts to ORBITING (Retreating) until it reaches a distance of 150 units or 1.0s have passed, forcing a repositioning loop for subsequent strikes.
-*   **Strike Cooldown:** After a successful hit, strikeCooldown = 1.0 seconds before the next strike.
+*   **Minimum Strike Speed:** `MIN_STRIKE_SPEED = 0.4` (40% of `topSpeed`)
+*   **Gate Check:** `canStrike = currentSpeed >= (topSpeed * MIN_STRIKE_SPEED)`
+*   **Post-Strike Deflection:** Immediately after registering a hit, drones execute a tangential fly-by rather than bouncing backward. The speed used for the fly-by is derived from the drone's pre-impact velocity immediately prior to collision (`POST_STRIKE_FRICTION_MULT = 0.8`, floored at `MIN_STRIKE_SPEED`), ensuring kinetic momentum is preserved as the drone "slices" through the target. The drone's state shifts to `ORBITING` until it reaches `150` units (`220` units when `act_hit_and_run` sets `postHitExtendedRetreat`) or `1.0s` (`1.4s` extended) has elapsed.
+*   **Strike Cooldown:** After a successful hit, `strikeCooldown = 1.0` seconds before the next strike.
 *   **Glancing Blow Fallback:** If a collision occurs while Strike conditions are not met, the engine defaults to a Glancing Blow (Section 5.3) to ensure continuous pressure.
 
 ### 8.7 Strike Damage (Arena)
 
-When a drone's strike connects: Higher speed = more damage, rewarding fast approach vectors.
+When a drone's strike connects: Higher speed = more damage (for `KINETIC`), rewarding fast approach vectors.
 
 ### 8.8 Search Behavior (SEARCHING State)
 
-When LOS to the enemy is lost, drones transition to SEARCHING to handle the "Corner Problem":
-1.  **Last-Seen Memory:** While LOS is clear, drones update lastSeenPos = { enemy.x, enemy.y }.
-2.  **Navigate to Last-Seen:** Unit moves to lastSeenPos at full speed.
+When LOS to the enemy is lost, drones transition to `SEARCHING` to handle the "Corner Problem":
+1.  **Last-Seen Memory:** While LOS is clear, drones update `lastSeenPos = { enemy.x, enemy.y }`.
+2.  **Navigate to Last-Seen:** Unit moves to `lastSeenPos` at full speed.
 3.  **360-Degree Scan (Dog Sniffing):** Upon arrival (within 5 units), if the target is still not visible, the unit performs a 360-degree rotation in place for 2 seconds to sweep its sensors.
-4.  **Memory Expiry:** After SEARCH\_TOTAL\_TIME = 3 seconds of search activity, lastSeenPos is cleared and the drone falls back to PATROLLING.
+4.  **Memory Expiry:** After `SEARCH_TOTAL_TIME = 3` seconds of search activity, `lastSeenPos` is cleared and the drone falls back to `PATROLLING`.
 
-### 8.9 Emergency Withdrawal (FLEEING to WITHDRAWN)
+### 8.9 Emergency Withdrawal (Milestone 2: Squad Mode)
 
-Drones prioritize hardware preservation when critical damage is sustained.
+> **Solo MVP Scope:** Automatic `< 20%` HP withdrawal is disabled in Solo MVP so the sole active drone fights to `0 HP` under player Gambit programming (e.g., `trig_self_hull_critical -> act_evasive_orbit` or `act_take_cover`). Automatic withdrawal returns in **Milestone 2 (Squad Mode)** to preserve multi-drone hardware.
 
-1.  **Trigger:** currentHP < maxHP \* 0.2 (below 20%) for human resistance drones only.
-2.  **Behavior:** state = FLEEING. Drone moves to the furthest possible arena boundary away from the highest density of enemies.    
+1.  **Trigger (M2):** `currentHP < maxHP * 0.2` (below 20%) for human resistance drones when fielding a squad.
+2.  **Behavior (M2):** `state = FLEEING`. Drone moves to the furthest possible arena boundary away from the highest density of enemies.
 
 ### 8.10 Ranged Combat & Projectiles
 
 Zenith hostiles utilize ranged attacks to suppress drones.
 
 1.  **SHOOTING State:** Triggered when a hostile has a valid sensor lock (Range + LOS + FOV).
-    *   **Movement:** The entity halts all velocity (targetVelocity = {0,0}). The unit rotates to face and track the target drone continuously.
-    *   **Firing Rate:** FIRE\_RATE = 2.0s (default, scales with Tier).
+    *   **Movement:** The entity halts all velocity (`desiredVelocity = {0,0}`). The unit rotates to face and track the target drone continuously.
+    *   **Firing Rate:** `FIRE_RATE = 2.0s` (Tier I), `1.3s` (Tier II), `0.7s` (Tier III).
 2.  **Projectile Physics:**
-    *   **Movement**: Projectiles move in a linear path: `pos = pos + velocity * deltaTime`.
-    *   **Speed:** PROJECTILE\_SPEED = 300 units/s.
-    *   **Radius**: Projectiles have a physical collision radius (default 3 units).
-    *   **Collision Detection**: 
-        *   **Obstacles**: Projectiles are destroyed immediately upon entering an AABB boundary.
-        *   **Entities**: Collision is resolved via Circle-vs-Point check: `dist(proj, target) <= target.radius + proj.radius`.
-    *   **Damage Resolution**: Upon impact, projectiles apply damage using the `EFFECTIVENESS\_MATRIX` and flat `armorValue` reduction: `finalDamage = max(1, round(proj.damage * effectiveness - target.armorValue))`.
-    *   **Impact Effects**: Targets sustain a 150ms hit flash and immediate reactive awareness.
+    *   **Movement:** Projectiles move in a linear path: `pos = pos + velocity * deltaTime`.
+    *   **Speed:** `PROJECTILE_SPEED = 300` units/s.
+    *   **Radius:** Projectiles have a physical collision radius of `3` units.
+    *   **Collision Detection:**
+        *   **Obstacles:** Projectiles are destroyed immediately upon entering an AABB boundary.
+        *   **Entities:** Collision is resolved via Circle-vs-Point check: `dist(proj, target) <= target.radius + proj.radius`.
+    *   **Damage Resolution:** Upon impact, projectiles resolve through the Unified Incoming Damage pipeline (Section 5.1: Shield Flare immunity, evasion, `REBOOTING` vulnerability, shield absorption/overflow, and flat armor reduction).
+    *   **Impact Effects:** Targets sustain a 150ms hit flash and immediate reactive awareness.
 
 ### 8.11 Action Logging, ECS & Telemetry (CombatStore)
 
-Battle state is managed via an Angular-based centralized CombatStore (NgRx SignalStore). A dedicated CombatEngineService loops every tick, routing data through specialized services (SensorService, RoutineService, BaseAIService, SteeringService) before patching the CombatStore.
+Battle state is managed via an Angular-based centralized CombatStore (NgRx SignalStore). A dedicated CombatEngineService loops every tick, routing data through specialized immutable services (`SensorService`, `EnergyShieldService`, `RoutineService`, `BaseAIService`, `SteeringService`, `MovementPhysicsService`, `CollisionResolverService`, `ProjectileManagerService`) before patching the CombatStore.
 
-*   **Signals:** enemyEntity (name, type, stats), squadStatuses (HP/Shield/Energy/State), logs.
-*   **Tactical Monitor**: Health and Shield bars are **not** rendered in the 3D/2D arena space. All vitals are monitored via the **Squad Monitor** and **Hostile Intel** sidebars to preserve visual clarity during high-intensity combat.
+*   **Signals:** `enemyEntity`, `squadStatuses` (HP/Shield/Energy/State/ActiveGambit), `logs`, `simulationSpeed`.
+*   **Tactical Monitor**: Health and Shield bars are **not** rendered on the arena floor; telemetry lives in `CombatTelemetryPanel` to preserve visual clarity during high-intensity combat.
 *   **Log Event Examples:**
-    *   **State Transitions:** \[STATE\] EntityName: NEW\_STATE
-    *   **Firing:** HOSTILE: EntityName fired energy projectile at TargetName
+    *   **Gambit Trigger:** `[GAMBIT] EntityName triggered Execute: Hit & Run.`
+    *   **State Transitions:** `[STATE] EntityName: NEW_STATE`
+    *   **Firing:** `[COMBAT] [HOSTILE] EntityName fired ENERGY projectile at TargetName.`
 
 ### 8.12 Reactive Awareness (Damage Registry)
 
 Combatants (Drones and Hostiles) possess immediate sensor feedback upon sustaining damage, regardless of their current Line of Sight (LOS) or sensor range.
 
 1.  **Damage Lock-on:** When an entity is struck by a kinetic strike or a projectile, it immediately registers the attacker's current spatial coordinates.
-2.  **Memory Update:** The entity's `lastSeenPos` is updated to the attacker's (or projectile's impact) position, and the `searchTimer` is reset to 0.
-3.  **Behavior Shift:** Transition immediately from PATROLLING or SEARCHING to PURSUING.
+2.  **Memory Update:** The entity's `lastSeenPos` is updated to the attacker's (or projectile's impact) position, and the `stateTimer` is reset to 0.
+3.  **Behavior Shift:** Transition immediately from `PATROLLING` or `SEARCHING` to `PURSUING`.
 
 ### 8.13 Corner Navigation (Pursuit Optimization)
 
@@ -456,11 +456,12 @@ To prevent drones from getting stuck against convex obstacles when the target is
 
 Specialized units like the EMP Warden utilize non-projectile Area-of-Effect attacks.
 
-1.  **Pulse Sequence**: Triggered every 4.0 seconds when a hostile has a valid target within range.
+1.  **Pulse Sequence**: Triggered every `4.0` seconds (`pulseCooldownSeconds = 4.0`) when a hostile has a valid target within range.
 2.  **Radius**: AoE Pulse covers a 150-unit radius from the source.
-3.  **Shield Strip**: Any drone caught in the pulse with `shields > 0` suffers immediate **Shield Collapse** (shields set to 0).
-4.  **Stun**: Any drone caught in the pulse with `shields == 0` enters the `STUNNED` state for 1.5 seconds.
-5.  **Visuals**: Indicated by an expanding cyan ring and a 300ms hit flash on affected units.
+3.  **Immunity**: Drones with `damageImmunityTimer > 0` (`act_shield_flare`) ignore shield collapse and stun.
+4.  **Shield Strip**: Any non-immune drone caught in the pulse with `shields > 0` suffers immediate **Shield Collapse** (shields set to 0).
+5.  **Stun**: Any non-immune drone caught in the pulse with `shields == 0` enters the `STUNNED` state for `1.5` seconds (unless `empGroundingTimer > 0`).
+6.  **Visuals**: Indicated by an expanding cyan ring and a 300ms hit flash on affected units.
 
 ### 8.15 Stuck Detection and Space-Aware Escape Behavior
 

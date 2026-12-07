@@ -1,153 +1,159 @@
-import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { MissionStore } from '../services/mission.store';
 import { PlayerStore } from '../services/player.store';
+import { ResearchService } from '../services/research.service';
+import { WorkshopStore } from '../services/workshop.store';
+import { clearAllSavedData } from '../utils/storage.utils';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="min-h-screen p-8 text-blue-300 font-mono">
-      <div class="flex flex-col gap-6">
-        
-        <!-- Header -->
-        <header class="mb-6 flex justify-between items-end border-b-2 border-blue-800 pb-2">
-          <div class="flex items-center gap-4">
-            <button (click)="goBack()" class="text-blue-500 border border-blue-800 hover:bg-blue-900/50 px-3 py-1 font-mono text-sm uppercase transition-colors cursor-pointer">
-              < BACK_TO_HUB
+    <div class="min-h-screen p-4 sm:p-6 text-blue-300 font-mono">
+      <div class="max-w-5xl mx-auto space-y-6">
+        <header class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-blue-800 pb-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <button (click)="goBack()"
+                    class="text-blue-400 border border-blue-800 hover:bg-blue-900/50 px-3 py-2 text-xs uppercase min-h-[40px]">
+              &lt; BACK_TO_HUB
             </button>
             <div>
-              <h1 class="text-2xl font-bold tracking-widest text-blue-400 drop-shadow-[0_0_5px_rgba(96,165,250,0.5)]">
-                  SYSTEM SETTINGS
+              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-blue-400">
+                SYSTEM SETTINGS
               </h1>
-              <p class="text-sm text-blue-700 uppercase">Player Profile & Global Preferences</p>
+              <p class="text-xs text-blue-500 uppercase">Profile, Theme &amp; Save Data</p>
             </div>
           </div>
         </header>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-          
-          <!-- Player Profile -->
-          <div class="bg-[#030014]/95 border border-blue-900/50 p-6 shadow-[0_0_15px_rgba(30,58,138,0.2)] neuro-panel">
-            <h2 class="text-xl text-blue-500 mb-4 border-b border-blue-900/50 pb-2">USER PROFILE</h2>
-            <div class="space-y-4 text-sm">
-              <div class="flex justify-between items-center bg-blue-950/30 p-2 border border-blue-900/30">
-                <span class="text-blue-600">ID Alias:</span>
-                <span class="text-blue-300 font-bold">{{ playerStore.profile().username }}</span>
-              </div>
-              <div class="flex justify-between items-center bg-blue-950/30 p-2 border border-blue-900/30">
-                <span class="text-blue-600">Net Address:</span>
-                <span class="text-blue-300">{{ playerStore.profile().email }}</span>
-              </div>
-              <div class="text-xs text-blue-700 italic pt-2">
-                * Profiling locked by corporate mandate.
-              </div>
+          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 neuro-panel space-y-3">
+            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
+              USER PROFILE
+            </h2>
+            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
+              <span class="text-blue-500">ID Alias</span>
+              <span class="text-white font-bold">{{ playerStore.profile().username }}</span>
+            </div>
+            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
+              <span class="text-blue-500">Net Address</span>
+              <span class="text-blue-200">{{ playerStore.profile().email }}</span>
             </div>
           </div>
 
-          <!-- Global Statistics -->
-          <div class="bg-[#030014]/95 border border-blue-900/50 p-6 shadow-[0_0_15px_rgba(30,58,138,0.2)] neuro-panel">
-            <h2 class="text-xl text-blue-500 mb-4 border-b border-blue-900/50 pb-2">CAREER STATISTICS</h2>
-            <div class="space-y-4 text-sm">
-              <div class="flex justify-between items-center bg-blue-950/30 p-2 border border-blue-900/30">
-                <span class="text-blue-600">Total Time Online:</span>
-                <span class="text-blue-300">{{ playerStore.formattedPlayTime() }}</span>
-              </div>
-              <div class="flex justify-between items-center bg-blue-950/30 p-2 border border-blue-900/30">
-                <span class="text-green-600/70">Successful Extractions:</span>
-                <span class="text-green-400 font-bold">{{ playerStore.stats().successfulRuns }}</span>
-              </div>
-              <div class="flex justify-between items-center bg-blue-950/30 p-2 border border-blue-900/30">
-                <span class="text-red-600/70">Failed Uploads:</span>
-                <span class="text-red-400 font-bold">{{ playerStore.stats().failedRuns }}</span>
-              </div>
+          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 neuro-panel space-y-3">
+            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
+              CAREER STATISTICS
+            </h2>
+            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
+              <span class="text-blue-500">Time Online</span>
+              <span class="text-white">{{ playerStore.formattedPlayTime() }}</span>
+            </div>
+            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
+              <span class="text-green-400">Victories</span>
+              <span class="text-green-300 font-bold">{{ playerStore.stats().successfulRuns }}</span>
+            </div>
+            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
+              <span class="text-red-400">Defeats</span>
+              <span class="text-red-300 font-bold">{{ playerStore.stats().failedRuns }}</span>
             </div>
           </div>
-          
-          <!-- UI Theming -->
-          <div class="bg-[#030014]/95 border border-blue-900/50 p-6 shadow-[0_0_15px_rgba(30,58,138,0.2)] md:col-span-2 neuro-panel">
-            <h2 class="text-xl text-blue-500 mb-4 border-b border-blue-900/50 pb-2">INTERFACE THEME</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              
-              <button (click)="setTheme('zenith')" 
-                      [class.border-blue-400]="playerStore.theme() === 'zenith'"
-                      [class.bg-blue-900]="playerStore.theme() === 'zenith'"
-                      [class.neuro-border-active]="playerStore.theme() === 'zenith'"
-                      class="border border-blue-900/50 p-4 text-left hover:border-blue-700 transition-colors cursor-pointer group neuro-border-draw">
-                <div class="border-anim"></div><div class="border-anim-v"></div>
-                <div class="font-bold mb-1 transition-colors relative z-10"
-                     [class.text-white]="playerStore.theme() === 'zenith'"
-                     [class.text-blue-400]="playerStore.theme() !== 'zenith'">
-                     ZENITH GLASS
-                </div>
-                <div class="text-xs relative z-10" [class.text-blue-300]="playerStore.theme() === 'zenith'" [class.text-blue-600]="playerStore.theme() !== 'zenith'">Sleek, ethereal, frosted effects.</div>
+
+          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 md:col-span-2 neuro-panel space-y-4">
+            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
+              INTERFACE THEME
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <button (click)="setTheme('zenith')"
+                      [ngClass]="playerStore.theme() === 'zenith' ? 'border-blue-400 bg-blue-900/50 text-white' : 'border-blue-900/50 text-blue-300'"
+                      class="border p-4 text-left transition-colors min-h-[72px]">
+                <div class="font-bold text-sm">ZENITH GLASS</div>
+                <div class="text-xs opacity-80">Cool slate and cyan frost glow.</div>
               </button>
 
-              <button (click)="setTheme('ripperdoc')" 
-                      [class.border-green-500]="playerStore.theme() === 'ripperdoc'"
-                      [class.bg-green-900]="playerStore.theme() === 'ripperdoc'"
-                      [class.neuro-border-active]="playerStore.theme() === 'ripperdoc'"
-                      class="border border-blue-900/50 p-4 text-left hover:border-green-700 transition-colors cursor-pointer group neuro-border-draw">
-                <div class="border-anim before:bg-green-500 after:bg-green-500"></div><div class="border-anim-v before:bg-green-500 after:bg-green-500"></div>
-                <div class="font-bold mb-1 transition-colors relative z-10"
-                     [class.text-white]="playerStore.theme() === 'ripperdoc'"
-                     [class.text-green-500]="playerStore.theme() !== 'ripperdoc'">
-                     RIPPERDOC TERMINAL
-                </div>
-                <div class="text-xs relative z-10" [class.text-green-300]="playerStore.theme() === 'ripperdoc'" [class.text-blue-600]="playerStore.theme() !== 'ripperdoc'">Gritty, high-contrast CRT styling.</div>
+              <button (click)="setTheme('ripperdoc')"
+                      [ngClass]="playerStore.theme() === 'ripperdoc' ? 'border-green-400 bg-green-900/40 text-white' : 'border-blue-900/50 text-green-400'"
+                      class="border p-4 text-left transition-colors min-h-[72px]">
+                <div class="font-bold text-sm">RIPPERDOC TERMINAL</div>
+                <div class="text-xs opacity-80">High-contrast green CRT grid.</div>
               </button>
 
-              <button (click)="setTheme('neuromancer')" 
-                      [class.border-purple-500]="playerStore.theme() === 'neuromancer'"
-                      [class.bg-purple-900]="playerStore.theme() === 'neuromancer'"
-                      [class.neuro-border-active]="playerStore.theme() === 'neuromancer'"
-                      class="border border-blue-900/50 p-4 text-left hover:border-purple-700 transition-colors cursor-pointer group neuro-border-draw">
-                <div class="border-anim before:bg-purple-500 after:bg-purple-500"></div><div class="border-anim-v before:bg-purple-500 after:bg-purple-500"></div>
-                <div class="font-bold mb-1 transition-colors relative z-10"
-                     [class.text-white]="playerStore.theme() === 'neuromancer'"
-                     [class.text-purple-400]="playerStore.theme() !== 'neuromancer'">
-                     NEUROMANCER DECK
-                </div>
-                <div class="text-xs relative z-10" [class.text-purple-300]="playerStore.theme() === 'neuromancer'" [class.text-blue-600]="playerStore.theme() !== 'neuromancer'">Animated PCB circuitry & electrons.</div>
+              <button (click)="setTheme('neuromancer')"
+                      [ngClass]="playerStore.theme() === 'neuromancer' ? 'border-purple-400 bg-purple-900/40 text-white' : 'border-blue-900/50 text-purple-300'"
+                      class="border p-4 text-left transition-colors min-h-[72px]">
+                <div class="font-bold text-sm">NEUROMANCER DECK</div>
+                <div class="text-xs opacity-80">Lightweight CSS cyber-grid &amp; glow.</div>
               </button>
-
             </div>
           </div>
 
-          <!-- Auto-Scrap QoL -->
-          <div class="bg-[#030014]/95 border border-blue-900/50 p-6 shadow-[0_0_15px_rgba(30,58,138,0.2)] md:col-span-2 neuro-panel">
-            <h2 class="text-xl text-blue-500 mb-4 border-b border-blue-900/50 pb-2">AUTO-SCRAP PROTOCOL (QoL)</h2>
-            <p class="text-xs text-blue-700 mb-6 uppercase tracking-widest">Intercept low-tier drops and automatically convert them into raw Scrap materials.</p>
-            
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-               <button (click)="setAutoScrap(0)" 
-                       [class.bg-blue-600]="playerStore.autoScrapTier() === 0"
-                       [class.text-black]="playerStore.autoScrapTier() === 0"
-                       class="border border-blue-900 p-3 text-xs font-black uppercase tracking-widest transition-all">
-                 OFF
-               </button>
-               <button (click)="setAutoScrap(1)" 
-                       [class.bg-blue-600]="playerStore.autoScrapTier() === 1"
-                       [class.text-black]="playerStore.autoScrapTier() === 1"
-                       class="border border-blue-900 p-3 text-xs font-black uppercase tracking-widest transition-all">
-                 TIER I (25%)
-               </button>
-               <button (click)="setAutoScrap(2)" 
-                       [class.bg-blue-600]="playerStore.autoScrapTier() === 2"
-                       [class.text-black]="playerStore.autoScrapTier() === 2"
-                       class="border border-blue-900 p-3 text-xs font-black uppercase tracking-widest transition-all">
-                 TIER II (50%)
-               </button>
-               <button (click)="setAutoScrap(3)" 
-                       [class.bg-blue-600]="playerStore.autoScrapTier() === 3"
-                       [class.text-black]="playerStore.autoScrapTier() === 3"
-                       class="border border-blue-900 p-3 text-xs font-black uppercase tracking-widest transition-all">
-                 TIER III (75%)
-               </button>
+          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 md:col-span-2 neuro-panel space-y-3">
+            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
+              AUTO-SCRAP PROTOCOL
+            </h2>
+            <p class="text-xs text-blue-400">
+              Automatically convert incoming Polymer loot into Scrap after each strike.
+            </p>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <button (click)="setAutoScrap(0)"
+                      [ngClass]="playerStore.autoScrapTier() === 0 ? 'bg-blue-600 text-black' : 'bg-black/60 text-blue-300'"
+                      class="border border-blue-800 p-3 text-xs font-bold uppercase min-h-[42px]">
+                OFF
+              </button>
+              <button (click)="setAutoScrap(1)"
+                      [ngClass]="playerStore.autoScrapTier() === 1 ? 'bg-blue-600 text-black' : 'bg-black/60 text-blue-300'"
+                      class="border border-blue-800 p-3 text-xs font-bold uppercase min-h-[42px]">
+                TIER I (25%)
+              </button>
+              <button (click)="setAutoScrap(2)"
+                      [ngClass]="playerStore.autoScrapTier() === 2 ? 'bg-blue-600 text-black' : 'bg-black/60 text-blue-300'"
+                      class="border border-blue-800 p-3 text-xs font-bold uppercase min-h-[42px]">
+                TIER II (50%)
+              </button>
+              <button (click)="setAutoScrap(3)"
+                      [ngClass]="playerStore.autoScrapTier() === 3 ? 'bg-blue-600 text-black' : 'bg-black/60 text-blue-300'"
+                      class="border border-blue-800 p-3 text-xs font-bold uppercase min-h-[42px]">
+                TIER III (75%)
+              </button>
             </div>
           </div>
 
+          <!-- Save Data Reset -->
+          <div class="bg-[#030014]/95 border border-red-900/60 p-5 md:col-span-2 neuro-panel space-y-3">
+            <h2 class="text-base text-red-400 font-bold border-b border-red-900/50 pb-2">
+              SAVE DATA MANAGEMENT
+            </h2>
+            <p class="text-xs text-gray-300">
+              Wipes resources, career runs, unlocked Genesis blueprints, and resets to the Starter Kit.
+            </p>
+
+            @if (!confirmReset()) {
+              <button (click)="confirmReset.set(true)"
+                      class="px-4 py-2.5 border border-red-700 text-red-300 hover:bg-red-900/40 text-xs font-bold uppercase min-h-[42px]">
+                RESET SAVE DATA
+              </button>
+            } @else {
+              <div class="flex flex-wrap items-center gap-3">
+                <button (click)="performReset()"
+                        class="px-4 py-2.5 bg-red-600 text-white hover:bg-red-500 text-xs font-bold uppercase min-h-[42px]">
+                  CONFIRM FULL RESET
+                </button>
+                <button (click)="confirmReset.set(false)"
+                        class="px-4 py-2.5 border border-gray-600 text-gray-300 hover:bg-gray-800 text-xs font-bold uppercase min-h-[42px]">
+                  CANCEL
+                </button>
+              </div>
+            }
+
+            @if (resetCompleteMessage()) {
+              <p class="text-xs text-green-400 font-bold">
+                {{ resetCompleteMessage() }}
+              </p>
+            }
+          </div>
         </div>
       </div>
     </div>
@@ -155,32 +161,34 @@ import { PlayerStore } from '../services/player.store';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class Settings {
-  /** Navigation service. */
-  private router = inject(Router);
-  
-  /** Centralized player state store. */
-  playerStore = inject(PlayerStore);
+  private readonly router = inject(Router);
+  readonly playerStore = inject(PlayerStore);
+  private readonly workshopStore = inject(WorkshopStore);
+  private readonly researchService = inject(ResearchService);
+  private readonly missionStore = inject(MissionStore);
 
-  /**
-   * Navigates back to the main hub.
-   */
-  goBack() {
+  readonly confirmReset = signal(false);
+  readonly resetCompleteMessage = signal<string | null>(null);
+
+  goBack(): void {
     this.router.navigate(['/hub']);
   }
 
-  /**
-   * Updates the global interface theme via the store.
-   * @param theme The selected theme name.
-   */
-  setTheme(theme: 'zenith' | 'ripperdoc' | 'neuromancer') {
+  setTheme(theme: 'zenith' | 'ripperdoc' | 'neuromancer'): void {
     this.playerStore.setTheme(theme);
   }
 
-  /**
-   * Updates the automatic item processing threshold.
-   * @param tier The tier level (0-3).
-   */
-  setAutoScrap(tier: number) {
+  setAutoScrap(tier: number): void {
     this.playerStore.setAutoScrapTier(tier);
+  }
+
+  performReset(): void {
+    clearAllSavedData();
+    this.playerStore.resetProgress();
+    this.workshopStore.resetWorkshop();
+    this.researchService.resetProjects();
+    this.missionStore.refreshContracts();
+    this.confirmReset.set(false);
+    this.resetCompleteMessage.set('Save data reset to Starter Kit.');
   }
 }

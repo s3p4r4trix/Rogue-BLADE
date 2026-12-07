@@ -1,19 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { BaseAIService } from './base-ai.service';
-import { SensorService } from './sensor.service';
-import { CombatStore } from './combat-store';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { CombatEntity, BehaviorContext, Vector2D } from '../models/combat-model';
+import { BehaviorContext, CombatEntity } from '../models/combat-model';
+import { BaseAIService } from './base-ai.service';
+import { CombatStore } from './combat-store';
+import { SensorService } from './sensor.service';
 
 describe('BaseAIService', () => {
   let service: BaseAIService;
   let sensorServiceMock: any;
   let combatStoreMock: any;
 
-  /**
-   * Helper to create a basic mock entity with default stats.
-   * WHY: Centralized factory ensures tests remain robust against CombatEntity interface changes.
-   */
   const createMockEntity = (overrides: Partial<CombatEntity> = {}): CombatEntity => ({
     id: 'test-id',
     name: 'Test Unit',
@@ -30,6 +26,8 @@ describe('BaseAIService', () => {
       armorValue: 0,
       armorType: 'UNARMORED',
       evasionRate: 0,
+      stealthValue: 0,
+      sensorRange: 400,
       energy: 100,
       maxEnergy: 100,
       energyRegen: 0,
@@ -58,175 +56,175 @@ describe('BaseAIService', () => {
       checkLineOfSight: vi.fn(),
       getBlockingObstacle: vi.fn(),
       getEnemiesInRadar: vi.fn(),
-      isInMeleeRange: vi.fn(),
+      isInMeleeRange: vi.fn()
     };
 
     combatStoreMock = {
       projectiles: vi.fn(() => []),
       setProjectiles: vi.fn(),
-      addLog: vi.fn(),
+      addLog: vi.fn()
     };
 
     TestBed.configureTestingModule({
       providers: [
         BaseAIService,
         { provide: SensorService, useValue: sensorServiceMock },
-        { provide: CombatStore, useValue: combatStoreMock },
-      ],
+        { provide: CombatStore, useValue: combatStoreMock }
+      ]
     });
 
     service = TestBed.inject(BaseAIService);
   });
 
   /**
-   * WHY: Standard sanity check to ensure the Angular DI container correctly resolved the service and its mocked dependencies.
+   * WHY: Sanity check verifying Angular DI resolution of BaseAIService with mocked dependencies.
    */
   it('should be created', () => {
     expect(service).toBeTruthy();
   });
 
-  describe('State Transitions & Default Behaviors', () => {
+  describe('Immutable State Transitions & Default Behaviors', () => {
     /**
-     * WHY: The transition from PATROLLING to PURSUING is the core "engagement" trigger for player-controlled drones.
-     * Failure here would result in drones ignoring targets even when they are visible.
+     * WHY: Transitioning from PATROLLING to PURSUING initiates melee engagement for player drones
+     * without mutating the input entity snapshot from the start of the frame.
      */
-    it('should transition from PATROLLING to PURSUING when a target is acquired (PLAYER)', () => {
+    it('should transition from PATROLLING to PURSUING immutably when target is acquired (PLAYER)', () => {
       const entity = createMockEntity({ state: 'PATROLLING' });
       const target = createMockEntity({ id: 'target-id', type: 'ENEMY' });
       const context: BehaviorContext = { currentTarget: target, deltaTime: 0.016 } as BehaviorContext;
 
-      service.calculateDefaultBehavior(entity, context);
+      const result = service.calculateDefaultBehavior(entity, context);
 
-      expect(entity.state).toBe('PURSUING');
+      expect(result.entity.state).toBe('PURSUING');
+      expect(entity.state).toBe('PATROLLING');
     });
 
     /**
-     * WHY: Hostile units (ENEMY type) use a different initial combat state (SHOOTING) to facilitate ranged engagement
-     * instead of immediate physical pursuit. This ensures varied tactical behavior between factions.
+     * WHY: Enemy hostiles transition to SHOOTING and emit spawned projectiles in AIBehaviorResult
+     * rather than mutating CombatStore mid-map.
      */
-    it('should transition from PATROLLING to SHOOTING when a target is acquired (ENEMY)', () => {
-      const entity = createMockEntity({ state: 'PATROLLING', type: 'ENEMY' });
-      const target = createMockEntity({ id: 'target-id', type: 'PLAYER' });
+    it('should transition from PATROLLING to SHOOTING and emit projectiles cleanly (ENEMY)', () => {
+      const entity = createMockEntity({ state: 'PATROLLING', type: 'ENEMY', retaliationTimer: 2.5 });
+      const target = createMockEntity({ id: 'target-id', type: 'PLAYER', position: { x: 250, y: 100 } });
       const context: BehaviorContext = { currentTarget: target, deltaTime: 0.016 } as BehaviorContext;
 
-      service.calculateDefaultBehavior(entity, context);
+      const patrolResult = service.calculateDefaultBehavior(entity, context);
+      expect(patrolResult.entity.state).toBe('SHOOTING');
+      expect(patrolResult.entity.stateTimer).toBe(0);
 
-      expect(entity.state).toBe('SHOOTING');
-      expect(entity.stateTimer).toBe(0);
+      const shootResult = service.calculateDefaultBehavior(patrolResult.entity, context);
+      expect(shootResult.spawnedProjectiles?.length).toBe(1);
+      expect(shootResult.spawnedProjectiles?.[0].radius).toBe(3);
+      expect(combatStoreMock.setProjectiles).not.toHaveBeenCalled();
     });
 
     /**
-     * WHY: If a drone loses its target while in a high-intensity combat state (STRIKING), it must not freeze.
-     * It should transition to SEARCHING to attempt to re-acquire the target at its last known position.
+     * WHY: Losing target during STRIKING must shift the drone to SEARCHING to sweep lastSeenPos
+     * without freezing in place or mutating the input entity.
      */
     it('should transition to SEARCHING if target is lost during STRIKING', () => {
       const entity = createMockEntity({ state: 'STRIKING' });
       const context: BehaviorContext = { currentTarget: null, deltaTime: 0.016 } as BehaviorContext;
 
-      service.calculateDefaultBehavior(entity, context);
+      const result = service.calculateDefaultBehavior(entity, context);
 
-      expect(entity.state).toBe('SEARCHING');
-      expect(entity.stateTimer).toBe(0);
+      expect(result.entity.state).toBe('SEARCHING');
+      expect(result.entity.stateTimer).toBe(0);
+      expect(entity.state).toBe('STRIKING');
     });
 
     /**
-     * WHY: The SEARCHING state has a hard timeout to prevent drones from infinitely loitering in empty space.
-     * After 3 seconds (as defined in COMBAT_CONFIG), the drone must return to its standard patrol route.
+     * WHY: SEARCHING expires after SEARCH_TOTAL_TIME (3.0s) so drones do not loiter indefinitely.
      */
     it('should transition from SEARCHING to PATROLLING after timeout', () => {
-      const entity = createMockEntity({ 
-        state: 'SEARCHING', 
-        stateTimer: 3.1, // Exceeds default SEARCH_TOTAL_TIME (3.0s)
+      const entity = createMockEntity({
+        state: 'SEARCHING',
+        stateTimer: 3.1,
         lastSeenPos: { x: 50, y: 50 }
       });
       const context: BehaviorContext = { currentTarget: null, deltaTime: 0.016 } as BehaviorContext;
 
-      const velocity = service.calculateDefaultBehavior(entity, context);
+      const result = service.calculateDefaultBehavior(entity, context);
 
-      expect(entity.state).toBe('PATROLLING');
-      expect(velocity).toEqual({ x: 0, y: 0 });
+      expect(result.entity.state).toBe('PATROLLING');
+      expect(result.desiredVelocity).toEqual({ x: 0, y: 0 });
     });
   });
 
-  describe('Stun & Recovery Mechanics (Outlier Testing)', () => {
+  describe('Stun & Recovery Mechanics', () => {
     /**
-     * WHY: EMP pulses must completely disable the AI's "will to move". If a stunned entity still generates
-     * velocity, it breaks the tactical utility of stun weapons and allows units to "slide" out of danger while rebooting.
+     * WHY: Paralyzed entities must emit zero desired velocity while advancing stateTimer cleanly.
      */
-    it('should strictly return a zero vector while STUNNED, regardless of target presence', () => {
+    it('should strictly return zero velocity while STUNNED regardless of target presence', () => {
       const entity = createMockEntity({ state: 'STUNNED', stateTimer: 0.5 });
       const target = createMockEntity({ id: 'target' });
       const context: BehaviorContext = { currentTarget: target, deltaTime: 0.1 } as BehaviorContext;
 
-      const velocity = service.calculateDefaultBehavior(entity, context);
+      const result = service.calculateDefaultBehavior(entity, context);
 
-      expect(velocity).toEqual({ x: 0, y: 0 });
-      expect(entity.state).toBe('STUNNED');
-      expect(entity.stateTimer).toBe(0.6);
+      expect(result.desiredVelocity).toEqual({ x: 0, y: 0 });
+      expect(result.entity.state).toBe('STUNNED');
+      expect(result.entity.stateTimer).toBe(0.6);
+      expect(entity.stateTimer).toBe(0.5);
     });
 
     /**
-     * WHY: After the 1.5s stun duration, the AI must reset to a clean state (PATROLLING) and activate its
-     * grounding immunity. This test verifies the precise timing of the reboot sequence.
+     * WHY: Exactly at 1.5s, STUNNED must clear to PATROLLING with EMP grounding immunity active.
      */
-    it('should recover to PATROLLING exactly when stun duration (1.5s) is reached', () => {
+    it('should recover to PATROLLING at 1.5s stun duration with EMP grounding active', () => {
       const entity = createMockEntity({ state: 'STUNNED', stateTimer: 1.45 });
       const context: BehaviorContext = { currentTarget: null, deltaTime: 0.05 } as BehaviorContext;
 
-      service.calculateDefaultBehavior(entity, context);
+      const result = service.calculateDefaultBehavior(entity, context);
 
-      expect(entity.state).toBe('PATROLLING');
-      expect(entity.stateTimer).toBe(0);
-      expect(entity.empGroundingTimer).toBeGreaterThan(0);
+      expect(result.entity.state).toBe('PATROLLING');
+      expect(result.entity.stateTimer).toBe(0);
+      expect(result.entity.empGroundingTimer).toBeGreaterThan(0);
     });
 
     /**
-     * WHY: Negative deltaTimes or extreme outliers (e.g., zero) should not cause the state machine to hang or crash.
-     * This ensures physics stability during edge-case frame skips.
+     * WHY: Zero deltaTime must freeze state progression safely.
      */
     it('should handle zero deltaTime without state progression', () => {
       const entity = createMockEntity({ state: 'STUNNED', stateTimer: 0.5 });
       const context: BehaviorContext = { currentTarget: null, deltaTime: 0 } as BehaviorContext;
 
-      service.calculateDefaultBehavior(entity, context);
+      const result = service.calculateDefaultBehavior(entity, context);
 
-      expect(entity.stateTimer).toBe(0.5);
+      expect(result.entity.stateTimer).toBe(0.5);
     });
   });
 
   describe('Kinematic Outliers', () => {
     /**
-     * WHY: If maxSpeed is 0 (e.g., due to a debuff or broken data), the desired velocity should be zero
-     * to avoid NaN or Infinity propagation in the steering engine.
+     * WHY: Zero maxSpeed must emit zero velocity rather than NaN or Infinity.
      */
     it('should return zero velocity if entity maxSpeed is zero', () => {
-      const entity = createMockEntity({ 
-        state: 'PATROLLING', 
+      const entity = createMockEntity({
+        state: 'PATROLLING',
         stats: { ...createMockEntity().stats, maxSpeed: 0 },
         waypoint: { x: 500, y: 500 }
       });
       const context: BehaviorContext = { currentTarget: null, deltaTime: 0.016 } as BehaviorContext;
 
-      const velocity = service.calculateDefaultBehavior(entity, context);
+      const result = service.calculateDefaultBehavior(entity, context);
 
-      expect(velocity.x).toBe(0);
-      expect(velocity.y).toBe(0);
+      expect(result.desiredVelocity).toEqual({ x: 0, y: 0 });
     });
 
     /**
-     * WHY: If an entity is precisely at its waypoint (dist = 0), normalize() would return NaN.
-     * This test ensures the steering logic handles perfect overlap with the waypoint gracefully.
+     * WHY: Exact overlap with the patrol waypoint must assign a new waypoint safely without NaN.
      */
     it('should handle perfect overlap with waypoint during PATROLLING', () => {
       const pos = { x: 100, y: 100 };
       const entity = createMockEntity({ state: 'PATROLLING', position: pos, waypoint: pos });
       const context: BehaviorContext = { currentTarget: null, deltaTime: 0.016 } as BehaviorContext;
 
-      // The service should pick a new waypoint and not crash
-      const velocity = service.calculateDefaultBehavior(entity, context);
+      const result = service.calculateDefaultBehavior(entity, context);
 
-      expect(velocity).not.toEqual({ x: NaN, y: NaN });
-      expect(entity.waypoint).not.toEqual(pos);
+      expect(Number.isNaN(result.desiredVelocity.x)).toBe(false);
+      expect(Number.isNaN(result.desiredVelocity.y)).toBe(false);
+      expect(result.entity.waypoint).not.toEqual(pos);
     });
   });
 });

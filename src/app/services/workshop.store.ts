@@ -1,319 +1,367 @@
-import { computed, inject, effect } from '@angular/core';
-import { signalStore, withState, withComputed, withMethods, withHooks, patchState } from '@ngrx/signals';
+import { computed, effect } from '@angular/core';
 import { moveItemInArray } from '@angular/cdk/drag-drop';
+import {
+  patchState,
+  signalStore,
+  withComputed,
+  withHooks,
+  withMethods,
+  withState
+} from '@ngrx/signals';
+import {
+  AVAILABLE_ACTIONS,
+  AVAILABLE_TRIGGERS,
+  HARDWARE_INVENTORY,
+  STARTER_UNLOCKED_COMPONENT_IDS,
+  createDefaultRoutines,
+  createDefaultShurikens,
+  loadSavedRoutinesMap,
+  loadShurikens,
+  loadUnlockedComponents
+} from '../data/hardware-inventory.data';
 import { Action, GambitRoutine, Trigger } from '../models/gambit-model';
 import { Shuriken } from '../models/hardware-model';
-import { HARDWARE_INVENTORY, AVAILABLE_TRIGGERS, AVAILABLE_ACTIONS, loadShurikens, loadUnlockedComponents, loadSavedRoutinesMap } from '../data/hardware-inventory.data';
-
-/** ─── Workshop State Definition ─────────────────────────────────────────────── */
+import { SAVE_KEYS, safeGetItem, safeSetItem } from '../utils/storage.utils';
 
 export interface WorkshopState {
-  /** Master list of all potential combat triggers. */
   availableTriggers: Trigger[];
-  /** Master list of all potential combat actions. */
   availableActions: Action[];
-  /** List of shurikens currently in the player's hangar. */
   availableShurikens: Shuriken[];
-  /** IDs of hardware components currently unlocked via research. */
   unlockedComponentIds: string[];
-  /** The unique ID of the shuriken currently being modified in the workshop. */
   activeShurikenId: string;
-  /** Mapping of shuriken IDs to their prioritized routine lists. */
   routinesMap: Record<string, GambitRoutine[]>;
-  /** Rolling buffer of system status and compilation logs. */
   systemLogs: string[];
-  /** The currently inspected item in the UI info panel. */
   selectedInfoItem: Trigger | Action | null;
 }
 
-// Logic: Pre-load data to avoid multiple calls to load functions during initialization.
-const loadedShurikens = loadShurikens();
-const loadedUnlocked = loadUnlockedComponents();
-const loadedRoutines = loadSavedRoutinesMap();
-const savedActiveId = localStorage.getItem('rogueBlade_activeShuriken');
+function buildInitialWorkshopState(): WorkshopState {
+  const loadedShurikens = loadShurikens();
+  const loadedUnlocked = loadUnlockedComponents();
+  const loadedRoutines = loadSavedRoutinesMap(loadedShurikens);
+  const savedActiveId = safeGetItem(SAVE_KEYS.activeShuriken);
 
-const initialState: WorkshopState = {
-  availableTriggers: AVAILABLE_TRIGGERS,
-  availableActions: AVAILABLE_ACTIONS,
-  availableShurikens: loadedShurikens,
-  unlockedComponentIds: loadedUnlocked,
-  activeShurikenId: savedActiveId || loadedShurikens[0]?.id || 'shuriken-01',
-  routinesMap: loadedRoutines,
-  systemLogs: ['> System ready.', '> Waiting for input...'],
-  selectedInfoItem: null,
-};
+  return {
+    availableTriggers: AVAILABLE_TRIGGERS,
+    availableActions: AVAILABLE_ACTIONS,
+    availableShurikens: loadedShurikens,
+    unlockedComponentIds: loadedUnlocked,
+    activeShurikenId: savedActiveId || loadedShurikens[0]?.id || 'shuriken-01',
+    routinesMap: loadedRoutines,
+    systemLogs: ['> System ready.', '> Waiting for input...'],
+    selectedInfoItem: null
+  };
+}
 
 /**
  * WorkshopStore
- * Centralized SignalStore for managing drone hardware, routines, and system logs.
+ * Centralized SignalStore managing player drone loadouts, Gambit routines, and hardware unlocks.
  */
 export const WorkshopStore = signalStore(
   { providedIn: 'root' },
-  withState(initialState),
+  withState<WorkshopState>(buildInitialWorkshopState),
 
-  /** ─── Derived State (Computeds) ─────────────────────────────────────────────── */
   withComputed((store) => ({
-    /** Logic: Retrieves the specific shuriken currently being modified. */
+    /** Currently inspected or equipped Shuriken. */
     activeShuriken: computed(() => {
       const shurikens = store.availableShurikens();
-      return shurikens.find(shuriken => shuriken.id === store.activeShurikenId()) || shurikens[0];
+      return shurikens.find((s) => s.id === store.activeShurikenId()) || shurikens[0];
     }),
 
-    /** Logic: Retrieves the routines associated with the active shuriken. */
+    /** Priority-ordered Gambit routines for the active Shuriken. */
     routines: computed(() => store.routinesMap()[store.activeShurikenId()] || []),
 
-    /** Logic: Filters triggers based on the active shuriken's sensor package. */
+    /** Triggers allowed by the active Shuriken's equipped sensor. */
     unlockedTriggers: computed(() => {
-      const shuriken = store.availableShurikens().find(s => s.id === store.activeShurikenId()) || store.availableShurikens()[0];
-      return store.availableTriggers().filter(trigger => 
-        !trigger.requiredSensor || shuriken.sensor?.name === trigger.requiredSensor
-      );
+      const shuriken =
+        store.availableShurikens().find((s) => s.id === store.activeShurikenId()) ||
+        store.availableShurikens()[0];
+      return store
+        .availableTriggers()
+        .filter(
+          (trigger) => !trigger.requiredSensor || shuriken.sensor?.name === trigger.requiredSensor
+        );
     }),
 
-    /** Logic: Filters actions available to the user (currently all). */
+    /** Solo MVP Gambit actions available to slot. */
     unlockedActions: computed(() => store.availableActions()),
 
-    /** Logic: Validates if all assigned routines have both a trigger and an action. */
+    /** Validates that every slotted routine has both a trigger and an action. */
     isSystemValid: computed(() => {
       const activeRoutines = store.routinesMap()[store.activeShurikenId()] || [];
-      return activeRoutines.every(routine => !!(routine.trigger && routine.action));
+      return activeRoutines.every((routine) => !!(routine.trigger && routine.action));
     }),
 
-    /** Logic: Validates the hardware configuration of the entire fleet. */
+    /** Validates that every mandatory hardware slot is filled across the fleet. */
     isFleetValid: computed(() => {
-      return store.availableShurikens().every(shuriken => 
-        !!(shuriken.engine && shuriken.hull && shuriken.energyCell && shuriken.sensor && shuriken.blade && shuriken.processor && shuriken.formDesign)
-      );
+      return store
+        .availableShurikens()
+        .every(
+          (shuriken) =>
+            !!(
+              shuriken.engine &&
+              shuriken.hull &&
+              shuriken.energyCell &&
+              shuriken.reactor &&
+              shuriken.sensor &&
+              shuriken.blade &&
+              shuriken.processor &&
+              shuriken.formDesign
+            )
+        );
     })
   })),
 
-  /** ─── Methods (Actions) ─────────────────────────────────────────────── */
   withMethods((store) => {
-    
-    /** Internal Helper: Updates routines for the active shuriken. */
     const updateActiveRoutines = (updater: (routines: GambitRoutine[]) => GambitRoutine[]) => {
       const activeId = store.activeShurikenId();
       const currentMap = store.routinesMap();
       const updatedRoutines = updater(currentMap[activeId] || []);
-      patchState(store, { 
-        routinesMap: { ...currentMap, [activeId]: updatedRoutines } 
+      patchState(store, {
+        routinesMap: { ...currentMap, [activeId]: updatedRoutines }
       });
     };
 
     return {
-      /** Logic: Updates hardware components after a balance patch or refactor. */
+      /**
+       * Hydrates saved Shurikens to canonical inventory definitions and keeps starter unlocks clean.
+       */
       migrateHardware(): void {
-        const baseIds = ['eng-drifter', 'cell-scrap', 'react-fusion', 'sens-proximity', 'blade-edge', 'form-shuriken', 'hull-scrap', 'proc-abacus', 'semi-feral', 'sens-terahertz'];
-        const updatedUnlocked = Array.from(new Set([...store.unlockedComponentIds(), ...baseIds]));
-        
-        const migratedShurikens = store.availableShurikens().map(shuriken => {
+        const updatedUnlocked = Array.from(
+          new Set([...store.unlockedComponentIds(), ...STARTER_UNLOCKED_COMPONENT_IDS])
+        );
+
+        const validTriggerIds = new Set(AVAILABLE_TRIGGERS.map((t) => t.id));
+        const validActionIds = new Set(AVAILABLE_ACTIONS.map((a) => a.id));
+
+        const migratedShurikens = store.availableShurikens().map((shuriken) => {
           const drone = { ...shuriken };
-          console.log(`[WorkshopStore] Hydrating Drone: ${drone.name} (${drone.id})`);
-          
-          /**
-           * Internal Helper: Maps a component ID or object back to the master inventory.
-           * Logic: Ensures we use the canonical object references from HARDWARE_INVENTORY.
-           */
-          const refresh = (slot: string, category: any[]) => {
-            const component = (drone as any)[slot];
-            if (!component) return category[0];
-            
-            // Logic: Support both hydrated objects and raw ID strings.
-            const currentId = typeof component === 'string' ? component : component.id;
-            const updated = category.find(c => c.id === currentId);
-            
-            if (updated) {
-              return updated;
-            } else {
-              console.warn(`[WorkshopStore] Migration Warning: Component '${currentId}' not found for slot '${slot}'. Falling back.`);
-              return component && typeof component !== 'string' ? component : category[0];
-            }
+
+          const refresh = <T extends { id: string }>(
+            current: T | string | null | undefined,
+            category: T[]
+          ): T => {
+            if (!current) return category[0];
+            const currentId = typeof current === 'string' ? current : current.id;
+            return category.find((c) => c.id === currentId) ?? category[0];
           };
 
-          drone.engine = refresh('engine', HARDWARE_INVENTORY.engines);
-          drone.hull = refresh('hull', HARDWARE_INVENTORY.hulls);
-          drone.energyCell = refresh('energyCell', HARDWARE_INVENTORY.energyCells);
-          drone.sensor = refresh('sensor', HARDWARE_INVENTORY.sensors);
-          drone.blade = refresh('blade', HARDWARE_INVENTORY.blades);
-          drone.formDesign = refresh('formDesign', HARDWARE_INVENTORY.formDesigns);
-          drone.processor = refresh('processor', HARDWARE_INVENTORY.processors);
-          drone.reactor = refresh('reactor', HARDWARE_INVENTORY.reactors);
-          
-          drone.shield = drone.shield ? (HARDWARE_INVENTORY.shields.find(s => s.id === (typeof drone.shield === 'string' ? drone.shield : drone.shield?.id)) || null) : null;
-          drone.semiAI = drone.semiAI ? (HARDWARE_INVENTORY.semiAIs.find(a => a.id === (typeof drone.semiAI === 'string' ? drone.semiAI : drone.semiAI?.id)) || null) : null;
+          const refreshOptional = <T extends { id: string }>(
+            current: T | string | null | undefined,
+            category: T[]
+          ): T | null => {
+            if (!current) return null;
+            const currentId = typeof current === 'string' ? current : current.id;
+            return category.find((c) => c.id === currentId) ?? null;
+          };
 
-          if (!drone.coordinationMode) drone.coordinationMode = 'SOLO';
-          if (drone.semiAI && drone.coordinationMode === 'SOLO') drone.coordinationMode = 'MASTER';
-          if (!drone.semiAI && drone.coordinationMode === 'MASTER') drone.coordinationMode = 'SOLO';
+          drone.engine = refresh(drone.engine, HARDWARE_INVENTORY.engines);
+          drone.hull = refresh(drone.hull, HARDWARE_INVENTORY.hulls);
+          drone.energyCell = refresh(drone.energyCell, HARDWARE_INVENTORY.energyCells);
+          drone.sensor = refresh(drone.sensor, HARDWARE_INVENTORY.sensors);
+          drone.blade = refresh(drone.blade, HARDWARE_INVENTORY.blades);
+          drone.formDesign = refresh(drone.formDesign, HARDWARE_INVENTORY.formDesigns);
+          drone.processor = refresh(drone.processor, HARDWARE_INVENTORY.processors);
+          drone.reactor = refresh(drone.reactor, HARDWARE_INVENTORY.reactors);
+          drone.shield = refreshOptional(drone.shield, HARDWARE_INVENTORY.shields);
+          drone.semiAI = null;
+          drone.coordinationMode = 'SOLO';
+          drone.masterId = undefined;
 
           return drone;
         });
 
-        patchState(store, { 
+        const sanitizedRoutinesMap: Record<string, GambitRoutine[]> = {};
+        const currentRoutinesMap = store.routinesMap();
+        for (const [id, list] of Object.entries(currentRoutinesMap)) {
+          sanitizedRoutinesMap[id] = list.map((r, index) => ({
+            priority: index + 1,
+            trigger: r.trigger && validTriggerIds.has(r.trigger.id) ? r.trigger : null,
+            action: r.action && validActionIds.has(r.action.id) ? r.action : null
+          }));
+        }
+
+        patchState(store, {
           availableShurikens: migratedShurikens,
-          unlockedComponentIds: updatedUnlocked 
+          unlockedComponentIds: updatedUnlocked,
+          routinesMap: sanitizedRoutinesMap
         });
-        console.log('[WorkshopStore] Hardware hydration complete.');
       },
 
-      /** Switches the active drone context in the workshop. */
       setActiveShuriken(id: string): void {
         patchState(store, { activeShurikenId: id });
       },
 
-      /** Logic: Updates the custom name for a specific drone ID. */
       renameShuriken(id: string, newName: string): void {
-        const updated = store.availableShurikens().map(s => s.id === id ? { ...s, name: newName } : s);
+        const updated = store
+          .availableShurikens()
+          .map((s) => (s.id === id ? { ...s, name: newName } : s));
         patchState(store, { availableShurikens: updated });
       },
 
-      /** Logic: Swaps a hardware component in the specified slot. */
-      equipComponent(shurikenId: string, slot: any, component: any): void {
-        console.log(`[WorkshopStore] Equipping ${slot}:`, component?.id || 'null', `on ${shurikenId}`);
-        const updated = store.availableShurikens().map(shuriken => {
+      equipComponent<K extends keyof Shuriken>(
+        shurikenId: string,
+        slot: K,
+        component: Shuriken[K]
+      ): void {
+        const updated = store.availableShurikens().map((shuriken) => {
           if (shuriken.id !== shurikenId) return shuriken;
-          const updatedDrone = { ...shuriken, [slot]: component };
-
-          // Logic: Automatically update coordination mode if Semi-AI is swapped.
-          if (slot === 'semiAI') {
-            if (component) {
-              updatedDrone.coordinationMode = 'MASTER';
-            } else {
-              updatedDrone.coordinationMode = 'SOLO';
-              updatedDrone.masterId = undefined;
-            }
-          }
-          return updatedDrone;
+          return { ...shuriken, [slot]: component };
         });
         patchState(store, { availableShurikens: updated });
       },
 
-      /** Configures drone swarm coordination behavior. */
-      setCoordination(shurikenId: string, mode: 'SOLO' | 'MASTER' | 'SLAVE', masterId?: string): void {
-        const updated = store.availableShurikens().map(s => s.id === shurikenId ? { ...s, coordinationMode: mode, masterId } : s);
+      setCoordination(
+        shurikenId: string,
+        mode: 'SOLO' | 'MASTER' | 'SLAVE',
+        masterId?: string
+      ): void {
+        const updated = store
+          .availableShurikens()
+          .map((s) => (s.id === shurikenId ? { ...s, coordinationMode: mode, masterId } : s));
         patchState(store, { availableShurikens: updated });
       },
 
-      /** Logic: Allocates a new empty routine slot if capacity allows. */
       addRoutine(): void {
         const shurikens = store.availableShurikens();
         const activeId = store.activeShurikenId();
-        const activeShuriken = shurikens.find(s => s.id === activeId) || shurikens[0];
+        const activeShuriken = shurikens.find((s) => s.id === activeId) || shurikens[0];
         const capacity = activeShuriken.processor?.routineCapacity || 2;
-        
+
         const currentRoutines = store.routinesMap()[activeId] || [];
         if (currentRoutines.length >= capacity) return;
-        
-        updateActiveRoutines(routines => [...routines, { priority: routines.length + 1, trigger: null, action: null }]);
+
+        updateActiveRoutines((routines) => [
+          ...routines,
+          { priority: routines.length + 1, trigger: null, action: null }
+        ]);
       },
 
-      /** Logic: Removes a routine and re-calculates priorities for the remaining list. */
       removeRoutine(index: number): void {
-        updateActiveRoutines(routines => routines.filter((_, i) => i !== index).map((r, i) => ({ ...r, priority: i + 1 })));
+        updateActiveRoutines((routines) =>
+          routines.filter((_, i) => i !== index).map((r, i) => ({ ...r, priority: i + 1 }))
+        );
       },
 
-      /** Moves a routine higher in the priority list. */
       moveRoutineUp(index: number): void {
         if (index <= 0) return;
-        updateActiveRoutines(routines => {
+        updateActiveRoutines((routines) => {
           const updated = [...routines];
           moveItemInArray(updated, index, index - 1);
           return updated.map((r, i) => ({ ...r, priority: i + 1 }));
         });
       },
 
-      /** Moves a routine lower in the priority list. */
       moveRoutineDown(index: number): void {
         const activeId = store.activeShurikenId();
         const activeRoutines = store.routinesMap()[activeId] || [];
         if (index >= activeRoutines.length - 1) return;
-        
-        updateActiveRoutines(routines => {
+
+        updateActiveRoutines((routines) => {
           const updated = [...routines];
           moveItemInArray(updated, index, index + 1);
           return updated.map((r, i) => ({ ...r, priority: i + 1 }));
         });
       },
 
-      /** Assigns a combat trigger to a routine slot. */
       setTrigger(index: number, trigger: Trigger): void {
-        updateActiveRoutines(routines => {
+        updateActiveRoutines((routines) => {
           const updated = [...routines];
           if (updated[index]) updated[index] = { ...updated[index], trigger };
           return updated;
         });
       },
 
-      /** Assigns an action to a routine slot. */
       setAction(index: number, action: Action): void {
-        updateActiveRoutines(routines => {
+        updateActiveRoutines((routines) => {
           const updated = [...routines];
           if (updated[index]) updated[index] = { ...updated[index], action };
           return updated;
         });
       },
 
-      /** Resets a specific routine slot. */
       clearSlot(index: number): void {
-        updateActiveRoutines(routines => {
+        updateActiveRoutines((routines) => {
           const updated = [...routines];
           if (updated[index]) updated[index] = { ...updated[index], trigger: null, action: null };
           return updated;
         });
       },
 
-      /** Updates the info panel context. */
-      setInfoItem(item: any): void {
+      setInfoItem(item: Trigger | Action | null): void {
         patchState(store, { selectedInfoItem: item });
       },
 
-      /** Logs a compilation event and updates the system log stream. */
       compileCode(): void {
-        patchState(store, { 
-          systemLogs: [...store.systemLogs(), '> Compiling routines...', '> Upload successful.'] 
+        patchState(store, {
+          systemLogs: [...store.systemLogs(), '> Compiling routines...', '> Upload successful.']
         });
       },
 
-      /** Logic: Unlocks a new hardware component globally. */
       unlockComponent(componentId: string): void {
         const updated = Array.from(new Set([...store.unlockedComponentIds(), componentId]));
         patchState(store, { unlockedComponentIds: updated });
       },
 
-      /** Utility logic for fallback strikes. */
-      fallbackAction(): string { return 'actionStandardStrike'; },
+      /** Records persistent career combat telemetry after a completed strike. */
+      recordCombatStats(
+        shurikenId: string,
+        delta: { enemiesKilled: number; lostHealth: number; timeOnline: number }
+      ): void {
+        const updated = store.availableShurikens().map((shuriken) => {
+          if (shuriken.id !== shurikenId) return shuriken;
+          return {
+            ...shuriken,
+            stats: {
+              ...shuriken.stats,
+              enemiesKilled: shuriken.stats.enemiesKilled + delta.enemiesKilled,
+              lostHealth: shuriken.stats.lostHealth + delta.lostHealth,
+              timeOnline: shuriken.stats.timeOnline + delta.timeOnline
+            }
+          };
+        });
+        patchState(store, { availableShurikens: updated });
+      },
 
-      /**
-       * Logic: Validates if a routine's hardware requirements are met by the active shuriken.
-       * @param routine The routine to validate.
-       */
+      /** Resets hangar, unlocks, and routines back to the Solo MVP starter kit. */
+      resetWorkshop(): void {
+        const defaults = createDefaultShurikens();
+        const routinesMap: Record<string, GambitRoutine[]> = {};
+        defaults.forEach((s) => {
+          routinesMap[s.id] = createDefaultRoutines();
+        });
+
+        patchState(store, {
+          availableShurikens: defaults,
+          unlockedComponentIds: [...STARTER_UNLOCKED_COMPONENT_IDS],
+          activeShurikenId: defaults[0].id,
+          routinesMap,
+          systemLogs: ['> System reset.', '> Starter hardware initialized.'],
+          selectedInfoItem: null
+        });
+      },
+
       isRoutineValid(routine: GambitRoutine): boolean {
         if (!routine.trigger?.requiredSensor) return true;
-        const shuriken = store.availableShurikens().find(s => s.id === store.activeShurikenId()) || store.availableShurikens()[0];
+        const shuriken =
+          store.availableShurikens().find((s) => s.id === store.activeShurikenId()) ||
+          store.availableShurikens()[0];
         return shuriken.sensor?.name === routine.trigger.requiredSensor;
       }
     };
   }),
 
-  /** ─── Lifecycle Hooks ─────────────────────────────────────────────── */
   withHooks({
     onInit(store) {
-      // Logic: Ensure hardware is migrated to latest versions on startup.
       store.migrateHardware();
 
-      // Logic: Setup reactive synchronization with local storage.
       effect(() => {
-        const shurikens = store.availableShurikens();
-        const unlocked = store.unlockedComponentIds();
-        const routines = store.routinesMap();
-        const activeId = store.activeShurikenId();
-
-        console.log('[WorkshopStore] Flushing state to LocalStorage...', { shurikens, activeId });
-        
-        localStorage.setItem('rogueBlade_shurikens', JSON.stringify(shurikens));
-        localStorage.setItem('rogueBlade_unlockedComponents', JSON.stringify(unlocked));
-        localStorage.setItem('rogueBlade_routinesMap', JSON.stringify(routines));
-        localStorage.setItem('rogueBlade_activeShuriken', activeId);
+        safeSetItem(SAVE_KEYS.shurikens, JSON.stringify(store.availableShurikens()));
+        safeSetItem(
+          SAVE_KEYS.unlockedComponents,
+          JSON.stringify(store.unlockedComponentIds())
+        );
+        safeSetItem(SAVE_KEYS.routinesMap, JSON.stringify(store.routinesMap()));
+        safeSetItem(SAVE_KEYS.activeShuriken, store.activeShurikenId());
       });
     }
   })

@@ -1,20 +1,19 @@
 import { Injectable, inject } from '@angular/core';
-import { CombatStore } from './combat-store';
-import { SensorService } from './sensor.service';
-import { RoutineService } from './routine.service';
-import { BaseAIService } from './base-ai.service';
-import { SteeringService } from './steering.service';
-import { CommandProcessorService } from './command-processor.service';
-import { MovementPhysicsService } from './movement-physics.service';
-import { CollisionResolverService } from './collision-resolver.service';
-import { ProjectileManagerService } from './projectile-manager.service';
-import { Vector2D, BehaviorContext, CombatEntity } from '../models/combat-model';
+import { BehaviorContext, CombatEntity, Projectile, Vector2D } from '../models/combat-model';
 import { VectorMath } from '../utils/vector-math.utils';
+import { BaseAIService } from './base-ai.service';
+import { CollisionResolverService } from './collision-resolver.service';
+import { CombatStore } from './combat-store';
+import { EnergyShieldService } from './energy-shield.service';
+import { MovementPhysicsService } from './movement-physics.service';
+import { ProjectileManagerService } from './projectile-manager.service';
+import { RoutineService } from './routine.service';
+import { SensorService } from './sensor.service';
+import { SteeringService } from './steering.service';
 
 /**
- * Service acting as the core orchestrator for the combat simulation loop.
- * It loops every frame and passes data through specialized sub-services
- * to update entities, resolve collisions, and manage projectiles.
+ * Core orchestrator for the synchronous auto-battler combat simulation loop.
+ * Coordinates perception, energy/shields, Gambits, BaseAI, steering, physics, and collisions immutably.
  */
 @Injectable({ providedIn: 'root' })
 export class CombatEngineService {
@@ -23,37 +22,33 @@ export class CombatEngineService {
   private readonly routineService = inject(RoutineService);
   private readonly baseAIService = inject(BaseAIService);
   private readonly steeringService = inject(SteeringService);
-
-  private readonly commandProcessorService = inject(CommandProcessorService);
+  private readonly energyShieldService = inject(EnergyShieldService);
   private readonly movementPhysicsService = inject(MovementPhysicsService);
   private readonly collisionResolverService = inject(CollisionResolverService);
   private readonly projectileManagerService = inject(ProjectileManagerService);
 
   /**
-   * The core game loop tick.
-   * Orchestrates the synchronous pipeline for all entities, projectiles, and collisions.
-   * 
-   * @param deltaTime Time elapsed since last frame in seconds.
+   * Advances the combat simulation by one frame (`deltaTime` seconds).
    */
   public updateTick(deltaTime: number): void {
     if (this.store.isPaused()) return;
 
-    // Update store with latest deltaTime and cumulative elapsed time
     this.store.setDeltaTime(deltaTime);
 
     const entities = this.store.entities();
     const obstacles = this.store.obstacles();
+    const initialProjectiles = this.store.projectiles();
+    const newlySpawnedProjectiles: Projectile[] = [];
 
-    // ─── Phase 1: Kinematics & AI Overrides ───
-    const updatedEntities = entities.map((entity) => {
-      // Step A: Perception (SensorService)
+    // ─── Phase 1: Perception, Energy/Shields, Gambits/AI & Kinematics ───
+    const updatedEntities: CombatEntity[] = entities.map((entity) => {
       const nearbyEnemies = this.sensorService.getEnemiesInRadar(entity, entities, obstacles);
       const currentTarget = nearbyEnemies.length > 0 ? nearbyEnemies[0] : null;
 
       const context: BehaviorContext = {
         entities,
         obstacles,
-        projectiles: this.store.projectiles(),
+        projectiles: initialProjectiles,
         pulses: this.store.pulses(),
         deltaTime,
         timeElapsed: this.store.timeElapsed(),
@@ -61,51 +56,59 @@ export class CombatEngineService {
         success: this.store.success(),
         logs: this.store.logs(),
         isPaused: this.store.isPaused(),
-        activePlayerId: this.store.activePlayerId(),
+        simulationSpeed: this.store.simulationSpeed(),
         nearbyEnemies,
         currentTarget
       };
 
-      // Step B: Manual UI Command processing, Cooldowns, and Reactor/Emergency Reboot state machine updates
-      let processedEntity = this.commandProcessorService.processCommandsAndEnergy(
-        entity,
-        deltaTime,
-        context.activePlayerId
-      );
+      // Step A: Energy regen/drain, shield regen, reboot cycle, and cooldown timers
+      let processedEntity = this.energyShieldService.processEnergyAndTimers(entity, deltaTime);
 
-      // Step C: Stuck tracking and space-aware escape sweep overrides
+      // Step B: Stuck tracking and 8-direction space-aware escape sweep
       processedEntity = this.movementPhysicsService.processStuckAndEscape(
         processedEntity,
         deltaTime,
         obstacles
       );
 
-      // Step D: Evaluate player gambit AI overrides
+      // Step C: Gambit evaluation followed by immutable BaseAI fallback
       let desiredVelocity: Vector2D = { x: 0, y: 0 };
       if (processedEntity.state !== 'REBOOTING') {
-        const overrideResult = this.routineService.evaluateGambits(processedEntity, context);
-        const overrideVelocity = (overrideResult as unknown) as Vector2D | null;
+        const gambitResult = this.routineService.executeGambitTick(processedEntity, context);
+        processedEntity = gambitResult.entity;
 
-        // Step E: Revert to Hidden Default state machine behavior if no gambit override matches
-        desiredVelocity =
-          overrideVelocity ?? this.baseAIService.calculateDefaultBehavior(processedEntity, context);
+        if (gambitResult.desiredVelocity !== null) {
+          desiredVelocity = gambitResult.desiredVelocity;
+        } else {
+          const baseAIResult = this.baseAIService.calculateDefaultBehavior(
+            processedEntity,
+            context
+          );
+          processedEntity = baseAIResult.entity;
+          desiredVelocity = baseAIResult.desiredVelocity;
+          if (baseAIResult.spawnedProjectiles?.length) {
+            newlySpawnedProjectiles.push(...baseAIResult.spawnedProjectiles);
+          }
+        }
 
-        // Apply Stuck Escape velocity override vector if active
-        if (processedEntity.escapeTimer !== undefined && processedEntity.escapeDirection !== undefined) {
-          desiredVelocity = VectorMath.mul(processedEntity.escapeDirection, processedEntity.stats.maxSpeed);
+        if (
+          processedEntity.escapeTimer !== undefined &&
+          processedEntity.escapeDirection !== undefined
+        ) {
+          desiredVelocity = VectorMath.mul(
+            processedEntity.escapeDirection,
+            processedEntity.stats.maxSpeed
+          );
         }
       }
 
-      // Step F: Obstacle avoidance, feelers projection, and vector sliding logic
-      const finalVelocity = processedEntity.state === 'REBOOTING'
-        ? { x: 0, y: 0 }
-        : this.steeringService.calculateFinalVelocity(
-            processedEntity,
-            desiredVelocity,
-            obstacles
-          );
+      // Step D: Obstacle avoidance feelers and wall-sliding projection
+      const finalVelocity =
+        processedEntity.state === 'REBOOTING'
+          ? { x: 0, y: 0 }
+          : this.steeringService.calculateFinalVelocity(processedEntity, desiredVelocity, obstacles);
 
-      // Step G: Apply kinematic equations, inertia, clamping top speed and boundary limits
+      // Step E: Kinematic integration, top-speed clamping, and arena bounds
       const finalEntity = this.movementPhysicsService.applyKinematics(
         processedEntity,
         desiredVelocity,
@@ -113,50 +116,68 @@ export class CombatEngineService {
         deltaTime
       );
 
-      // Return updated entity mapping incremental stats and timers
+      // Handlers for ORBITING, SEARCHING, REBOOTING, and STUNNED manage stateTimer directly
+      const timerManagedByHandler =
+        finalEntity.state === 'ORBITING' ||
+        finalEntity.state === 'SEARCHING' ||
+        finalEntity.state === 'REBOOTING' ||
+        finalEntity.state === 'STUNNED';
+
       return {
         ...finalEntity,
-        targetId: currentTarget?.id, // Propagate target ID for physical collision calculations
-        // Keep state timers aligned avoiding double-speed increments
-        stateTimer:
-          finalEntity.state === 'ORBITING' || finalEntity.state === 'SEARCHING' || finalEntity.state === 'REBOOTING'
-            ? processedEntity.stateTimer
-            : processedEntity.stateTimer + deltaTime,
-        retaliationTimer: (processedEntity.retaliationTimer || 0) + deltaTime,
-        hitFlash: Math.max(0, (processedEntity.hitFlash || 0) - deltaTime),
-        empGroundingTimer: Math.max(0, (processedEntity.empGroundingTimer || 0) - deltaTime)
+        stats: {
+          ...finalEntity.stats,
+          speed: Math.round(VectorMath.length(finalEntity.velocity))
+        },
+        targetId: currentTarget?.id,
+        stateTimer: timerManagedByHandler
+          ? finalEntity.stateTimer
+          : finalEntity.stateTimer + deltaTime,
+        retaliationTimer: (finalEntity.retaliationTimer || 0) + deltaTime,
+        hitFlash: Math.max(0, (finalEntity.hitFlash || 0) - deltaTime),
+        empGroundingTimer: Math.max(0, (finalEntity.empGroundingTimer || 0) - deltaTime)
       };
     });
 
-    // ─── Phase 2: AoE Trigger Resolution ───
-    const processedEntities = updatedEntities.map((entity) => {
-      if (entity.pulseTriggered) {
-        const radius = entity.stats.aoeRadius || 150;
-        this.projectileManagerService.executeAoEPulse(entity, radius, updatedEntities);
-        return { ...entity, pulseTriggered: false };
-      }
-      return entity;
-    });
+    if (newlySpawnedProjectiles.length > 0) {
+      this.store.setProjectiles([...initialProjectiles, ...newlySpawnedProjectiles]);
+    }
 
-    // Update temporal visual pulse expansion animations
+    // ─── Phase 2: Immutable AoE Pulse Resolution ───
+    let processedEntities = updatedEntities;
+    for (let i = 0; i < processedEntities.length; i++) {
+      const source = processedEntities[i];
+      if (source.pulseTriggered) {
+        const radius = source.stats.aoeRadius || 150;
+        processedEntities = this.projectileManagerService.executeAoEPulse(
+          source,
+          radius,
+          processedEntities
+        );
+        processedEntities[i] = { ...processedEntities[i], pulseTriggered: false };
+      }
+    }
+
     this.projectileManagerService.updateVisualPulses(deltaTime);
 
-    // ─── Phase 3: Physical Contact & Separation Collisions ───
+    // ─── Phase 3: Physical Contact & Glancing Blows ───
     const resolvedCollisions = this.collisionResolverService.resolvePhysicalCollisions(
       processedEntities,
-      entities // Read pre-impact velocities of the current frame
+      entities
     );
 
-    // ─── Phase 4: High-Velocity Drone Strike Combat ───
+    // ─── Phase 4: High-Velocity Strikes ───
     const resolvedEntities = this.collisionResolverService.resolveStrikes(
       resolvedCollisions,
-      entities // Read pre-impact velocities of the current frame
+      entities
     );
 
-    // ─── Phase 5: Projectile Updates & Collision Resolutions ───
-    const finalizedEntities = this.projectileManagerService.updateProjectiles(resolvedEntities, deltaTime);
+    // ─── Phase 5: Projectile Kinematics & Impacts ───
+    const finalizedEntities = this.projectileManagerService.updateProjectiles(
+      resolvedEntities,
+      deltaTime
+    );
 
-    // Synchronize latest simulation frame results back to the single source of truth store
     this.store.setEntities(finalizedEntities);
   }
 }

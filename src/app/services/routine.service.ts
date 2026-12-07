@@ -1,47 +1,126 @@
-import { Injectable } from '@angular/core';
-import { CombatEntity, BehaviorContext } from '../models/combat-model';
-import { Action, GambitRoutine } from '../models/gambit-model';
-import { VectorMath } from '../utils/vector-math.utils';
+import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import { BehaviorContext, CombatEntity, GambitTickResult, Vector2D } from '../models/combat-model';
+import { GambitTriggerId, SoloActionId } from '../models/gambit-model';
+import { VectorMath } from '../utils/vector-math.utils';
+import { CombatStore } from './combat-store';
+import { SensorService } from './sensor.service';
 
+/**
+ * Evaluates priority-ordered Gambit IF-THEN routines and computes steering/status overrides.
+ * Enforces effectiveReactionTime evaluation cadence, upfront energy spend, commit durations, and cooldowns.
+ */
 @Injectable({ providedIn: 'root' })
 export class RoutineService {
+  private readonly sensorService = inject(SensorService);
+  private readonly store = inject(CombatStore);
+
   /**
-   * Evaluates an entity's Gambit routines based on the current context.
-   * @param entity The entity whose gambits are being checked.
-   * @param context The current state of the combat arena.
-   * @returns The Action to execute if a trigger is met, or null.
+   * Executes one Gambit evaluation/commit step without mutating the input entity.
+   * Returns `desiredVelocity: null` when BaseAIService should govern steering.
    */
-  evaluateGambits(entity: CombatEntity, context: BehaviorContext): Action | null {
-    // If stunned, AI routines are disabled
-    if (entity.state === 'STUNNED') {
-      return null;
+  public executeGambitTick(entity: CombatEntity, context: BehaviorContext): GambitTickResult {
+    if (
+      entity.type !== 'PLAYER' ||
+      entity.state === 'REBOOTING' ||
+      entity.state === 'STUNNED' ||
+      entity.gambits.length === 0
+    ) {
+      return {
+        entity: { ...entity, activeGambit: null, evasionBonus: 0 },
+        desiredVelocity: null
+      };
     }
 
-    // Sort gambits by priority (lowest number first)
+    // Continue executing an already committed Gambit until its duration expires
+    if (entity.activeGambit && entity.activeGambit.remainingDuration > 0) {
+      const remainingDuration = entity.activeGambit.remainingDuration - context.deltaTime;
+      if (remainingDuration <= 0) {
+        return {
+          entity: {
+            ...entity,
+            activeGambit: null,
+            evasionBonus: 0,
+            gambitEvalTimer: 0
+          },
+          desiredVelocity: null
+        };
+      }
+
+      const continuingEntity: CombatEntity = {
+        ...entity,
+        activeGambit: { ...entity.activeGambit, remainingDuration }
+      };
+      return this.executeActionBehavior(
+        entity.activeGambit.actionId,
+        continuingEntity,
+        context,
+        false
+      );
+    }
+
+    // Throttle fresh Gambit evaluation by effectiveReactionTime (Processor + Weight + Accel)
+    const nextEvalTimer = (entity.gambitEvalTimer ?? 0) + context.deltaTime;
+    const reactionThreshold = entity.stats.effectiveReactionTime ?? 0.2;
+
+    if (nextEvalTimer < reactionThreshold) {
+      return {
+        entity: { ...entity, gambitEvalTimer: nextEvalTimer, evasionBonus: 0 },
+        desiredVelocity: null
+      };
+    }
+
     const sortedGambits = [...entity.gambits].sort((a, b) => a.priority - b.priority);
 
     for (const gambit of sortedGambits) {
       if (!gambit.trigger || !gambit.action) continue;
 
-      const isTriggered = this.evaluateTrigger(gambit.trigger.id, entity, context);
+      const actionId = gambit.action.id as SoloActionId;
+      const actionConfig = COMBAT_CONFIG.GAMBIT_ACTIONS[actionId];
+      if (!actionConfig) continue;
 
-      if (isTriggered) {
-        // Check if entity has enough energy for the action
-        const energyCost = gambit.action.energyCost || 0;
-        if (entity.stats.energy >= energyCost) {
-          return gambit.action;
-        }
-      }
+      const remainingCooldown = entity.gambitCooldowns?.[actionId] || 0;
+      if (remainingCooldown > 0) continue;
+
+      if (entity.stats.energy < actionConfig.energyCost) continue;
+
+      if (!this.evaluateTrigger(gambit.trigger.id, entity, context)) continue;
+
+      const activatedEntity: CombatEntity = {
+        ...entity,
+        stats: {
+          ...entity.stats,
+          energy: Math.max(0, entity.stats.energy - actionConfig.energyCost)
+        },
+        activeGambit: {
+          actionId,
+          remainingDuration: actionConfig.duration
+        },
+        gambitCooldowns: {
+          ...(entity.gambitCooldowns || {}),
+          [actionId]: actionConfig.cooldown
+        },
+        gambitEvalTimer: 0
+      };
+
+      this.store.addLog(`[GAMBIT] ${entity.name} triggered ${gambit.action.name}.`);
+      return this.executeActionBehavior(actionId, activatedEntity, context, true);
     }
 
-    return null;
+    return {
+      entity: { ...entity, gambitEvalTimer: 0, evasionBonus: 0 },
+      desiredVelocity: null
+    };
   }
 
   /**
-   * Evaluates a specific trigger condition.
+   * Evaluates a specific trigger condition against the live combat snapshot.
    */
-  private evaluateTrigger(triggerId: string, entity: CombatEntity, context: BehaviorContext): boolean {
+  public evaluateTrigger(
+    triggerId: GambitTriggerId | string,
+    entity: CombatEntity,
+    context: BehaviorContext
+  ): boolean {
     const { currentTarget, projectiles, entities } = context;
 
     switch (triggerId) {
@@ -49,64 +128,306 @@ export class RoutineService {
         return currentTarget != null;
 
       case 'trig_self_hull_critical':
-        return entity.stats.hp / entity.stats.maxHp <= 0.3;
+        return entity.stats.maxHp > 0 && entity.stats.hp / entity.stats.maxHp <= 0.3;
 
-      case 'trig_incoming_fire':
+      case 'trig_incoming_fire': {
         if (!projectiles || projectiles.length === 0) return false;
-        const sensorRange = entity.stats.sensorRange || 100;
+        const sensorRange = entity.stats.sensorRange || COMBAT_CONFIG.RANGES.RADAR_RANGE;
 
-        return projectiles.some(p => {
-          // Hostile projectiles only
-          const source = entities.find(e => e.id === p.sourceId);
+        return projectiles.some((projectile) => {
+          const source = entities.find((candidate) => candidate.id === projectile.sourceId);
           if (source && source.type === entity.type) return false;
 
-          const dist = VectorMath.dist(entity.position, p.position);
-          if (dist < sensorRange) {
-            const toEntity = VectorMath.normalize(VectorMath.sub(entity.position, p.position));
-            const projDir = VectorMath.normalize(p.velocity);
-            // Check if projectile is moving towards entity (dot product > 0.8)
-            return VectorMath.dot(projDir, toEntity) > 0.8;
-          }
-          return false;
+          const dist = VectorMath.dist(entity.position, projectile.position);
+          if (dist > sensorRange || dist === 0) return false;
+
+          const toEntity = VectorMath.normalize(VectorMath.sub(entity.position, projectile.position));
+          const projectileDirection = VectorMath.normalize(projectile.velocity);
+          return VectorMath.dot(projectileDirection, toEntity) > 0.8;
         });
+      }
 
       case 'trig_enemy_vulnerable':
         if (!currentTarget) return false;
-        return (
-          currentTarget.state === 'STUNNED' ||
-          currentTarget.stats.hp / currentTarget.stats.maxHp < 0.2
-        );
+        return currentTarget.state === 'STUNNED' || currentTarget.stats.shields <= 0;
 
-      case 'trig_enemy_charging':
+      case 'trig_enemy_charging': {
         if (!currentTarget) return false;
-        // Use pulseCooldown or default fire rate
-        const fireInterval = currentTarget.stats.pulseCooldown || COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
-        return (currentTarget.retaliationTimer || 0) >= fireInterval - 0.5;
+        const fireInterval =
+          currentTarget.stats.pulseCooldownSeconds ??
+          currentTarget.stats.fireCooldownSeconds ??
+          COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
+        return (currentTarget.retaliationTimer || 0) >= Math.max(0, fireInterval - 0.5);
+      }
 
       case 'trig_enemy_shielded':
         return (currentTarget?.stats.shields || 0) > 0;
 
-      case 'trig_ally_critical':
-        return entities.some(e =>
-          e.type === 'PLAYER' &&
-          e.id !== entity.id &&
-          e.stats.hp / e.stats.maxHp < 0.3
-        );
-
-      case 'trig_flank_exposed':
+      case 'trig_flank_exposed': {
         if (!currentTarget) return false;
-        // Vector from target to drone
         const toDrone = VectorMath.normalize(VectorMath.sub(entity.position, currentTarget.position));
-        // Target's forward facing direction
-        const targetDir = {
+        const targetForward = {
           x: Math.cos(currentTarget.rotation),
           y: Math.sin(currentTarget.rotation)
         };
-        // Dot product < 0 means angle > 90 degrees (behind target)
-        return VectorMath.dot(toDrone, targetDir) < 0;
+        return VectorMath.dot(toDrone, targetForward) < 0;
+      }
+
+      case 'trig_ally_critical':
+        return entities.some(
+          (candidate) =>
+            candidate.type === 'PLAYER' &&
+            candidate.id !== entity.id &&
+            candidate.stats.maxHp > 0 &&
+            candidate.stats.hp / candidate.stats.maxHp <= 0.3
+        );
 
       default:
         return false;
     }
+  }
+
+  /**
+   * Executes one of the 7 Solo MVP Gambit actions, modifying entity flags or steering vectors.
+   */
+  private executeActionBehavior(
+    actionId: SoloActionId,
+    entity: CombatEntity,
+    context: BehaviorContext,
+    isActivation: boolean
+  ): GambitTickResult {
+    const config = COMBAT_CONFIG.GAMBIT_ACTIONS[actionId];
+    const target = context.currentTarget;
+
+    if (actionId === 'act_shield_flare') {
+      const damageImmunityTimer = isActivation
+        ? Math.max(entity.damageImmunityTimer || 0, config.duration)
+        : entity.damageImmunityTimer || 0;
+      return {
+        entity: { ...entity, damageImmunityTimer },
+        desiredVelocity: null
+      };
+    }
+
+    if (!target) {
+      return {
+        entity: { ...entity, evasionBonus: 0 },
+        desiredVelocity: null
+      };
+    }
+
+    switch (actionId) {
+      case 'act_hit_and_run': {
+        // Yield to post-hit tangential retreat so the drone finishes its fly-by arc cleanly
+        if (entity.state === 'ORBITING') {
+          return { entity: { ...entity, activeGambit: null }, desiredVelocity: null };
+        }
+        return this.executeAggressivePursuit(
+          { ...entity, postHitExtendedRetreat: true },
+          target,
+          context,
+          config.speedMult,
+          false
+        );
+      }
+
+      case 'act_kinetic_ram': {
+        if (entity.state === 'ORBITING') {
+          return { entity: { ...entity, activeGambit: null }, desiredVelocity: null };
+        }
+        return this.executeAggressivePursuit(entity, target, context, config.speedMult, true);
+      }
+
+      case 'act_flank_maneuver': {
+        const flankDistance = config.flankDistance ?? COMBAT_CONFIG.RANGES.FLANK_OFFSET_DISTANCE;
+        const targetForward = {
+          x: Math.cos(target.rotation),
+          y: Math.sin(target.rotation)
+        };
+        const rawFlankPoint = VectorMath.sub(target.position, VectorMath.mul(targetForward, flankDistance));
+        const clampedFlankPoint = this.clampToArena(rawFlankPoint, entity.radius + 10);
+        const distToFlank = VectorMath.dist(entity.position, clampedFlankPoint);
+        const destination = distToFlank <= 20 ? target.position : clampedFlankPoint;
+        const direction = VectorMath.normalize(VectorMath.sub(destination, entity.position));
+
+        return {
+          entity: {
+            ...entity,
+            state: distToFlank <= 20 ? 'STRIKING' : 'PURSUING'
+          },
+          desiredVelocity: VectorMath.mul(direction, entity.stats.maxSpeed * config.speedMult)
+        };
+      }
+
+      case 'act_take_cover': {
+        const coverPoint = this.findBestCoverPoint(entity, target, context);
+        const direction = VectorMath.normalize(VectorMath.sub(coverPoint, entity.position));
+        return {
+          entity: { ...entity, state: 'ORBITING', stateTimer: 0 },
+          desiredVelocity: VectorMath.mul(direction, entity.stats.maxSpeed * config.speedMult)
+        };
+      }
+
+      case 'act_evasive_orbit': {
+        const toTarget = VectorMath.sub(target.position, entity.position);
+        const distance = VectorMath.length(toTarget);
+        const radialDir =
+          distance > 0 ? VectorMath.normalize(toTarget) : { x: 1, y: 0 };
+        const tangentDir = { x: -radialDir.y, y: radialDir.x };
+        const orbitRadius = config.orbitRadius ?? COMBAT_CONFIG.RANGES.DEFAULT_ORBIT_RADIUS;
+        const radialCorrection =
+          (distance - orbitRadius) / orbitRadius + Math.sin(context.timeElapsed * 8) * 0.45;
+        const orbitDirection = VectorMath.normalize(
+          VectorMath.add(tangentDir, VectorMath.mul(radialDir, radialCorrection))
+        );
+
+        return {
+          entity: {
+            ...entity,
+            evasionBonus: config.evasionBonus ?? 0.25
+          },
+          desiredVelocity: VectorMath.mul(orbitDirection, entity.stats.maxSpeed * config.speedMult)
+        };
+      }
+
+      case 'act_intercept_target': {
+        const distance = VectorMath.dist(entity.position, target.position);
+        const leadTime = VectorMath.clamp(distance / Math.max(1, entity.stats.maxSpeed), 0.1, 1.0);
+        const predictedPoint = this.clampToArena(
+          VectorMath.add(target.position, VectorMath.mul(target.velocity, leadTime)),
+          entity.radius + 5
+        );
+        const direction = VectorMath.normalize(VectorMath.sub(predictedPoint, entity.position));
+        const hasLOS = this.sensorService.checkLineOfSight(entity, target.position, context.obstacles);
+        const shouldStrike =
+          distance <= COMBAT_CONFIG.RANGES.MELEE_RANGE_BASE &&
+          hasLOS &&
+          VectorMath.length(entity.velocity) >=
+            entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
+
+        return {
+          entity: {
+            ...entity,
+            state: shouldStrike ? 'STRIKING' : 'PURSUING'
+          },
+          desiredVelocity: VectorMath.mul(direction, entity.stats.maxSpeed * config.speedMult)
+        };
+      }
+
+      default:
+        return { entity, desiredVelocity: null };
+    }
+  }
+
+  private executeAggressivePursuit(
+    entity: CombatEntity,
+    target: CombatEntity,
+    context: BehaviorContext,
+    speedMultiplier: number,
+    forceStrikeOnRange: boolean
+  ): GambitTickResult {
+    const dist = VectorMath.dist(entity.position, target.position);
+    const currentSpeed = VectorMath.length(entity.velocity);
+    const minStrikeSpeed = entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
+    const hasLOS = this.sensorService.checkLineOfSight(entity, target.position, context.obstacles);
+
+    let destination = target.position;
+    if (!hasLOS) {
+      const blocker = this.sensorService.getBlockingObstacle(entity, target.position, context.obstacles);
+      if (blocker) {
+        const cornerPoint = this.findCornerWaypoint(entity, target.position, blocker, context);
+        if (cornerPoint) destination = cornerPoint;
+      }
+    }
+
+    const direction = VectorMath.normalize(VectorMath.sub(destination, entity.position));
+    const canStrike =
+      dist <= COMBAT_CONFIG.RANGES.MELEE_RANGE_BASE &&
+      hasLOS &&
+      (forceStrikeOnRange || currentSpeed >= minStrikeSpeed);
+
+    return {
+      entity: {
+        ...entity,
+        state: canStrike ? 'STRIKING' : 'PURSUING'
+      },
+      desiredVelocity: VectorMath.mul(direction, entity.stats.maxSpeed * speedMultiplier)
+    };
+  }
+
+  private findCornerWaypoint(
+    entity: CombatEntity,
+    targetPos: Vector2D,
+    blocker: BehaviorContext['obstacles'][number],
+    context: BehaviorContext
+  ): Vector2D | null {
+    const corners = VectorMath.getAABBCorners(blocker);
+    const safetyMargin = entity.radius + 15;
+    const centerX = blocker.x + blocker.width / 2;
+    const centerY = blocker.y + blocker.height / 2;
+
+    let bestCorner: Vector2D | null = null;
+    let minTotalDist = Infinity;
+
+    for (const corner of corners) {
+      const offsetDir = VectorMath.normalize({ x: corner.x - centerX, y: corner.y - centerY });
+      const safePoint = VectorMath.add(corner, VectorMath.mul(offsetDir, safetyMargin));
+      if (this.sensorService.checkLineOfSight(entity, safePoint, context.obstacles)) {
+        const totalDist =
+          VectorMath.dist(entity.position, safePoint) + VectorMath.dist(safePoint, targetPos);
+        if (totalDist < minTotalDist) {
+          minTotalDist = totalDist;
+          bestCorner = safePoint;
+        }
+      }
+    }
+    return bestCorner;
+  }
+
+  private findBestCoverPoint(
+    entity: CombatEntity,
+    target: CombatEntity,
+    context: BehaviorContext
+  ): Vector2D {
+    if (context.obstacles.length === 0) {
+      const away = VectorMath.normalize(VectorMath.sub(entity.position, target.position));
+      return this.clampToArena(
+        VectorMath.add(entity.position, VectorMath.mul(away, 200)),
+        entity.radius + 10
+      );
+    }
+
+    const sortedObstacles = [...context.obstacles].sort((a, b) => {
+      const centerA = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
+      const centerB = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      return VectorMath.dist(entity.position, centerA) - VectorMath.dist(entity.position, centerB);
+    });
+
+    const nearest = sortedObstacles[0];
+    const center = { x: nearest.x + nearest.width / 2, y: nearest.y + nearest.height / 2 };
+    const margin = entity.radius + 15;
+    const candidates = VectorMath.getAABBCorners(nearest).map((corner) => {
+      const offsetDir = VectorMath.normalize(VectorMath.sub(corner, center));
+      return this.clampToArena(VectorMath.add(corner, VectorMath.mul(offsetDir, margin)), margin);
+    });
+
+    const occluded = candidates.filter(
+      (point) => !this.sensorService.checkLineOfSight(target, point, context.obstacles)
+    );
+    const pool = occluded.length > 0 ? occluded : candidates;
+
+    pool.sort(
+      (a, b) =>
+        VectorMath.dist(entity.position, a) -
+        VectorMath.dist(entity.position, b)
+    );
+    return pool[0];
+  }
+
+  private clampToArena(point: Vector2D, padding: number): Vector2D {
+    return {
+      x: VectorMath.clamp(point.x, padding, COMBAT_CONFIG.ARENA_SIZE - padding),
+      y: VectorMath.clamp(point.y, padding, COMBAT_CONFIG.ARENA_SIZE - padding)
+    };
   }
 }

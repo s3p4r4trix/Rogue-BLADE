@@ -127,64 +127,53 @@ Hardware components function similarly to gear in Action RPGs (like Diablo).This
 
 ## 5.1 Triggers (IF Components)
 
-Every trigger must evaluate to a boolean (true / false). Many triggers arelocked unless the specific sensor is equipped in the hardware phase. In theRogue OS UI, these are presented with tactical designations.
+Every trigger evaluates to a boolean (`true` / `false`). Many triggers remain locked unless the required sensor is equipped in the Workshop. In the Rogue OS UI, triggers display tactical designations:
 
-*   **ifEnemyInMeleeRange** (Designation: Enemy: Close Proximity )    
-    *   reqSensor: None (Proximity)
-    *   logic: Returns true if an enemy is within collision/strike radius.
-*   **ifEnemyInSight** (Designation: Enemy: Detected )    
-    *   reqSensor: Radar / Lidar
-    *   logic: Returns true if an enemy is within the sensor range tracking radius.
-*   **ifEnemyIsShielded** (Designation: Enemy: Shield Active )    
-    *   reqSensor: EM-Scanner
-    *   logic: Returns true if the target has active energy shields.
-*   **ifEnemyIsOrganic** (Designation: Enemy: Soft Target )
-    *   reqSensor: Biosensor
-    *   logic: Returns true if the target armor type is UNARMORED/Flesh.
-*   **ifEnemyBehindCover** (Designation: Enemy: Obscured )
-    *   reqSensor: Terahertz Array
-    *   logic: Returns true if target is obscured by a wall/obstacle.
-*   **ifTargetIsMarked** (Designation: Enemy: Marked )    
-    *   reqSensor: None (Reads Swarm Data)
-    *   logic: Returns true if any enemy currently has the 'Marked' status.
-*   **ifSelfHpCritical** (Designation: Self: Hull Breach )    
-    *   reqSensor: None (Internal System)
-    *   logic: Returns true if currentHp < 20% of maxHp.
-*   **ifEnergyHigh** (Designation: Self: Power Overload )
-    *   reqSensor: None (Internal System)
-    *   logic: Returns true if currentEnergy > 80% of maxEnergy.
-*   **ifIncomingProjectile** (Designation: Self: Incoming Fire )
-    *   reqSensor: Lidar
-    *   logic: Returns true if an enemy projectile is on a collision course withthis Shuriken.
+*   **trig_target_acquired** (Designation: `Target: Acquired`)
+    *   `reqSensor`: None (Baseline)
+    *   `logic`: Returns true if any enemy is within effective sensor lock range.
+*   **trig_self_hull_critical** (Designation: `Self: Hull Critical`)
+    *   `reqSensor`: None (Internal System)
+    *   `logic`: Returns true if `currentHp / maxHp <= 0.30` (30% or below).
+*   **trig_incoming_fire** (Designation: `Self: Incoming Fire`)
+    *   `reqSensor`: Thermal/Lidar Matrix
+    *   `logic`: Returns true if an enemy projectile within sensor range is moving on an intercept course.
+*   **trig_enemy_vulnerable** (Designation: `Enemy: Vulnerable`)
+    *   `reqSensor`: Thermal/Lidar Matrix
+    *   `logic`: Returns true if the target is `STUNNED` or has zero active shields (`shields <= 0`).
+*   **trig_enemy_charging** (Designation: `Enemy: Charging`)
+    *   `reqSensor`: EM Scanner
+    *   `logic`: Returns true if the target is within `0.5s` of firing a weapon or AoE pulse.
+*   **trig_enemy_shielded** (Designation: `Enemy: Shield Active`)
+    *   `reqSensor`: EM Scanner
+    *   `logic`: Returns true if the target has `shields > 0`.
+*   **trig_flank_exposed** (Designation: `Tactical: Flank Exposed`)
+    *   `reqSensor`: Terahertz Array
+    *   `logic`: Returns true if the drone is behind the target's facing direction (`dot < 0`).
+*   **trig_ally_critical** (Designation: `Ally: Critical` — *Milestone 2: Squad Mode*)
+    *   `reqSensor`: Radar Array
+    *   `logic`: Returns true if an allied drone is below 30% HP.
 
 ## 5.2 Actions (THEN Components)
 
-Actions dictate the behavior of the Shuriken once a trigger is met. Some actionshave specific energy costs or hardware synergies.
+Actions dictate Gambit override behavior once a trigger is met. Energy is spent once upon activation for a fixed commit duration and cooldown:
 
-*   **actionStandardStrike** (Designation: Execute: Standard Strike )    
-    *   behavior: Moves toward the target and executes a standard attack.
-    *   energyCost: 0 (Base cost)
-*   **actionKineticRam** (Designation: Execute: Kinetic Ram )
-    *   behavior: Maximizes acceleration toward the target to maximize themomentum multiplier.
-    *   energyCost: 20
-*   **actionEvasiveManeuver** (Designation: Execute: Evasive Action )
-    *   behavior: Briefly increases evasionRate to Max Cap (75%) and moveserratically. Cancels current attack.
-    *   energyCost: 15
-*   **actionApplyMark** (Designation: Execute: Apply Mark )
-    *   behavior: Attacks with the intent to apply the "Marked" status effect.
-    *   energyCost: 5
-*   **actionDefendAlly** (Designation: Execute: Defend Ally )
-    *   behavior: Repaths to orbit the nearest allied Shuriken.
-    *   energyCost: 0
-*   **actionActivateCloak** (Designation: Execute: Ghost Protocol )
-    *   behavior: Consumes energy per second to push stealthValue to maximum.
-    *   energyCost: 10 per second
-*   **actionEmergencyReboot** (Designation: Execute: Emergency Reboot )
-    *   behavior: Drone stand still for 3 seconds, heals 30% energy after.
-    *   energyCost: 0
-*   **actionEmergencyWithdrawal** (Designation: Execute: Emergency Withdrawal )
-    *   behavior: Moves to the furthest possible edge of the combat zone awayfrom the highest density of enemies to regenerate shields/HP.
-    *   energyCost: 0
+*   **act_hit_and_run** (Designation: `Execute: Hit & Run`, Energy: `0`)
+    *   `behavior`: Pursues at `1.25x` maxSpeed and extends post-impact retreat (`220u` / `1.4s`).
+*   **act_kinetic_ram** (Designation: `Execute: Kinetic Ram`, Energy: `30`)
+    *   `behavior`: Charges at `1.35x` maxSpeed directly into the target to maximize Kinetic momentum.
+*   **act_flank_maneuver** (Designation: `Execute: Flank Maneuver`, Energy: `15`)
+    *   `behavior`: Steers behind the target's facing vector (`100u` offset) at `1.15x` maxSpeed.
+*   **act_take_cover** (Designation: `Execute: Take Cover`, Energy: `10`)
+    *   `behavior`: Moves at `1.10x` maxSpeed to the nearest obstacle corner that breaks target line-of-sight.
+*   **act_evasive_orbit** (Designation: `Execute: Evasive Orbit`, Energy: `0`)
+    *   `behavior`: Orbits target at `~130u` radius with sinusoidal weave and `+0.25` evasion bonus (up to `0.75` cap).
+*   **act_intercept_target** (Designation: `Execute: Intercept`, Energy: `0`)
+    *   `behavior`: Moves at `1.15x` maxSpeed toward predicted target trajectory.
+*   **act_shield_flare** (Designation: `Execute: Shield Flare`, Energy: `40`)
+    *   `behavior`: Overloads shields to grant `1.5s` damage and EMP stun immunity while normal movement continues.
+*   **act_focus_master_target** (Designation: `Execute: Focus Fire` — *Milestone 2: Squad Mode*, Energy: `0`)
+    *   `behavior`: Targets the same entity currently engaged by the Swarm Master.
 
 # 6.  Hardware System
 
@@ -283,12 +272,12 @@ Drones must reach a minimum speed threshold (MIN_STRIKE_SPEED = 40% of topSpeed)
 *   **Line of Sight (LOS)**: A parametric raycast from the drone to its target. If blocked during pursuit, drone navigates via obstacle corners.
 *   **Lock-on Requirement**: Drones must achieve a sensor lock to begin offensive behaviors.
 
-## 12.6 Visual Feedback & Debugging
-Since this is an AI-driven game, the Tactical Map includes comprehensive visual feedback:
+## 12.6 Visual Feedback & Controls
+Since this is a 100% passive auto-battler driven by Workshop Gambits, the Tactical Map includes zero manual combat abilities. Arena controls are strictly limited to **Pause/Play**, **Simulation Speed (`1x` / `2x`)**, and **Tactical Overlay Toggles**:
 *   **Hit Flash VFX**: When a drone or enemy is struck, the target flashes white (300ms for EMP, 150ms for others).
-*   **Sensor Range Wireframe**: A faint, dashed ellipse around each drone.
-*   **LOS Raycast Line**: A line drawn from each drone to its target.
-*   **Tactical Telemetry**: Unit HP and Shields are removed from the arena canvas and relocated to the **Squad Monitor** and **Hostile Intel** sidebars.
+*   **Sensor Range Wireframe**: Toggleable faint dashed circle showing `sensorRange` around each drone.
+*   **LOS Raycast Line**: Toggleable line drawn from each drone to its target.
+*   **Tactical Telemetry**: Unit HP, Shields, Energy, and Active Gambit badges are monitored in the **Telemetry Panel** to preserve canvas clarity.
 
 ## 12.7 Architecture, Telemetry & Synchronization
 To avoid spaghetti code, the real-time AI and physics rely on a strongly decoupledAngular Entity-Component-System (ECS-lite) Architecture, synchronized via acentralized CombatStore (NgRx SignalStore):

@@ -1,0 +1,292 @@
+import { Injectable } from '@angular/core';
+import { COMBAT_CONFIG } from '../constants/combat-config';
+import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
+import { CombatEntity, DamageType, Vector2D } from '../models/combat-model';
+import { GambitRoutine } from '../models/gambit-model';
+import { Shuriken } from '../models/hardware-model';
+import { MissionContract } from '../models/mission-model';
+
+/**
+ * Aggregated combat and telemetry stats computed from a Shuriken's hardware build.
+ * Serves as the single source of truth for both Workshop UI and CombatArena spawning.
+ */
+export interface ComputedShurikenStats {
+  maxHp: number;
+  maxShields: number;
+  shieldRegenRate: number;
+  shieldEnergyCostPerRegen: number;
+  armorValue: number;
+  evasionRate: number;
+  stealthValue: number;
+  weight: number;
+  topSpeed: number;
+  acceleration: number;
+  maxEnergy: number;
+  energyRegen: number;
+  energyDrain: number;
+  baseDamage: number;
+  damageType: DamageType;
+  critChance: number;
+  critMultiplier: number;
+  sensorRange: number;
+  canBypassObstacleLOS: boolean;
+  routineCapacity: number;
+  effectiveReactionTime: number;
+  isDeployable: boolean;
+  validationErrors: string[];
+}
+
+/**
+ * Single source of truth for Shuriken stat aggregation and CombatEntity creation.
+ * Eliminates formula divergence between HardwareWorkshop telemetry and CombatArena spawns.
+ */
+@Injectable({ providedIn: 'root' })
+export class ShurikenStatsService {
+  /**
+   * Computes final Shuriken attributes from all equipped components and FormDesign multipliers.
+   * Implements core_mechanics.md Sections 1, 2, 3, 5.2, and 5.4.
+   */
+  public calculateStats(shuriken: Shuriken): ComputedShurikenStats {
+    const form = shuriken.formDesign;
+    const hull = shuriken.hull;
+    const engine = shuriken.engine;
+    const blade = shuriken.blade;
+    const processor = shuriken.processor;
+    const energyCell = shuriken.energyCell;
+    const reactor = shuriken.reactor;
+    const sensor = shuriken.sensor;
+    const shield = shuriken.shield;
+
+    const validationErrors: string[] = [];
+    if (!engine) validationErrors.push('Missing Anti-Grav Engine.');
+    if (!hull) validationErrors.push('Missing Hull Material.');
+    if (!energyCell) validationErrors.push('Missing Energy Cell.');
+    if (!reactor) validationErrors.push('Missing Reactor.');
+    if (!sensor) validationErrors.push('Missing Sensor Array.');
+    if (!blade) validationErrors.push('Missing Blade Profile.');
+    if (!form) validationErrors.push('Missing Form Design.');
+    if (!processor) validationErrors.push('Missing Processor.');
+
+    const maxHp = hull?.maxHp || 0;
+    const armorValue = Math.round((hull?.armorValue || 0) * (form?.armorMult ?? 1.0));
+    const maxShields = (hull?.shieldCapacity || 0) + (shield?.shieldCapacity || 0);
+    const shieldRegenRate = shield?.regenRate || 0;
+    const shieldEnergyCostPerRegen = shield?.energyCostPerRegen || 0;
+
+    const evasionRate = Math.min(COMBAT_CONFIG.PHYSICS.MAX_EVASION_CAP, engine?.evasionRate || 0);
+    const stealthValue = engine?.stealthValue || 0;
+
+    // Formula (core_mechanics.md Sec 1): (hullWeight * formDesignWeightMult) + sum(other weights)
+    const hullWeight = (hull?.weight || 0) * (form?.weightMult ?? 1.0);
+    const otherWeight =
+      (engine?.weight || 0) +
+      (energyCell?.weight || 0) +
+      (reactor?.weight || 0) +
+      (sensor?.weight || 0) +
+      (blade?.weight || 0) +
+      (form?.weight || 0) +
+      (processor?.weight || 0) +
+      (shield?.weight || 0);
+    const weight = Math.round((hullWeight + otherWeight) * 10) / 10;
+
+    if (weight > COMBAT_CONFIG.PHYSICS.MAX_DEPLOYABLE_WEIGHT) {
+      validationErrors.push(
+        `Weight ${weight} exceeds ${COMBAT_CONFIG.PHYSICS.MAX_DEPLOYABLE_WEIGHT} mass limit.`
+      );
+    }
+
+    const topSpeed = Math.round((engine?.topSpeed || 0) * (form?.speedMult ?? 1.0));
+    const acceleration = engine?.acceleration || 0;
+
+    const maxEnergy = energyCell?.maxEnergy || 0;
+    const energyRegen = reactor?.energyRegen || 0;
+    const energyDrain = (engine?.energyDrain || 0) + (blade?.energyDrain || 0);
+
+    const baseDamage = Math.round((blade?.baseDamage || 0) * (form?.damageMult ?? 1.0));
+    const damageType: DamageType = blade?.damageType || 'KINETIC';
+    const critChance = Math.min(1.0, (blade?.critChance || 0) * (form?.critChanceMult ?? 1.0));
+    const critMultiplier = blade?.critMultiplier || 1.5;
+
+    const sensorRange = sensor?.range || COMBAT_CONFIG.RANGES.RADAR_RANGE;
+    const canBypassObstacleLOS = sensor?.id === 'sens-terahertz';
+    const routineCapacity = processor?.routineCapacity || 2;
+
+    // Formula (core_mechanics.md Sec 5.2): semiAiMultiplier defaults to 1.0 in Solo MVP
+    const baseReaction = processor?.reactionTime || 0.2;
+    const processorSpeed = processor?.processorSpeed || 5;
+    const reactionMultiplier =
+      (1.0 + weight / 250 - acceleration / 1000) / (1.0 + processorSpeed / 20);
+    const effectiveReactionTime = Math.max(
+      baseReaction * COMBAT_CONFIG.PHYSICS.MIN_REACTION_TIME_FLOOR,
+      baseReaction * reactionMultiplier
+    );
+
+    return {
+      maxHp,
+      maxShields,
+      shieldRegenRate,
+      shieldEnergyCostPerRegen,
+      armorValue,
+      evasionRate,
+      stealthValue,
+      weight,
+      topSpeed,
+      acceleration,
+      maxEnergy,
+      energyRegen,
+      energyDrain,
+      baseDamage,
+      damageType,
+      critChance,
+      critMultiplier,
+      sensorRange,
+      canBypassObstacleLOS,
+      routineCapacity,
+      effectiveReactionTime,
+      isDeployable: validationErrors.length === 0,
+      validationErrors
+    };
+  }
+
+  /**
+   * Filters a shuriken's routine list to complete, sensor-valid Gambits sorted by priority.
+   */
+  public filterValidRoutines(shuriken: Shuriken, routines: GambitRoutine[]): GambitRoutine[] {
+    const equippedSensorName = shuriken.sensor?.name;
+    return routines
+      .filter((routine) => {
+        if (!routine.trigger || !routine.action) return false;
+        if (routine.trigger.requiredSensor && routine.trigger.requiredSensor !== equippedSensorName) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.priority - b.priority);
+  }
+
+  /**
+   * Builds a combat-ready player CombatEntity directly from Workshop hardware and valid Gambits.
+   */
+  public createPlayerCombatEntity(
+    shuriken: Shuriken,
+    routines: GambitRoutine[],
+    spawnPosition: Vector2D
+  ): CombatEntity {
+    const computedStats = this.calculateStats(shuriken);
+    const validRoutines = this.filterValidRoutines(shuriken, routines);
+
+    return {
+      id: shuriken.id,
+      name: shuriken.name,
+      type: 'PLAYER',
+      position: { ...spawnPosition },
+      z: 25,
+      velocity: { x: 0, y: 0 },
+      rotation: -Math.PI / 2,
+      stats: {
+        hp: computedStats.maxHp,
+        maxHp: computedStats.maxHp,
+        shields: computedStats.maxShields,
+        maxShields: computedStats.maxShields,
+        shieldRegenRate: computedStats.shieldRegenRate,
+        shieldEnergyCostPerRegen: computedStats.shieldEnergyCostPerRegen,
+        armorValue: computedStats.armorValue,
+        armorType: (shuriken.hull?.tier || 1) >= 2 ? 'HEAVY_ARMOR' : 'UNARMORED',
+        evasionRate: computedStats.evasionRate,
+        stealthValue: computedStats.stealthValue,
+        energy: computedStats.maxEnergy,
+        maxEnergy: computedStats.maxEnergy,
+        energyRegen: computedStats.energyRegen,
+        energyDrain: computedStats.energyDrain,
+        speed: 0,
+        maxSpeed: computedStats.topSpeed,
+        acceleration: computedStats.acceleration,
+        weight: computedStats.weight,
+        baseDamage: computedStats.baseDamage,
+        damageType: computedStats.damageType,
+        critChance: computedStats.critChance,
+        critMultiplier: computedStats.critMultiplier,
+        sensorRange: computedStats.sensorRange,
+        canBypassObstacleLOS: computedStats.canBypassObstacleLOS,
+        effectiveReactionTime: computedStats.effectiveReactionTime
+      },
+      state: 'PATROLLING',
+      gambits: validRoutines,
+      activeGambit: null,
+      gambitCooldowns: {},
+      gambitEvalTimer: computedStats.effectiveReactionTime,
+      damageImmunityTimer: 0,
+      evasionBonus: 0,
+      postHitExtendedRetreat: false,
+      radius: 12,
+      color: '#06b6d4',
+      stateTimer: 0,
+      retaliationTimer: 0,
+      hitFlash: 0
+    };
+  }
+
+  /**
+   * Builds a Tier-scaled enemy CombatEntity from ENEMY_TEMPLATES preserving archetype identity.
+   */
+  public createEnemyCombatEntity(
+    mission: MissionContract,
+    successfulRuns: number,
+    spawnPosition: Vector2D
+  ): CombatEntity {
+    const template = ENEMY_TEMPLATES[mission.enemyTypeId] || ENEMY_TEMPLATES['GUARDIAN_UNIT'];
+    const tierConfig =
+      COMBAT_CONFIG.TIER_SCALING[mission.difficulty] || COMBAT_CONFIG.TIER_SCALING['Tier I (Low)'];
+    const runScale = Math.min(
+      COMBAT_CONFIG.RUN_SCALE_MAX,
+      1.0 + successfulRuns * COMBAT_CONFIG.RUN_SCALE_STEP
+    );
+
+    const scaledMaxHp = Math.floor(template.stats.maxHp * tierConfig.hpMult * runScale);
+    const scaledMaxShields = Math.floor((template.stats.maxShields || 0) * tierConfig.shieldMult * runScale);
+
+    return {
+      id: `enemy-${crypto.randomUUID()}`,
+      name: template.name,
+      type: 'ENEMY',
+      position: { ...spawnPosition },
+      z: 0,
+      velocity: { x: 0, y: 0 },
+      rotation: Math.PI / 2,
+      stats: {
+        hp: scaledMaxHp,
+        maxHp: scaledMaxHp,
+        shields: scaledMaxShields,
+        maxShields: scaledMaxShields,
+        armorValue: template.stats.armorValue,
+        armorType: template.stats.armorType,
+        evasionRate: template.stats.evasionRate,
+        stealthValue: template.stats.stealthValue,
+        energy: template.stats.energy,
+        maxEnergy: template.stats.maxEnergy,
+        energyRegen: template.stats.energyRegen,
+        energyDrain: template.stats.energyDrain,
+        speed: 0,
+        maxSpeed: template.stats.maxSpeed,
+        acceleration: template.stats.acceleration,
+        weight: template.stats.weight,
+        baseDamage: template.stats.baseDamage,
+        damageType: template.stats.damageType,
+        critChance: template.stats.critChance,
+        critMultiplier: template.stats.critMultiplier,
+        sensorRange: template.stats.sensorRange,
+        aoeRadius: template.stats.aoeRadius,
+        pulseCooldownSeconds: template.stats.pulseCooldownSeconds,
+        fireCooldownSeconds: tierConfig.fireRateSeconds
+      },
+      state: 'PATROLLING',
+      archetype: mission.enemyTypeId === 'EMP_WARDEN' ? 'EMP_WARDEN' : undefined,
+      gambits: [],
+      radius: template.radius,
+      color: template.color,
+      stateTimer: 0,
+      retaliationTimer: 0,
+      hitFlash: 0
+    };
+  }
+}

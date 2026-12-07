@@ -14,6 +14,8 @@ export interface EnemyTemplate {
     armorValue: number;
     armorType: ArmorType;
     evasionRate: number;
+    stealthValue: number;
+    sensorRange: number;
     energy: number;
     maxEnergy: number;
     energyRegen: number;
@@ -26,13 +28,13 @@ export interface EnemyTemplate {
     critChance: number;
     critMultiplier: number;
     aoeRadius?: number;
-    pulseCooldown?: number;
+    pulseCooldownSeconds?: number;
   };
 }
 
 /**
  * Central repository of Zenith Collective enemy units and their default combat stats.
- * These templates serve as the foundation for mission generation and arena spawning.
+ * All cooldown values are standardized in seconds to match the simulation deltaTime loop.
  */
 export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
   SCYTHE_DRONE: {
@@ -46,6 +48,8 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       armorValue: 2,
       armorType: 'UNARMORED',
       evasionRate: 0.05,
+      stealthValue: 0,
+      sensorRange: 420,
       energy: 100,
       maxEnergy: 100,
       energyRegen: 5,
@@ -70,6 +74,8 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       armorValue: 8,
       armorType: 'HEAVY_ARMOR',
       evasionRate: 0.05,
+      stealthValue: 0,
+      sensorRange: 450,
       energy: 200,
       maxEnergy: 200,
       energyRegen: 10,
@@ -94,6 +100,8 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       armorValue: 20,
       armorType: 'HEAVY_ARMOR',
       evasionRate: 0.005,
+      stealthValue: 0,
+      sensorRange: 400,
       energy: 100,
       maxEnergy: 100,
       energyRegen: 12,
@@ -118,6 +126,8 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       armorValue: 1,
       armorType: 'ENERGY_SHIELD',
       evasionRate: 0.1,
+      stealthValue: 0,
+      sensorRange: 450,
       energy: 800,
       maxEnergy: 800,
       energyRegen: 20,
@@ -130,7 +140,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       critChance: 0.05,
       critMultiplier: 1.5,
       aoeRadius: 150,
-      pulseCooldown: 4000
+      pulseCooldownSeconds: 4.0
     }
   }
 };

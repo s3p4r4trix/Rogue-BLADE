@@ -1,79 +1,71 @@
-import { Component, inject, ElementRef, viewChild, AfterViewChecked, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { WorkshopStore } from '../services/workshop.store';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  effect,
+  inject,
+  viewChild
+} from '@angular/core';
 import { Router } from '@angular/router';
+import { WorkshopStore } from '../services/workshop.store';
 
 @Component({
   selector: 'app-compiler-console',
+  standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="mt-4 pt-4 border-t border-green-800">
-      <div class="flex justify-between items-end mb-2">
-          <h3 class="text-sm text-green-700">>> SYSTEM_LOG</h3>
-          <div class="flex gap-2">
-            <button (click)="compileCode()" 
-                    [disabled]="!workshopStore.isSystemValid()"
-                    class="px-6 py-2 font-bold transition-colors border-2 cursor-pointer relative overflow-hidden"
-                    [ngClass]="{
-                      'bg-green-600 text-black border-green-400 shadow-[0_0_10px_rgba(0,255,0,0.5)] hover:bg-green-500': workshopStore.isSystemValid(),
-                      'bg-red-900/30 text-red-600 border-red-900 cursor-not-allowed opacity-50': !workshopStore.isSystemValid()
-                    }">
-                <div class="border-anim"></div><div class="border-anim-v"></div>
-                <span class="relative z-10">{{ workshopStore.isSystemValid() ? 'UPLOAD TO SHURIKEN' : 'HW ERROR' }}</span>
-            </button>
+    <div class="mt-4 pt-4 border-t border-green-800 space-y-3">
+      <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2">
+        <h3 class="text-xs font-bold text-green-500 uppercase">System Console</h3>
+        <div class="grid grid-cols-2 sm:flex gap-2">
+          <button (click)="compileCode()"
+                  [disabled]="!workshopStore.isSystemValid()"
+                  class="px-4 py-2 font-bold text-xs uppercase border transition-colors min-h-[42px]"
+                  [ngClass]="workshopStore.isSystemValid()
+                    ? 'bg-green-600 text-black border-green-400 hover:bg-green-500'
+                    : 'bg-red-900/30 text-red-400 border-red-800 cursor-not-allowed opacity-60'">
+            {{ workshopStore.isSystemValid() ? 'UPLOAD GAMBITS' : 'HW / SLOT ERROR' }}
+          </button>
 
-            <button (click)="deploy()" 
-                    class="px-6 py-2 font-bold transition-colors border-2 border-red-900 bg-red-900/30 text-red-500 hover:bg-red-800/50 shadow-[0_0_10px_rgba(239,68,68,0.2)] cursor-pointer">
-                <span class="relative z-10">[>] COMBAT DEPLOY</span>
-            </button>
-          </div>
+          <button (click)="deploy()"
+                  class="px-4 py-2 font-bold text-xs uppercase border border-red-600 bg-red-900/30 text-red-300 hover:bg-red-800/50 min-h-[42px]">
+            COMBAT DEPLOY
+          </button>
+        </div>
       </div>
-      <div #consoleEl class="h-24 bg-[#0a0a0a] border border-green-900 p-2 text-xs overflow-y-auto font-mono flex flex-col">
-          @for (log of logs; track $index) {
-            <div [innerHTML]="log"></div>
-          }
+
+      <div #consoleEl class="h-24 bg-[#0a0a0a] border border-green-900 p-2 text-xs overflow-y-auto font-mono space-y-1">
+        @for (log of logs(); track $index) {
+          <div>{{ log }}</div>
+        }
       </div>
     </div>
   `,
-  styles: [``],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class CompilerConsole implements AfterViewChecked {
-  workshopStore = inject(WorkshopStore);
-  router = inject(Router);
+export class CompilerConsole {
+  readonly workshopStore = inject(WorkshopStore);
+  private readonly router = inject(Router);
+  private readonly consoleEl = viewChild<ElementRef<HTMLDivElement>>('consoleEl');
 
-  private consoleEl = viewChild.required<ElementRef>('consoleEl');
+  readonly logs = this.workshopStore.systemLogs;
 
-  /**
-   * Gets the live stream of system logs from the WorkshopStore.
-   */
-  get logs() {
-    return this.workshopStore.systemLogs();
+  constructor() {
+    effect(() => {
+      this.logs();
+      const element = this.consoleEl()?.nativeElement;
+      if (element) {
+        element.scrollTop = element.scrollHeight;
+      }
+    });
   }
 
-  /**
-   * Triggers the code compilation and validation process.
-   */
-  compileCode() {
+  compileCode(): void {
     this.workshopStore.compileCode();
   }
 
-  deploy() {
+  deploy(): void {
     this.router.navigate(['/liberation']);
-  }
-
-  /**
-   * Lifecycle hook that fires after the view has been checked.
-   * We use this to auto-scroll the console to the newest log entry.
-   */
-  ngAfterViewChecked() {
-    this.scrollToBottom();
-  }
-
-  private scrollToBottom(): void {
-    try {
-      const el = this.consoleEl().nativeElement;
-      el.scrollTop = el.scrollHeight;
-    } catch (err) { }
   }
 }

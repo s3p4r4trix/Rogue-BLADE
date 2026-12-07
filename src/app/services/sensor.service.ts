@@ -19,10 +19,9 @@ export class SensorService {
     const dir = VectorMath.normalize(VectorMath.sub(target, entity.position));
 
     for (const obstacle of obstacles) {
-      // If entity is flying higher than the obstacle, LOS is not blocked by it
+      // Elevated entities fly above shorter obstacles without LOS occlusion
       if (entity.z >= (obstacle.zHeight ?? 0)) continue;
 
-      // Raycast from entity to target (on the ground plane)
       const hit = VectorMath.intersectRayAABB(entity.position, dir, dist, obstacle);
       if (hit) return false;
     }
@@ -39,7 +38,6 @@ export class SensorService {
     const dir = VectorMath.normalize(VectorMath.sub(target, entity.position));
 
     for (const obstacle of obstacles) {
-      // If entity is flying higher than the obstacle, it doesn't block LOS
       if (entity.z >= (obstacle.zHeight ?? 0)) continue;
 
       const hit = VectorMath.intersectRayAABB(entity.position, dir, dist, obstacle);
@@ -49,37 +47,53 @@ export class SensorService {
   }
 
   /**
-   * Scans for enemies within a certain radar radius.
-   * @param entity The scanning entity.
-   * @param allEntities List of all entities in the arena.
-   * @returns Array of entities detected within range.
+   * Scans for opposing entities within stealth-adjusted sensor range, FOV, and LOS rules.
+   * Terahertz sensors bypass obstacle occlusion when establishing target locks.
    */
-  getEnemiesInRadar(entity: CombatEntity, allEntities: CombatEntity[], obstacles: AABB[]): CombatEntity[] {
-    const radarRange = COMBAT_CONFIG.RANGES.RADAR_RANGE;
+  getEnemiesInRadar(
+    entity: CombatEntity,
+    allEntities: CombatEntity[],
+    obstacles: AABB[]
+  ): CombatEntity[] {
+    const baseSensorRange = entity.stats.sensorRange || COMBAT_CONFIG.RANGES.RADAR_RANGE;
 
-    return allEntities.filter((e) => {
-      if (e.id === entity.id) return false;
-      if (e.type === entity.type) return false; // Ignore teammates
+    return allEntities.filter((candidate) => {
+      if (candidate.id === entity.id) return false;
+      if (candidate.type === entity.type) return false;
 
-      const dist = VectorMath.dist(entity.position, e.position);
-      if (dist > radarRange) return false;
+      // Apply stealth detection penalty from target engine baffling
+      const stealthPenalty =
+        (candidate.stats.stealthValue || 0) * COMBAT_CONFIG.PHYSICS.STEALTH_RANGE_PENALTY_PER_POINT;
+      const effectiveRange = Math.max(
+        COMBAT_CONFIG.PHYSICS.MIN_DETECTION_RANGE,
+        baseSensorRange - stealthPenalty
+      );
+
+      const dist = VectorMath.dist(entity.position, candidate.position);
+      if (dist > effectiveRange) return false;
 
       // Hostiles have a restricted 120-degree FOV cone
       if (entity.type === 'ENEMY') {
-        const inFOV = VectorMath.isTargetInFOV(entity.position, e.position, entity.rotation, 120);
+        const inFOV = VectorMath.isTargetInFOV(
+          entity.position,
+          candidate.position,
+          entity.rotation,
+          120
+        );
         if (!inFOV) return false;
       }
 
-      // Everyone requires clear LOS for sensor lock (Section 8.5)
-      return this.checkLineOfSight(entity, e.position, obstacles);
+      // Terahertz arrays penetrate walls for sensor detection locks
+      if (entity.stats.canBypassObstacleLOS) {
+        return true;
+      }
+
+      return this.checkLineOfSight(entity, candidate.position, obstacles);
     });
   }
 
   /**
-   * Checks if a target is within melee range.
-   * @param entity The source entity.
-   * @param target The target entity.
-   * @returns True if within range, false otherwise.
+   * Checks if a target is within melee strike range.
    */
   isInMeleeRange(entity: CombatEntity, target: CombatEntity): boolean {
     const meleeRange =

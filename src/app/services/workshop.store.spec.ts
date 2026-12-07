@@ -1,38 +1,38 @@
 import { TestBed } from '@angular/core/testing';
-import { WorkshopStore } from './workshop.store';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { HARDWARE_INVENTORY, AVAILABLE_TRIGGERS, AVAILABLE_ACTIONS } from '../data/hardware-inventory.data';
+import {
+  AVAILABLE_ACTIONS,
+  AVAILABLE_TRIGGERS,
+  HARDWARE_INVENTORY,
+  STARTER_UNLOCKED_COMPONENT_IDS
+} from '../data/hardware-inventory.data';
+import { WorkshopStore } from './workshop.store';
 
 describe('WorkshopStore', () => {
   let store: any;
 
-  // Mock localStorage globally before store initialization
   vi.stubGlobal('localStorage', {
     getItem: vi.fn().mockReturnValue(null),
     setItem: vi.fn(),
     removeItem: vi.fn(),
-    clear: vi.fn(),
+    clear: vi.fn()
   });
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [WorkshopStore],
+      providers: [WorkshopStore]
     });
     store = TestBed.inject(WorkshopStore);
-    // Note: WorkshopStore.migrateHardware() is called in onInit hook.
   });
 
   /**
-   * WHY: Every processor has a hardware-defined 'routineCapacity'. 
-   * Exceeding this would allow a drone to execute more tactical logic than its 
-   * hardware can compute, breaking the RPG progression balance.
+   * WHY: Every processor has a hardware-defined 'routineCapacity'. Exceeding it would allow
+   * a drone to run more Gambit logic than its processor supports.
    */
   it('should enforce routineCapacity limits when adding new routines', () => {
     const activeShuriken = store.activeShuriken();
-    // Default Abacus Chip has capacity 2
     const capacity = activeShuriken.processor.routineCapacity;
-    
-    // Attempt to add 5 routines
+
     for (let i = 0; i < 5; i++) {
       store.addRoutine();
     }
@@ -42,98 +42,86 @@ describe('WorkshopStore', () => {
   });
 
   /**
-   * WHY: The 'semiAI' component (Swarm Master) is a high-tier tactical upgrade. 
-   * It must automatically switch the drone to MASTER mode to enable swarm-wide 
-   * coordination, or revert to SOLO if removed, ensuring the player cannot 
-   * exploit Master-tier commands without the required hardware.
+   * WHY: Non-starter hardware must stay locked until earned through Genesis Chamber research;
+   * migrateHardware() must never leak Tier II/III parts into a fresh save.
    */
-  it('should automatically update coordinationMode when equipping/unequipping Semi-AI', () => {
-    const shurikenId = store.activeShurikenId();
-    const semiAI = HARDWARE_INVENTORY.semiAIs[0]; // Feral AI
-
-    // 1. Equip Semi-AI
-    store.equipComponent(shurikenId, 'semiAI', semiAI);
-    expect(store.activeShuriken().coordinationMode).toBe('MASTER');
-
-    // 2. Unequip Semi-AI
-    store.equipComponent(shurikenId, 'semiAI', null);
-    expect(store.activeShuriken().coordinationMode).toBe('SOLO');
+  it('should lock non-starter hardware to STARTER_UNLOCKED_COMPONENT_IDS on fresh init', () => {
+    const unlocked: string[] = store.unlockedComponentIds();
+    expect(unlocked).toEqual(STARTER_UNLOCKED_COMPONENT_IDS);
+    expect(unlocked).not.toContain('hull-durasteel');
+    expect(unlocked).not.toContain('blade-energy');
+    expect(unlocked).not.toContain('sens-terahertz');
   });
 
   /**
-   * WHY: If a player attempts to add a routine when no processor is equipped 
-   * (outlier case), the store must fallback to a baseline capacity (usually 2) 
-   * to prevent the UI from locking up or throwing null pointer exceptions.
+   * WHY: If a processor is unexpectedly null, the store falls back safely to capacity 2
+   * without throwing runtime exceptions.
    */
-  it('should handle routine allocation when processor is missing (outlier)', () => {
+  it('should handle routine allocation safely when processor is null', () => {
     const shurikenId = store.activeShurikenId();
-    
-    // Force processor to null via component swap
     store.equipComponent(shurikenId, 'processor', null);
-    
-    // Clear existing routines first if any
+
     const count = store.routines().length;
     for (let i = 0; i < count; i++) {
       store.removeRoutine(0);
     }
 
-    // Attempt to add 5
     for (let i = 0; i < 5; i++) {
       store.addRoutine();
     }
 
-    // Default fallback in store is 2
     expect(store.routines().length).toBe(2);
   });
 
   /**
-   * WHY: Swapping a high-capacity processor for a low-capacity one should not 
-   * delete the user's existing routines (to avoid data loss), but it should 
-   * prevent adding *new* ones until the count is below the new limit.
+   * WHY: Downgrading a processor preserves existing routines while blocking new additions
+   * until slot count drops below capacity.
    */
-  it('should allow retaining existing routines when downgrading processor capacity', () => {
+  it('should retain existing routines when downgrading processor capacity', () => {
     const shurikenId = store.activeShurikenId();
     const highCapProc = HARDWARE_INVENTORY.processors[2]; // Omni-Node (Cap 5)
-    const lowCapProc = HARDWARE_INVENTORY.processors[0];  // Abacus (Cap 2)
+    const lowCapProc = HARDWARE_INVENTORY.processors[0]; // Abacus (Cap 2)
 
-    // 1. Upgrade and fill slots
     store.equipComponent(shurikenId, 'processor', highCapProc);
     for (let i = 0; i < 5; i++) store.addRoutine();
     expect(store.routines().length).toBe(5);
 
-    // 2. Downgrade
     store.equipComponent(shurikenId, 'processor', lowCapProc);
-    
-    // 3. Verify existing routines stay, but cannot add more
     expect(store.routines().length).toBe(5);
     store.addRoutine();
     expect(store.routines().length).toBe(5);
   });
 
   /**
-   * WHY: System validity (isSystemValid) is used by the UI to enable/disable the 
-   * 'Deploy' button. It must catch routines that are missing either a trigger or 
-   * an action to prevent runtime errors in the combat simulation.
+   * WHY: System validity prevents deploying drones with half-configured Gambit slots.
    */
   it('should invalidate system if any routine is incomplete', () => {
     const shurikenId = store.activeShurikenId();
-    const highCapProc = HARDWARE_INVENTORY.processors[2]; // Omni-Node (Cap 5)
-    
-    // Ensure we have capacity to add an empty slot
-    store.equipComponent(shurikenId, 'processor', highCapProc);
+    store.equipComponent(shurikenId, 'processor', HARDWARE_INVENTORY.processors[2]);
 
-    // Start with default routines (usually 2, both valid)
     expect(store.isSystemValid()).toBe(true);
 
-    // Add an empty routine
     store.addRoutine();
     expect(store.routines().length).toBe(3);
     expect(store.isSystemValid()).toBe(false);
 
-    // Fill the empty routine
     const newIdx = store.routines().length - 1;
     store.setTrigger(newIdx, AVAILABLE_TRIGGERS[0]);
     store.setAction(newIdx, AVAILABLE_ACTIONS[0]);
     expect(store.isSystemValid()).toBe(true);
+  });
+
+  /**
+   * WHY: Real combat settlement must accumulate career kills, damage taken, and flight time
+   * on the active Shuriken persistently.
+   */
+  it('should accumulate persistent combat statistics via recordCombatStats', () => {
+    const shurikenId = store.activeShurikenId();
+    store.recordCombatStats(shurikenId, { enemiesKilled: 1, lostHealth: 25, timeOnline: 42 });
+
+    const updated = store.activeShuriken();
+    expect(updated.stats.enemiesKilled).toBe(1);
+    expect(updated.stats.lostHealth).toBe(25);
+    expect(updated.stats.timeOnline).toBe(42);
   });
 });
