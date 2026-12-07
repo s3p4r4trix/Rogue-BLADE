@@ -7,6 +7,7 @@ import {
   Projectile,
   Vector2D
 } from '../models/combat-model';
+import { findCornerWaypoint } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
 import { SensorService } from './sensor.service';
@@ -24,9 +25,34 @@ export class BaseAIService {
     entity: CombatEntity,
     context: BehaviorContext
   ): AIBehaviorResult {
+    const baseResult = this.evaluateStateMachine(entity, context);
+
+    if (
+      (baseResult.entity.chaosTimer || 0) > 0 &&
+      baseResult.entity.state !== 'STUNNED' &&
+      baseResult.entity.state !== 'REBOOTING' &&
+      baseResult.entity.state !== 'FLEEING' &&
+      baseResult.entity.state !== 'WITHDRAWN'
+    ) {
+      return this.applyChaosJitter(baseResult, context.timeElapsed || 0);
+    }
+
+    return baseResult;
+  }
+
+  private evaluateStateMachine(
+    entity: CombatEntity,
+    context: BehaviorContext
+  ): AIBehaviorResult {
     const target = context.currentTarget ?? null;
 
     switch (entity.state) {
+      case 'WITHDRAWN':
+        return { entity, desiredVelocity: { x: 0, y: 0 } };
+
+      case 'FLEEING':
+        return this.handleFleeing(entity, context);
+
       case 'STUNNED':
         return this.handleStunned(entity, context.deltaTime);
 
@@ -144,27 +170,9 @@ export class BaseAIService {
         context.obstacles
       );
       if (blocker) {
-        const corners = VectorMath.getAABBCorners(blocker);
-        const safetyMargin = entity.radius + 15;
-
-        let bestCorner: Vector2D | null = null;
-        let minTotalDist = Infinity;
-
-        for (const corner of corners) {
-          const centerX = blocker.x + blocker.width / 2;
-          const centerY = blocker.y + blocker.height / 2;
-          const offsetDir = VectorMath.normalize({ x: corner.x - centerX, y: corner.y - centerY });
-          const safePoint = VectorMath.add(corner, VectorMath.mul(offsetDir, safetyMargin));
-
-          if (this.sensorService.checkLineOfSight(entity, safePoint, context.obstacles)) {
-            const d1 = VectorMath.dist(entity.position, safePoint);
-            const d2 = VectorMath.dist(safePoint, target.position);
-            if (d1 + d2 < minTotalDist) {
-              minTotalDist = d1 + d2;
-              bestCorner = safePoint;
-            }
-          }
-        }
+        const bestCorner = findCornerWaypoint(entity, target.position, blocker, (origin, point) =>
+          this.sensorService.checkLineOfSight(origin, point, context.obstacles)
+        );
 
         if (bestCorner) {
           const dir = VectorMath.normalize(VectorMath.sub(bestCorner, entity.position));
@@ -286,6 +294,7 @@ export class BaseAIService {
           damage: entity.stats.baseDamage,
           damageType: entity.stats.damageType,
           sourceId: entity.id,
+          sourceType: entity.type,
           targetId: target.id,
           radius: COMBAT_CONFIG.PHYSICS.PROJECTILE_RADIUS
         };
@@ -384,6 +393,79 @@ export class BaseAIService {
         lastSeenPos: undefined
       },
       desiredVelocity: { x: 0, y: 0 }
+    };
+  }
+
+  /**
+   * Steers a FLEEING drone directly away from the living enemy centroid at 1.20x speed
+   * toward the arena boundary; cancels FLEEING if fewer than 2 active drones remain.
+   */
+  private handleFleeing(entity: CombatEntity, context: BehaviorContext): AIBehaviorResult {
+    const activePlayers = (context.entities || []).filter(
+      (candidate) =>
+        candidate.type === 'PLAYER' && candidate.stats.hp > 0 && candidate.state !== 'WITHDRAWN'
+    ).length;
+
+    if (activePlayers < 2) {
+      return {
+        entity: { ...entity, state: 'PATROLLING', stateTimer: 0 },
+        desiredVelocity: { x: 0, y: 0 }
+      };
+    }
+
+    const livingEnemies = (context.entities || []).filter(
+      (candidate) => candidate.type === 'ENEMY' && candidate.stats.hp > 0
+    );
+
+    let centroid: Vector2D = { x: COMBAT_CONFIG.ARENA_SIZE / 2, y: COMBAT_CONFIG.ARENA_SIZE / 2 };
+    if (livingEnemies.length > 0) {
+      const sum = livingEnemies.reduce(
+        (acc, enemy) => ({ x: acc.x + enemy.position.x, y: acc.y + enemy.position.y }),
+        { x: 0, y: 0 }
+      );
+      centroid = { x: sum.x / livingEnemies.length, y: sum.y / livingEnemies.length };
+    }
+
+    const awayVector = VectorMath.sub(entity.position, centroid);
+    let awayDir = VectorMath.length(awayVector) > 0.01 ? VectorMath.normalize(awayVector) : null;
+
+    if (!awayDir) {
+      const corners: Vector2D[] = [
+        { x: 0, y: 0 },
+        { x: COMBAT_CONFIG.ARENA_SIZE, y: 0 },
+        { x: 0, y: COMBAT_CONFIG.ARENA_SIZE },
+        { x: COMBAT_CONFIG.ARENA_SIZE, y: COMBAT_CONFIG.ARENA_SIZE }
+      ];
+      corners.sort(
+        (a, b) => VectorMath.dist(entity.position, b) - VectorMath.dist(entity.position, a)
+      );
+      awayDir = VectorMath.normalize(VectorMath.sub(corners[0], entity.position));
+    }
+
+    return {
+      entity,
+      desiredVelocity: VectorMath.mul(
+        awayDir,
+        entity.stats.maxSpeed * COMBAT_CONFIG.SWARM.FLEE_SPEED_MULT
+      )
+    };
+  }
+
+  private applyChaosJitter(result: AIBehaviorResult, timeElapsed: number): AIBehaviorResult {
+    const speed = VectorMath.length(result.desiredVelocity);
+    if (speed <= 0.01) return result;
+
+    const jitterAngle =
+      (Math.sin(timeElapsed * 17 + result.entity.position.x * 0.05) + (Math.random() - 0.5)) * 0.6;
+    const baseAngle = Math.atan2(result.desiredVelocity.y, result.desiredVelocity.x);
+    const nextAngle = baseAngle + jitterAngle;
+
+    return {
+      ...result,
+      desiredVelocity: {
+        x: Math.cos(nextAngle) * speed,
+        y: Math.sin(nextAngle) * speed
+      }
     };
   }
 }

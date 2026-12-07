@@ -50,10 +50,18 @@ export class ProjectileManagerService {
       }
 
       let hitEntity = false;
+      const sourceType =
+        projectile.sourceType ?? entities.find((e) => e.id === projectile.sourceId)?.type;
       for (let i = 0; i < updatedEntities.length; i++) {
         const target = updatedEntities[i];
 
         if (target.id === projectile.sourceId) {
+          continue;
+        }
+        if (target.stats.hp <= 0 || target.state === 'WITHDRAWN') {
+          continue;
+        }
+        if (sourceType && target.type === sourceType) {
           continue;
         }
 
@@ -123,7 +131,7 @@ export class ProjectileManagerService {
     entities: CombatEntity[]
   ): CombatEntity[] {
     const updatedEntities = entities.map((target) => {
-      if (target.type !== 'PLAYER') {
+      if (target.type !== 'PLAYER' || target.stats.hp <= 0 || target.state === 'WITHDRAWN') {
         return target;
       }
 

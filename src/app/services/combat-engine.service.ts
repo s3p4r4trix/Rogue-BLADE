@@ -1,5 +1,13 @@
 import { Injectable, inject } from '@angular/core';
-import { BehaviorContext, CombatEntity, Projectile, Vector2D } from '../models/combat-model';
+import { COMBAT_CONFIG } from '../constants/combat-config';
+import {
+  AABB,
+  BehaviorContext,
+  CombatEntity,
+  Projectile,
+  Vector2D
+} from '../models/combat-model';
+import { MissionContract } from '../models/mission-model';
 import { VectorMath } from '../utils/vector-math.utils';
 import { BaseAIService } from './base-ai.service';
 import { CollisionResolverService } from './collision-resolver.service';
@@ -10,10 +18,13 @@ import { ProjectileManagerService } from './projectile-manager.service';
 import { RoutineService } from './routine.service';
 import { SensorService } from './sensor.service';
 import { SteeringService } from './steering.service';
+import { SwarmCoordinatorService } from './swarm-coordinator.service';
+import { WaveManagerService } from './wave-manager.service';
 
 /**
  * Core orchestrator for the synchronous auto-battler combat simulation loop.
- * Coordinates perception, energy/shields, Gambits, BaseAI, steering, physics, and collisions immutably.
+ * Coordinates perception, energy/shields, Gambits, BaseAI, steering, physics, collisions,
+ * Swarm Master/Slave coordination, emergency withdrawal, and multi-wave progression.
  */
 @Injectable({ providedIn: 'root' })
 export class CombatEngineService {
@@ -26,12 +37,55 @@ export class CombatEngineService {
   private readonly movementPhysicsService = inject(MovementPhysicsService);
   private readonly collisionResolverService = inject(CollisionResolverService);
   private readonly projectileManagerService = inject(ProjectileManagerService);
+  private readonly swarmCoordinator = inject(SwarmCoordinatorService);
+  private readonly waveManager = inject(WaveManagerService);
+
+  private activeMission: MissionContract | null = null;
+  private activeSuccessfulRuns = 0;
+  private wavePlan: string[][] = [];
+
+  /**
+   * Initializes a multi-wave combat encounter with deployed player drones and Wave 1 hostiles.
+   */
+  public initializeEncounter(
+    playerEntities: CombatEntity[],
+    mission: MissionContract,
+    successfulRuns: number,
+    obstacles: AABB[],
+    customWavePlan?: string[][]
+  ): void {
+    this.store.reset();
+    this.store.setObstacles(obstacles);
+
+    this.activeMission = mission;
+    this.activeSuccessfulRuns = successfulRuns;
+    this.wavePlan = customWavePlan ?? this.waveManager.buildWavePlan(mission, successfulRuns);
+
+    const firstWaveTemplates = this.wavePlan[0] ?? [mission.enemyTypeId];
+    const wave1Enemies = this.waveManager.spawnWaveEntities(
+      mission,
+      successfulRuns,
+      firstWaveTemplates
+    );
+
+    this.store.setWaveState({
+      currentWave: 1,
+      totalWaves: this.wavePlan.length,
+      waveTransitionTimer: 0,
+      wavesCleared: 0
+    });
+
+    this.store.setEntities([...playerEntities, ...wave1Enemies]);
+    this.store.addLog(
+      `[SYSTEM] Combat simulation initialized. Wave 1/${this.wavePlan.length} engaged.`
+    );
+  }
 
   /**
    * Advances the combat simulation by one frame (`deltaTime` seconds).
    */
   public updateTick(deltaTime: number): void {
-    if (this.store.isPaused()) return;
+    if (this.store.isPaused() || this.store.isFinished()) return;
 
     this.store.setDeltaTime(deltaTime);
 
@@ -40,8 +94,20 @@ export class CombatEngineService {
     const initialProjectiles = this.store.projectiles();
     const newlySpawnedProjectiles: Projectile[] = [];
 
+    const hadEnemiesBeforeTick = entities.some((e) => e.type === 'ENEMY' && e.stats.hp > 0);
+    const hadActivePlayersBeforeTick = this.swarmCoordinator.countActivePlayerDrones(entities) > 0;
+
     // ─── Phase 1: Perception, Energy/Shields, Gambits/AI & Kinematics ───
     const updatedEntities: CombatEntity[] = entities.map((entity) => {
+      if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') {
+        return {
+          ...entity,
+          velocity: { x: 0, y: 0 },
+          stats: { ...entity.stats, speed: 0 },
+          hitFlash: Math.max(0, (entity.hitFlash || 0) - deltaTime)
+        };
+      }
+
       const nearbyEnemies = this.sensorService.getEnemiesInRadar(entity, entities, obstacles);
       const currentTarget = nearbyEnemies.length > 0 ? nearbyEnemies[0] : null;
 
@@ -65,8 +131,9 @@ export class CombatEngineService {
         currentTarget
       };
 
-      // Step A: Energy regen/drain, shield regen, reboot cycle, and cooldown timers
+      // Step A: Energy regen/drain, shield regen, reboot cycle, cooldowns, and swarm timers
       let processedEntity = this.energyShieldService.processEnergyAndTimers(entity, deltaTime);
+      processedEntity = this.swarmCoordinator.processSwarmTimers(processedEntity, deltaTime);
 
       // Step B: Stuck tracking and 8-direction space-aware escape sweep
       processedEntity = this.movementPhysicsService.processStuckAndEscape(
@@ -120,12 +187,21 @@ export class CombatEngineService {
         deltaTime
       );
 
-      // Handlers for ORBITING, SEARCHING, REBOOTING, and STUNNED manage stateTimer directly
       const timerManagedByHandler =
         finalEntity.state === 'ORBITING' ||
         finalEntity.state === 'SEARCHING' ||
         finalEntity.state === 'REBOOTING' ||
         finalEntity.state === 'STUNNED';
+
+      const keepsFocusTarget =
+        finalEntity.activeGambit?.actionId === 'act_focus_master_target' &&
+        !!finalEntity.targetId &&
+        entities.some(
+          (candidate) =>
+            candidate.id === finalEntity.targetId &&
+            candidate.type === 'ENEMY' &&
+            candidate.stats.hp > 0
+        );
 
       return {
         ...finalEntity,
@@ -133,7 +209,7 @@ export class CombatEngineService {
           ...finalEntity.stats,
           speed: Math.round(VectorMath.length(finalEntity.velocity))
         },
-        targetId: currentTarget?.id,
+        targetId: keepsFocusTarget ? finalEntity.targetId : currentTarget?.id,
         stateTimer: timerManagedByHandler
           ? finalEntity.stateTimer
           : finalEntity.stateTimer + deltaTime,
@@ -182,6 +258,95 @@ export class CombatEngineService {
       deltaTime
     );
 
-    this.store.setEntities(finalizedEntities);
+    // ─── Phase 6: Withdrawal, Master/Slave Transitions & Wave Progression ───
+    const withWithdrawals = this.swarmCoordinator.applySquadWithdrawalTriggers(finalizedEntities);
+    const afterExtractions = this.swarmCoordinator.processBoundaryExtractions(withWithdrawals);
+    const afterMasterTransitions = this.swarmCoordinator.processMasterTransitions(
+      entities,
+      afterExtractions
+    );
+
+    for (const entity of afterMasterTransitions) {
+      if (entity.type === 'ENEMY' && entity.stats.hp <= 0) {
+        this.store.addLog(`[COMBAT] ${entity.name} neutralized.`);
+      }
+    }
+
+    const nextEntities = afterMasterTransitions.filter(
+      (entity) => entity.type !== 'ENEMY' || entity.stats.hp > 0
+    );
+
+    if (
+      hadActivePlayersBeforeTick &&
+      this.swarmCoordinator.countActivePlayerDrones(nextEntities) === 0
+    ) {
+      this.store.setEntities(nextEntities);
+      this.store.setFinished(false);
+      this.store.addLog('CRITICAL: SQUAD_SIGNAL_LOST. MISSION_TERMINATED.');
+      return;
+    }
+
+    this.advanceWaveState(nextEntities, hadEnemiesBeforeTick, deltaTime);
+  }
+
+  private advanceWaveState(
+    nextEntities: CombatEntity[],
+    hadEnemiesBeforeTick: boolean,
+    deltaTime: number
+  ): void {
+    const currentWave = this.store.currentWave();
+    const totalWaves = this.store.totalWaves();
+    const waveTransitionTimer = this.store.waveTransitionTimer();
+    const wavesCleared = this.store.wavesCleared();
+
+    if (waveTransitionTimer > 0) {
+      const nextTimer = Math.max(0, waveTransitionTimer - deltaTime);
+      if (nextTimer === 0 && currentWave < totalWaves) {
+        const nextWave = currentWave + 1;
+        const nextTemplates = this.wavePlan[nextWave - 1] ?? [];
+        const spawnedEnemies =
+          this.activeMission && nextTemplates.length > 0
+            ? this.waveManager.spawnWaveEntities(
+                this.activeMission,
+                this.activeSuccessfulRuns,
+                nextTemplates
+              )
+            : [];
+
+        this.store.setWaveState({ currentWave: nextWave, waveTransitionTimer: 0 });
+        this.store.setEntities([...nextEntities, ...spawnedEnemies]);
+        this.store.addLog(`[SYSTEM] Wave ${nextWave}/${totalWaves} hostiles inbound.`);
+        return;
+      }
+
+      this.store.setWaveState({ waveTransitionTimer: nextTimer });
+      this.store.setEntities(nextEntities);
+      return;
+    }
+
+    const noEnemiesRemaining = nextEntities.every((entity) => entity.type !== 'ENEMY');
+    if (hadEnemiesBeforeTick && noEnemiesRemaining) {
+      const nextWavesCleared = wavesCleared + 1;
+      if (currentWave < totalWaves) {
+        this.store.setProjectiles([]);
+        this.store.setWaveState({
+          wavesCleared: nextWavesCleared,
+          waveTransitionTimer: COMBAT_CONFIG.SWARM.WAVE_TRANSITION_DURATION
+        });
+        this.store.setEntities(nextEntities);
+        this.store.addLog(
+          `[SYSTEM] Wave ${currentWave}/${totalWaves} cleared. Next wave in ${COMBAT_CONFIG.SWARM.WAVE_TRANSITION_DURATION.toFixed(1)}s.`
+        );
+        return;
+      }
+
+      this.store.setWaveState({ wavesCleared: nextWavesCleared });
+      this.store.setEntities(nextEntities);
+      this.store.setFinished(true);
+      this.store.addLog('CRITICAL: TARGET_ENTITY_NEUTRALIZED. EXTRACTION_PROTOCOL_INITIATED.');
+      return;
+    }
+
+    this.store.setEntities(nextEntities);
   }
 }

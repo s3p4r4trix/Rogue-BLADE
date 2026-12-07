@@ -73,6 +73,7 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   private animationFrameId: number | null = null;
   private lastTimestamp = 0;
   private initializedMissionId: string | null = null;
+  private hasEmittedCompletion = false;
 
   constructor() {
     effect(() => {
@@ -134,23 +135,11 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   }
 
   private checkMissionStatus(): void {
-    if (this.store.isFinished()) return;
+    if (this.hasEmittedCompletion) return;
 
-    const entities = this.store.entities();
-    const drones = entities.filter((e) => e.type === 'PLAYER');
-    const enemy = entities.find((e) => e.type === 'ENEMY');
-
-    if (enemy && enemy.stats.hp <= 0) {
-      this.store.setFinished(true);
-      this.store.addLog('CRITICAL: TARGET_ENTITY_NEUTRALIZED. EXTRACTION_PROTOCOL_INITIATED.');
-      this.missionComplete.emit({ success: true });
-      return;
-    }
-
-    if (drones.filter((d) => d.stats.hp > 0).length === 0) {
-      this.store.setFinished(false);
-      this.store.addLog('CRITICAL: SQUAD_SIGNAL_LOST. MISSION_TERMINATED.');
-      this.missionComplete.emit({ success: false });
+    if (this.store.isFinished()) {
+      this.hasEmittedCompletion = true;
+      this.missionComplete.emit({ success: this.store.success() });
       return;
     }
 
@@ -158,12 +147,13 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     if (activeMission && this.store.timeElapsed() >= activeMission.durationSeconds) {
       this.store.setFinished(false);
       this.store.addLog('CRITICAL: MISSION_TIME_EXPIRED. RECALLING_UNIT.');
+      this.hasEmittedCompletion = true;
       this.missionComplete.emit({ success: false });
     }
   }
 
   private initializeCombatState(shurikens: Shuriken[], mission: MissionContract): void {
-    this.store.reset();
+    this.hasEmittedCompletion = false;
 
     const obstacles: AABB[] = [
       { id: 'wall-1', x: 300, y: 300, width: 200, height: 60, zHeight: 50 },
@@ -171,27 +161,33 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
       { id: 'wall-3', x: 550, y: 150, width: 80, height: 120, zHeight: 50 },
       { id: 'wall-4', x: 400, y: 600, width: 120, height: 60, zHeight: 50 }
     ];
-    this.store.setObstacles(obstacles);
 
     const routinesMap = this.workshopStore.routinesMap();
-    const combatEntities: CombatEntity[] = [];
+    const deployableDrones = shurikens.filter(
+      (s) => this.statsService.calculateStats(s, { fleet: shurikens }).isDeployable
+    );
+    const squadToDeploy =
+      deployableDrones.length > 0
+        ? deployableDrones
+        : [shurikens.find((s) => s.id === this.workshopStore.activeShurikenId()) || shurikens[0]].filter(
+            Boolean
+          );
 
-    // Solo MVP deploys active drone (index 0) with full Workshop stats and validated Gambits
-    const activeShuriken =
-      shurikens.find((s) => s.id === this.workshopStore.activeShurikenId()) || shurikens[0];
-    if (activeShuriken) {
-      const routines = routinesMap[activeShuriken.id] || [];
-      combatEntities.push(
-        this.statsService.createPlayerCombatEntity(activeShuriken, routines, { x: 120, y: 700 })
+    const count = squadToDeploy.length;
+    const spacing = 120;
+    const startX = 400 - ((count - 1) * spacing) / 2;
+
+    const playerEntities: CombatEntity[] = squadToDeploy.map((drone, index) => {
+      const routines = routinesMap[drone.id] || [];
+      return this.statsService.createPlayerCombatEntity(
+        drone,
+        routines,
+        { x: startX + index * spacing, y: 720 },
+        shurikens
       );
-    }
+    });
 
     const successfulRuns = this.playerStore.stats().successfulRuns;
-    combatEntities.push(
-      this.statsService.createEnemyCombatEntity(mission, successfulRuns, { x: 400, y: 100 })
-    );
-
-    this.store.setEntities(combatEntities);
-    this.store.addLog('[SYSTEM] Combat simulation initialized. Gambits uploaded.');
+    this.engine.initializeEncounter(playerEntities, mission, successfulRuns, obstacles);
   }
 }

@@ -20,14 +20,6 @@ This document tracks **only unfinished** development milestones and the locked c
 - **Multi-Enemy Encounters:** Refactor `CombatStore` from singular `enemyEntity` to `enemyEntities[]` with Tiered Sequential Waves (Tier I: 1 wave of 1–2 hostiles; Tier II+: 2–3 waves of mixed Zenith squads).
 - **Squad-Only Emergency Withdrawal:** Automatic `< 20%` HP `FLEEING` -> `WITHDRAWN` triggers only while `>= 2` active player drones remain; the last active drone fights to `0 HP` under player Gambits. Withdrawn drones exit safely at the arena edge; defeat occurs at `0` active drones.
 
-### Wave 3: Swarm AI, Multi-Enemy Waves & Withdrawal Engine
-- [ ] Update `ShurikenStatsService` to apply Semi-AI `reactionTimeMult`, Slave `15%` latency reduction, and fleet-wide `squadPower` averaging.
-- [ ] Refactor `CombatStore` and `CombatEngineService` from singular `enemyEntity` to `enemyEntities[]` with `currentWave` / `totalWaves` progression and multi-target targeting/collision resolution.
-- [ ] Implement Master/Slave coordination, `iffAccuracy` lock/Focus-Fire reliability roll, and `5s` Chaos Mode on Master destruction in `RoutineService` and `BaseAIService`.
-- [ ] Implement `trig_ally_critical` and `act_focus_master_target` in `RoutineService`.
-- [ ] Implement squad-only `< 20%` HP `FLEEING` -> `WITHDRAWN` boundary extraction in `BaseAIService` and `CombatEngineService`.
-- [ ] Update `StrikeRewardService` and mission scaling to reward multi-wave clears cleanly.
-
 ### Wave 4: Mobile-First Squad UI & Telemetry
 - [ ] Display wave count (`1–3 WAVES`) clearly on mission contract cards in `LiberationStrike`.
 - [ ] Add Drone Bay switcher, Semi-AI slot, and `SOLO` / `MASTER` / `SLAVE` link controls to `HardwareWorkshop` and `RoutineCompiler`.

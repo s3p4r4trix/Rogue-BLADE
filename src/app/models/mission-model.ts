@@ -16,5 +16,6 @@ export interface MissionContract {
   durationSeconds: number;
   expectedResistance: string;
   enemyTypeId: string;
+  totalWaves?: number;
   potentialLoot: MissionLoot;
 }

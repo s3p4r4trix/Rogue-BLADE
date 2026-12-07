@@ -28,11 +28,17 @@ export const CombatStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
   withComputed((store) => ({
-    /** Primary enemy entity telemetry. */
-    enemyEntity: computed(() => store.entities().find((e) => e.type === 'ENEMY')),
-    enemyHull: computed(() => store.entities().find((e) => e.type === 'ENEMY')?.stats.hp ?? 0),
-    enemyMaxHull: computed(
-      () => store.entities().find((e) => e.type === 'ENEMY')?.stats.maxHp ?? 0
+    /** All enemy entities in the current wave. */
+    enemyEntities: computed(() => store.entities().filter((e) => e.type === 'ENEMY')),
+    /** Living enemy entities in the current wave. */
+    activeEnemyEntities: computed(() =>
+      store.entities().filter((e) => e.type === 'ENEMY' && e.stats.hp > 0)
+    ),
+    /** Active player drones (alive and not WITHDRAWN). */
+    activePlayerEntities: computed(() =>
+      store
+        .entities()
+        .filter((e) => e.type === 'PLAYER' && e.stats.hp > 0 && e.state !== 'WITHDRAWN')
     ),
 
     /** Formatted vitals and active Gambit status for player drones. */
@@ -51,6 +57,10 @@ export const CombatStore = signalStore(
           maxShields: e.stats.maxShields,
           rebootTicks: e.state === 'REBOOTING' ? Math.ceil(e.stateTimer * 10) : 0,
           state: e.state,
+          squadRole: e.squadRole ?? 'SOLO',
+          masterId: e.masterId,
+          chaosTimer: e.chaosTimer ?? 0,
+          iffGlitchTimer: e.iffGlitchTimer ?? 0,
           activeGambit: e.activeGambit ?? null,
           damageImmunityTimer: e.damageImmunityTimer ?? 0
         }))
@@ -119,6 +129,15 @@ export const CombatStore = signalStore(
     /** Marks the combat simulation finished with victory/defeat state. */
     setFinished(success: boolean): void {
       patchState(store, { isFinished: true, success });
+    },
+
+    /** Updates multi-wave progression counters and transition timer. */
+    setWaveState(
+      wavePatch: Partial<
+        Pick<CombatState, 'currentWave' | 'totalWaves' | 'waveTransitionTimer' | 'wavesCleared'>
+      >
+    ): void {
+      patchState(store, wavePatch);
     },
 
     /** Resets combat state for a fresh encounter. */

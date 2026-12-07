@@ -102,4 +102,41 @@ describe('StrikeRewardService', () => {
     expect(mockPlayerStore.incrementFailedRuns).toHaveBeenCalledTimes(1);
     expect(mockWorkshopStore.recordCombatStats).not.toHaveBeenCalled();
   });
+
+  /**
+   * WHY: core_mechanics.md Sec 6.4 scales defeat salvage by (1 + wavesCleared * 0.20)
+   * and aggregates hull/telemetry across all deployed squad drones.
+   */
+  it('should scale defeat salvage by wavesCleared (1 + wavesCleared * 0.20) and aggregate squad hull', () => {
+    const drone1 = statsService.createPlayerCombatEntity(
+      { ...DEFAULT_SHURIKEN, id: 's1', name: 'Alpha' },
+      [],
+      { x: 300, y: 720 }
+    );
+    const drone2 = statsService.createPlayerCombatEntity(
+      { ...DEFAULT_SHURIKEN, id: 's2', name: 'Beta' },
+      [],
+      { x: 500, y: 720 }
+    );
+    drone1.stats.hp = 20;
+    drone2.stats.hp = 0;
+
+    // 2 waves cleared => 1 + 2 * 0.20 = 1.40x salvage
+    const settlement = service.settleStrike(
+      { ...sampleMission, totalWaves: 3 },
+      false,
+      45,
+      [drone1, drone2],
+      'Zenith Bastion',
+      { wavesCleared: 2, totalWaves: 3 }
+    );
+
+    expect(settlement.scrapEarned).toBe(Math.floor(25 * 1.4));
+    expect(settlement.creditsEarned).toBe(Math.floor(30 * 1.4));
+    expect(settlement.hullRemaining).toBe(20);
+    expect(settlement.maxHull).toBe(160);
+    expect(settlement.wavesCleared).toBe(2);
+    expect(settlement.totalWaves).toBe(3);
+    expect(mockWorkshopStore.recordCombatStats).toHaveBeenCalledTimes(2);
+  });
 });

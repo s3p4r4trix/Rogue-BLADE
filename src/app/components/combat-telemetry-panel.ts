@@ -14,30 +14,35 @@ import { CombatStore } from '../services/combat-store';
 
       <!-- Hostile Vitals -->
       <div class="p-3 border border-red-900/40 bg-red-950/10 rounded space-y-2">
-        <div class="text-xs font-bold uppercase text-red-400">Hostile Target</div>
-        @if (combatStore.enemyEntity(); as enemy) {
-          <div class="flex justify-between items-center text-xs">
-            <span class="font-bold text-red-200">{{ enemy.name }}</span>
-            <span class="text-red-300 font-mono">
-              {{ ceilVal(enemy.stats.hp) }} / {{ enemy.stats.maxHp }} HP
-            </span>
-          </div>
-          <div class="w-full h-2 bg-red-950/50 rounded overflow-hidden">
-            <div class="h-full bg-red-500 transition-all duration-200"
-                 [style.width.%]="percent(enemy.stats.hp, enemy.stats.maxHp)"></div>
-          </div>
+        <div class="flex justify-between items-center text-xs font-bold uppercase text-red-400">
+          <span>Hostile Targets</span>
+          <span>WAVE {{ combatStore.currentWave() }}/{{ combatStore.totalWaves() }}</span>
+        </div>
+        @for (enemy of combatStore.enemyEntities(); track enemy.id) {
+          <div class="space-y-1 pt-1 border-t border-red-900/30 first:border-t-0 first:pt-0">
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-bold text-red-200">{{ enemy.name }}</span>
+              <span class="text-red-300 font-mono">
+                {{ ceilVal(enemy.stats.hp) }} / {{ enemy.stats.maxHp }} HP
+              </span>
+            </div>
+            <div class="w-full h-2 bg-red-950/50 rounded overflow-hidden">
+              <div class="h-full bg-red-500 transition-all duration-200"
+                   [style.width.%]="percent(enemy.stats.hp, enemy.stats.maxHp)"></div>
+            </div>
 
-          @if (enemy.stats.maxShields > 0) {
-            <div class="flex justify-between items-center text-xs text-blue-300 pt-1">
-              <span>Shields</span>
-              <span>{{ ceilVal(enemy.stats.shields) }} / {{ enemy.stats.maxShields }}</span>
-            </div>
-            <div class="w-full h-1.5 bg-blue-950/50 rounded overflow-hidden">
-              <div class="h-full bg-blue-400 transition-all duration-200"
-                   [style.width.%]="percent(enemy.stats.shields, enemy.stats.maxShields)"></div>
-            </div>
-          }
-        } @else {
+            @if (enemy.stats.maxShields > 0) {
+              <div class="flex justify-between items-center text-xs text-blue-300 pt-1">
+                <span>Shields</span>
+                <span>{{ ceilVal(enemy.stats.shields) }} / {{ enemy.stats.maxShields }}</span>
+              </div>
+              <div class="w-full h-1.5 bg-blue-950/50 rounded overflow-hidden">
+                <div class="h-full bg-blue-400 transition-all duration-200"
+                     [style.width.%]="percent(enemy.stats.shields, enemy.stats.maxShields)"></div>
+              </div>
+            }
+          </div>
+        } @empty {
           <p class="text-xs text-red-700 italic">Acquiring hostile signature...</p>
         }
       </div>

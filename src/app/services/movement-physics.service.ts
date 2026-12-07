@@ -29,7 +29,13 @@ export class MovementPhysicsService {
     let escapeDirection = entity.escapeDirection;
 
     // Stuck and escape logic only applies to player-controlled drones in active states
-    if (entity.type === 'PLAYER' && entity.state !== 'REBOOTING' && entity.state !== 'STUNNED') {
+    if (
+      entity.type === 'PLAYER' &&
+      entity.stats.hp > 0 &&
+      entity.state !== 'REBOOTING' &&
+      entity.state !== 'STUNNED' &&
+      entity.state !== 'WITHDRAWN'
+    ) {
       const maxSpeed = entity.stats.maxSpeed;
       const actualSpeed = VectorMath.length(entity.velocity);
 
@@ -129,6 +135,13 @@ export class MovementPhysicsService {
     finalVelocity: Vector2D,
     deltaTime: number
   ): CombatEntity {
+    if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') {
+      return {
+        ...entity,
+        velocity: { x: 0, y: 0 }
+      };
+    }
+
     // Incorporate structural weight penalty: mass reduces effective acceleration force
     const weightFactor = Math.max(
       0,
@@ -153,8 +166,12 @@ export class MovementPhysicsService {
       acceleratedVelocity = { x: 0, y: 0 };
     }
 
-    // Enforce top-speed terminal velocity boundary
-    const finalClampedVelocity = VectorMath.limit(acceleratedVelocity, entity.stats.maxSpeed);
+    // Enforce top-speed terminal velocity boundary (1.20x allowance during emergency FLEEING)
+    const speedCap =
+      entity.state === 'FLEEING'
+        ? entity.stats.maxSpeed * COMBAT_CONFIG.SWARM.FLEE_SPEED_MULT
+        : entity.stats.maxSpeed;
+    const finalClampedVelocity = VectorMath.limit(acceleratedVelocity, speedCap);
 
     let newX = entity.position.x + finalClampedVelocity.x * deltaTime;
     let newY = entity.position.y + finalClampedVelocity.y * deltaTime;

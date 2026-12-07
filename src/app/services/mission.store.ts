@@ -3,6 +3,8 @@ import { signalStore, withState, withComputed, withMethods, patchState, withHook
 import { MissionContract, MissionDifficulty } from '../models/mission-model';
 import { WorkshopStore } from './workshop.store';
 import { PlayerStore } from './player.store';
+import { ShurikenStatsService } from './shuriken-stats.service';
+import { WaveManagerService } from './wave-manager.service';
 import { ArmorType } from '../models/hardware-model';
 
 /** ─── Mission Data Constants ─────────────────────────────────────────────── */
@@ -68,33 +70,21 @@ export const MissionStore = signalStore(
   })),
 
   /** ─── Methods (Actions) ─────────────────────────────────────────────── */
-  withMethods((store, workshopStore = inject(WorkshopStore), playerStore = inject(PlayerStore)) => {
-
+  withMethods(
+    (
+      store,
+      workshopStore = inject(WorkshopStore),
+      playerStore = inject(PlayerStore),
+      statsService = inject(ShurikenStatsService),
+      waveManager = inject(WaveManagerService)
+    ) => {
     /**
-     * Internal: Calculates the average combat power of the current drone squad.
-     * Logic: Combines processor routines, blade damage, and hull durability.
-     */
-    const calculateSquadPower = (): number => {
-      const shurikens = workshopStore.availableShurikens();
-      if (shurikens.length === 0) return 100;
-
-      const totalPower = shurikens.reduce((accumulator, shuriken) => {
-        const routineCapacity = shuriken.processor?.routineCapacity || 1;
-        const baseDamage = shuriken.blade?.baseDamage || 5;
-        const maxHp = shuriken.hull?.maxHp || 50;
-        return accumulator + (routineCapacity * 25) + (baseDamage * 15) + (maxHp * 0.5);
-      }, 0);
-
-      return totalPower / shurikens.length;
-    };
-
-    /**
-     * Internal: Generates a single mission contract based on index (Tier) and player stats.
+     * Internal: Generates a single mission contract based on index (Tier) and fleet squadPower.
      */
     const generateSingleContract = (index: number): MissionContract => {
       const playerStats = playerStore.stats();
       const successfulRuns = playerStats.successfulRuns;
-      const squadPower = calculateSquadPower();
+      const squadPower = statsService.calculateFleetSquadPower(workshopStore.availableShurikens());
 
       const targetName = TARGETS[Math.floor(Math.random() * TARGETS.length)];
       const description = DESCRIPTIONS[Math.floor(Math.random() * DESCRIPTIONS.length)];
@@ -146,6 +136,7 @@ export const MissionStore = signalStore(
         durationSeconds,
         expectedResistance: resistanceProfile.label,
         enemyTypeId,
+        totalWaves: waveManager.getWaveCountForTier(difficulty),
         potentialLoot: { polymerMin, polymerMax, scrapMin, scrapMax, creditsBonus }
       };
     };

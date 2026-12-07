@@ -17,6 +17,10 @@ export class EnergyShieldService {
    * and immunity/Gambit cooldown timers without mutating the input entity.
    */
   public processEnergyAndTimers(entity: CombatEntity, deltaTime: number): CombatEntity {
+    if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') {
+      return entity;
+    }
+
     const nextDamageImmunity = Math.max(0, (entity.damageImmunityTimer || 0) - deltaTime);
     const nextGambitCooldowns: Record<string, number> = {};
     if (entity.gambitCooldowns) {

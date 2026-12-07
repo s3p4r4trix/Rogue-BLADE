@@ -87,8 +87,12 @@ describe('CombatEngineService Integration', () => {
       logs: vi.fn(() => []),
       setDeltaTime: vi.fn(),
       setEntities: vi.fn(),
+      setObstacles: vi.fn(),
       setProjectiles: vi.fn(),
       setPulses: vi.fn(),
+      setWaveState: vi.fn(),
+      setFinished: vi.fn(),
+      reset: vi.fn(),
       addLog: vi.fn(),
       addPulse: vi.fn()
     };

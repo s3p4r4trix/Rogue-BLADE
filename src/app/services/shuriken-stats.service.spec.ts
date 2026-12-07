@@ -158,4 +158,59 @@ describe('ShurikenStatsService & DamageMath', () => {
     expect(blocked.totalDamage).toBe(0);
     expect(blocked.remainingHp).toBe(100);
   });
+
+  /**
+   * WHY: core_mechanics.md Sec 2.H & 5.2 specify that MASTER drones apply semiAI.reactionTimeMult,
+   * linked SLAVE drones receive 0.85x latency reduction while Master is active, and fleet squadPower
+   * averages across all unlocked drones.
+   */
+  it('should apply Master Semi-AI reactionTimeMult, Slave 0.85 latency mult, and fleet squadPower averaging', () => {
+    const feral = HARDWARE_INVENTORY.semiAIs.find((a) => a.id === 'semi-feral')!;
+    const soloWithChip = createShuriken({ id: 's-solo', semiAI: feral, coordinationMode: 'SOLO' });
+    const master = createShuriken({ id: 's-master', semiAI: feral, coordinationMode: 'MASTER' });
+    const slaveBase = createShuriken({ id: 's-slave', coordinationMode: 'SLAVE', masterId: 's-master' });
+    const soloNoChip = createShuriken({ id: 's-plain', coordinationMode: 'SOLO' });
+
+    const soloStats = service.calculateStats(soloWithChip);
+    const plainStats = service.calculateStats(soloNoChip);
+    const masterStats = service.calculateStats(master);
+    const slaveLinkedStats = service.calculateStats(slaveBase, { fleet: [master, slaveBase] });
+    const slaveUnlinkedStats = service.calculateStats(slaveBase, { fleet: [slaveBase] });
+
+    // SOLO ignores semiAI.reactionTimeMult (only MASTER applies it), though semiAI.weight still counts
+    expect(soloStats.weight).toBe(plainStats.weight + feral.weight);
+    expect(masterStats.effectiveReactionTime).toBeCloseTo(
+      soloStats.effectiveReactionTime * feral.reactionTimeMult,
+      5
+    );
+    expect(slaveLinkedStats.effectiveReactionTime).toBeCloseTo(
+      plainStats.effectiveReactionTime * 0.85,
+      5
+    );
+    expect(slaveUnlinkedStats.effectiveReactionTime).toBeCloseTo(plainStats.effectiveReactionTime, 5);
+
+    const slaveEntity = service.createPlayerCombatEntity(
+      slaveBase,
+      [],
+      { x: 300, y: 720 },
+      [master, slaveBase]
+    );
+    expect(slaveEntity.squadRole).toBe('SLAVE');
+    expect(slaveEntity.masterId).toBe('s-master');
+    expect(slaveEntity.stats.effectiveReactionTime).toBeCloseTo(
+      plainStats.effectiveReactionTime * 0.85,
+      5
+    );
+    expect(slaveEntity.stats.baseEffectiveReactionTime).toBeCloseTo(plainStats.effectiveReactionTime, 5);
+
+    // Fleet squadPower averaging
+    const heavyBlade = HARDWARE_INVENTORY.blades.find((b) => b.id === 'blade-energy')!;
+    const heavyDrone = createShuriken({ id: 's-heavy', blade: heavyBlade });
+    const expectedAvg =
+      (service.calculateShurikenPower(plainStats ? soloNoChip : soloNoChip) +
+        service.calculateShurikenPower(heavyDrone)) /
+      2;
+    expect(service.calculateFleetSquadPower([soloNoChip, heavyDrone])).toBeCloseTo(expectedAvg, 5);
+    expect(service.calculateFleetSquadPower([])).toBe(100);
+  });
 });

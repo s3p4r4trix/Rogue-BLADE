@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AVAILABLE_ACTIONS, AVAILABLE_TRIGGERS } from '../data/hardware-inventory.data';
 import { BehaviorContext, CombatEntity } from '../models/combat-model';
 import { GambitActionId, GambitTriggerId } from '../models/gambit-model';
@@ -95,6 +95,10 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
       ]
     });
     service = TestBed.inject(RoutineService);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   /**
@@ -296,5 +300,59 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
     );
     expect(tick.entity.activeGambit?.actionId).toBe('act_hit_and_run');
     expect(tick.desiredVelocity).not.toBeNull();
+  });
+
+  /**
+   * WHY: act_focus_master_target must roll against master.iffAccuracy, steer toward master's target
+   * on pass, hold velocity for 0.5s glitch on fail, and suspend all Gambits during Chaos Mode.
+   */
+  it('should execute act_focus_master_target with iffAccuracy roll, 0.5s glitch fallback, and Chaos suspension', () => {
+    const nearEnemy = createEntity({ id: 'enemy-near', type: 'ENEMY', position: { x: 200, y: 100 } });
+    const masterTarget = createEntity({ id: 'enemy-far', type: 'ENEMY', position: { x: 500, y: 100 } });
+    const master = createEntity({
+      id: 'master-1',
+      squadRole: 'MASTER',
+      iffAccuracy: 70,
+      targetId: 'enemy-far'
+    });
+    const slave = createEntity({
+      id: 'slave-1',
+      squadRole: 'SLAVE',
+      masterId: 'master-1',
+      velocity: { x: 40, y: 20 },
+      gambits: [
+        { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction('act_focus_master_target') }
+      ]
+    });
+
+    // Pass roll (0.50 * 100 = 50 <= 70) -> locks onto Master target
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const passTick = service.executeGambitTick(
+      slave,
+      createContext(nearEnemy, { entities: [master, slave, nearEnemy, masterTarget] })
+    );
+    expect(passTick.entity.activeGambit?.actionId).toBe('act_focus_master_target');
+    expect(passTick.entity.targetId).toBe('enemy-far');
+    expect(passTick.entity.iffGlitchTimer).toBe(0);
+    expect(passTick.desiredVelocity!.x).toBeGreaterThan(0);
+
+    // Fail roll (0.90 * 100 = 90 > 70) -> 0.5s glitch, holds velocity, sets nearest fallback
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    const failTick = service.executeGambitTick(
+      slave,
+      createContext(nearEnemy, { entities: [master, slave, nearEnemy, masterTarget] })
+    );
+    expect(failTick.entity.iffGlitchTimer).toBe(0.5);
+    expect(failTick.entity.targetId).toBe('enemy-near');
+    expect(failTick.desiredVelocity).toEqual({ x: 40, y: 20 });
+
+    // Chaos Mode suspends Gambits completely
+    const chaosSlave = createEntity({ ...slave, chaosTimer: 4.5 });
+    const chaosTick = service.executeGambitTick(
+      chaosSlave,
+      createContext(nearEnemy, { entities: [master, chaosSlave, nearEnemy, masterTarget] })
+    );
+    expect(chaosTick.entity.activeGambit).toBeNull();
+    expect(chaosTick.desiredVelocity).toBeNull();
   });
 });

@@ -54,9 +54,13 @@ export class CollisionResolverService {
     const resolvedCollisions = [...entities];
 
     for (let i = 0; i < resolvedCollisions.length; i++) {
+      const entity1Check = resolvedCollisions[i];
+      if (entity1Check.stats.hp <= 0 || entity1Check.state === 'WITHDRAWN') continue;
+
       for (let j = i + 1; j < resolvedCollisions.length; j++) {
         const entity1 = resolvedCollisions[i];
         const entity2 = resolvedCollisions[j];
+        if (entity2.stats.hp <= 0 || entity2.state === 'WITHDRAWN') continue;
 
         const distanceValue = VectorMath.dist(entity1.position, entity2.position);
         const minimumDistance = entity1.radius + entity2.radius;
@@ -166,8 +170,19 @@ export class CollisionResolverService {
     for (let i = 0; i < resolvedEntities.length; i++) {
       const attacker = resolvedEntities[i];
 
-      if (attacker.type === 'PLAYER' && attacker.state === 'STRIKING' && attacker.targetId) {
-        const targetIdx = resolvedEntities.findIndex((entity) => entity.id === attacker.targetId);
+      if (
+        attacker.type === 'PLAYER' &&
+        attacker.state === 'STRIKING' &&
+        attacker.stats.hp > 0 &&
+        attacker.targetId
+      ) {
+        const targetIdx = resolvedEntities.findIndex(
+          (entity) =>
+            entity.id === attacker.targetId &&
+            entity.type !== attacker.type &&
+            entity.stats.hp > 0 &&
+            entity.state !== 'WITHDRAWN'
+        );
         if (targetIdx !== -1) {
           const target = resolvedEntities[targetIdx];
           const distanceValue = VectorMath.dist(attacker.position, target.position);

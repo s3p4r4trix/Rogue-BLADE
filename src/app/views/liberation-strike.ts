@@ -180,7 +180,7 @@ export class LiberationStrike {
     return shurikens.map((shuriken) => {
       const routines = routinesMap[shuriken.id] || [];
       const validRoutines = this.statsService.filterValidRoutines(shuriken, routines).length;
-      const stats = this.statsService.calculateStats(shuriken);
+      const stats = this.statsService.calculateStats(shuriken, { fleet: shurikens });
       const isFit = validRoutines > 0 && stats.isDeployable;
 
       return { shuriken, validRoutines, weight: stats.weight, isFit };

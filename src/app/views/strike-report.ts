@@ -192,15 +192,19 @@ export class StrikeReport implements OnInit {
 
     this.isSettled = true;
     const entities = this.combatStore.entities();
-    const playerEntity = entities.find((e) => e.type === 'PLAYER');
+    const playerEntities = entities.filter((e) => e.type === 'PLAYER');
     const enemyEntity = entities.find((e) => e.type === 'ENEMY');
 
     const result = this.rewardService.settleStrike(
       activeMission,
       success,
       this.combatStore.timeElapsed(),
-      playerEntity,
-      enemyEntity?.name || activeMission.targetName
+      playerEntities,
+      enemyEntity?.name || activeMission.targetName,
+      {
+        wavesCleared: this.combatStore.wavesCleared(),
+        totalWaves: this.combatStore.totalWaves()
+      }
     );
     this.settlement.set(result);
   }

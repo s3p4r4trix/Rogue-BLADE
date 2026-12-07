@@ -55,41 +55,51 @@ export class SensorService {
     allEntities: CombatEntity[],
     obstacles: AABB[]
   ): CombatEntity[] {
+    if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') {
+      return [];
+    }
+
     const baseSensorRange = entity.stats.sensorRange || COMBAT_CONFIG.RANGES.RADAR_RANGE;
 
-    return allEntities.filter((candidate) => {
-      if (candidate.id === entity.id) return false;
-      if (candidate.type === entity.type) return false;
+    const detected = allEntities
+      .map((candidate) => {
+        if (candidate.id === entity.id) return null;
+        if (candidate.type === entity.type) return null;
+        if (candidate.stats.hp <= 0 || candidate.state === 'WITHDRAWN') return null;
 
-      // Apply stealth detection penalty from target engine baffling
-      const stealthPenalty =
-        (candidate.stats.stealthValue || 0) * COMBAT_CONFIG.PHYSICS.STEALTH_RANGE_PENALTY_PER_POINT;
-      const effectiveRange = Math.max(
-        COMBAT_CONFIG.PHYSICS.MIN_DETECTION_RANGE,
-        baseSensorRange - stealthPenalty
-      );
-
-      const dist = VectorMath.dist(entity.position, candidate.position);
-      if (dist > effectiveRange) return false;
-
-      // Hostiles have a restricted 120-degree FOV cone
-      if (entity.type === 'ENEMY') {
-        const inFOV = VectorMath.isTargetInFOV(
-          entity.position,
-          candidate.position,
-          entity.rotation,
-          120
+        // Apply stealth detection penalty from target engine baffling
+        const stealthPenalty =
+          (candidate.stats.stealthValue || 0) * COMBAT_CONFIG.PHYSICS.STEALTH_RANGE_PENALTY_PER_POINT;
+        const effectiveRange = Math.max(
+          COMBAT_CONFIG.PHYSICS.MIN_DETECTION_RANGE,
+          baseSensorRange - stealthPenalty
         );
-        if (!inFOV) return false;
-      }
 
-      // Terahertz arrays penetrate walls for sensor detection locks
-      if (entity.stats.canBypassObstacleLOS) {
-        return true;
-      }
+        const dist = VectorMath.dist(entity.position, candidate.position);
+        if (dist > effectiveRange) return null;
 
-      return this.checkLineOfSight(entity, candidate.position, obstacles);
-    });
+        // Hostiles have a restricted 120-degree FOV cone
+        if (entity.type === 'ENEMY') {
+          const inFOV = VectorMath.isTargetInFOV(
+            entity.position,
+            candidate.position,
+            entity.rotation,
+            120
+          );
+          if (!inFOV) return null;
+        }
+
+        // Terahertz arrays penetrate walls for sensor detection locks
+        if (!entity.stats.canBypassObstacleLOS && !this.checkLineOfSight(entity, candidate.position, obstacles)) {
+          return null;
+        }
+
+        return { candidate, dist };
+      })
+      .filter((entry): entry is { candidate: CombatEntity; dist: number } => entry !== null);
+
+    detected.sort((a, b) => a.dist - b.dist);
+    return detected.map((entry) => entry.candidate);
   }
 
   /**

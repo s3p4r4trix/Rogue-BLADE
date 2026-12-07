@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
-import { CombatEntity, DamageType, Vector2D } from '../models/combat-model';
+import { CombatEntity, DamageType, SquadRole, Vector2D } from '../models/combat-model';
 import { GambitRoutine } from '../models/gambit-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
@@ -43,10 +43,14 @@ export interface ComputedShurikenStats {
 @Injectable({ providedIn: 'root' })
 export class ShurikenStatsService {
   /**
-   * Computes final Shuriken attributes from all equipped components and FormDesign multipliers.
+   * Computes final Shuriken attributes from all equipped components, FormDesign multipliers,
+   * Semi-AI processor synergy, and active Master-to-Slave latency reduction.
    * Implements core_mechanics.md Sections 1, 2, 3, 5.2, and 5.4.
    */
-  public calculateStats(shuriken: Shuriken): ComputedShurikenStats {
+  public calculateStats(
+    shuriken: Shuriken,
+    options?: { hasActiveMaster?: boolean; fleet?: Shuriken[] }
+  ): ComputedShurikenStats {
     const form = shuriken.formDesign;
     const hull = shuriken.hull;
     const engine = shuriken.engine;
@@ -56,6 +60,7 @@ export class ShurikenStatsService {
     const reactor = shuriken.reactor;
     const sensor = shuriken.sensor;
     const shield = shuriken.shield;
+    const semiAI = shuriken.semiAI;
 
     const validationErrors: string[] = [];
     if (!engine) validationErrors.push('Missing Anti-Grav Engine.');
@@ -86,7 +91,8 @@ export class ShurikenStatsService {
       (blade?.weight || 0) +
       (form?.weight || 0) +
       (processor?.weight || 0) +
-      (shield?.weight || 0);
+      (shield?.weight || 0) +
+      (semiAI?.weight || 0);
     const weight = Math.round((hullWeight + otherWeight) * 10) / 10;
 
     if (weight > COMBAT_CONFIG.PHYSICS.MAX_DEPLOYABLE_WEIGHT) {
@@ -111,14 +117,36 @@ export class ShurikenStatsService {
     const canBypassObstacleLOS = sensor?.id === 'sens-terahertz';
     const routineCapacity = processor?.routineCapacity || 2;
 
-    // Formula (core_mechanics.md Sec 5.2): semiAiMultiplier defaults to 1.0 in Solo MVP
+    // Formula (core_mechanics.md Sec 2.H & 5.2): Master Semi-AI synergy & Slave 15% latency reduction
     const baseReaction = processor?.reactionTime || 0.2;
     const processorSpeed = processor?.processorSpeed || 5;
     const reactionMultiplier =
       (1.0 + weight / 250 - acceleration / 1000) / (1.0 + processorSpeed / 20);
+    const semiAiMultiplier =
+      shuriken.coordinationMode === 'MASTER' && semiAI ? semiAI.reactionTimeMult : 1.0;
+
+    let hasActiveMaster = false;
+    if (shuriken.coordinationMode === 'SLAVE') {
+      if (options?.hasActiveMaster !== undefined) {
+        hasActiveMaster = options.hasActiveMaster;
+      } else if (options?.fleet) {
+        hasActiveMaster =
+          !!shuriken.masterId &&
+          options.fleet.some(
+            (candidate) =>
+              candidate.id === shuriken.masterId &&
+              candidate.coordinationMode === 'MASTER' &&
+              candidate.semiAI !== null
+          );
+      } else {
+        hasActiveMaster = !!shuriken.masterId;
+      }
+    }
+
+    const slaveLatencyMult = hasActiveMaster ? COMBAT_CONFIG.SWARM.SLAVE_LATENCY_MULT : 1.0;
     const effectiveReactionTime = Math.max(
       baseReaction * COMBAT_CONFIG.PHYSICS.MIN_REACTION_TIME_FLOOR,
-      baseReaction * reactionMultiplier
+      baseReaction * reactionMultiplier * semiAiMultiplier * slaveLatencyMult
     );
 
     return {
@@ -165,14 +193,53 @@ export class ShurikenStatsService {
   }
 
   /**
+   * Calculates individual Shuriken power using core_mechanics.md Section 6.1.
+   */
+  public calculateShurikenPower(shuriken: Shuriken): number {
+    const stats = this.calculateStats(shuriken);
+    return stats.routineCapacity * 25 + stats.baseDamage * 15 + stats.maxHp * 0.5;
+  }
+
+  /**
+   * Calculates fleet-wide average squadPower across all available shurikens (core_mechanics.md Section 6.1).
+   */
+  public calculateFleetSquadPower(shurikens: Shuriken[]): number {
+    if (shurikens.length === 0) return 100;
+    const totalPower = shurikens.reduce(
+      (sum, shuriken) => sum + this.calculateShurikenPower(shuriken),
+      0
+    );
+    return totalPower / shurikens.length;
+  }
+
+  /**
    * Builds a combat-ready player CombatEntity directly from Workshop hardware and valid Gambits.
    */
   public createPlayerCombatEntity(
     shuriken: Shuriken,
     routines: GambitRoutine[],
-    spawnPosition: Vector2D
+    spawnPosition: Vector2D,
+    fleet?: Shuriken[]
   ): CombatEntity {
-    const computedStats = this.calculateStats(shuriken);
+    let effectiveRole: SquadRole = 'SOLO';
+    if (shuriken.coordinationMode === 'MASTER' && shuriken.semiAI) {
+      effectiveRole = 'MASTER';
+    } else if (shuriken.coordinationMode === 'SLAVE' && shuriken.masterId) {
+      const hasValidMaster = fleet
+        ? fleet.some(
+            (candidate) =>
+              candidate.id === shuriken.masterId &&
+              candidate.coordinationMode === 'MASTER' &&
+              candidate.semiAI !== null
+          )
+        : true;
+      if (hasValidMaster) {
+        effectiveRole = 'SLAVE';
+      }
+    }
+
+    const computedStats = this.calculateStats(shuriken, { hasActiveMaster: effectiveRole === 'SLAVE' });
+    const baseStats = this.calculateStats(shuriken, { hasActiveMaster: false });
     const validRoutines = this.filterValidRoutines(shuriken, routines);
 
     return {
@@ -208,9 +275,16 @@ export class ShurikenStatsService {
         critMultiplier: computedStats.critMultiplier,
         sensorRange: computedStats.sensorRange,
         canBypassObstacleLOS: computedStats.canBypassObstacleLOS,
-        effectiveReactionTime: computedStats.effectiveReactionTime
+        effectiveReactionTime: computedStats.effectiveReactionTime,
+        baseEffectiveReactionTime: baseStats.effectiveReactionTime
       },
       state: 'PATROLLING',
+      squadRole: effectiveRole,
+      masterId: effectiveRole === 'SLAVE' ? shuriken.masterId : undefined,
+      iffAccuracy:
+        effectiveRole === 'MASTER' && shuriken.semiAI ? shuriken.semiAI.iffAccuracy : undefined,
+      chaosTimer: 0,
+      iffGlitchTimer: 0,
       gambits: validRoutines,
       activeGambit: null,
       gambitCooldowns: {},
@@ -232,9 +306,11 @@ export class ShurikenStatsService {
   public createEnemyCombatEntity(
     mission: MissionContract,
     successfulRuns: number,
-    spawnPosition: Vector2D
+    spawnPosition: Vector2D,
+    templateOverrideId?: string
   ): CombatEntity {
-    const template = ENEMY_TEMPLATES[mission.enemyTypeId] || ENEMY_TEMPLATES['GUARDIAN_UNIT'];
+    const resolvedTypeId = templateOverrideId || mission.enemyTypeId;
+    const template = ENEMY_TEMPLATES[resolvedTypeId] || ENEMY_TEMPLATES['GUARDIAN_UNIT'];
     const tierConfig =
       COMBAT_CONFIG.TIER_SCALING[mission.difficulty] || COMBAT_CONFIG.TIER_SCALING['Tier I (Low)'];
     const runScale = Math.min(
@@ -280,7 +356,7 @@ export class ShurikenStatsService {
         fireCooldownSeconds: tierConfig.fireRateSeconds
       },
       state: 'PATROLLING',
-      archetype: mission.enemyTypeId === 'EMP_WARDEN' ? 'EMP_WARDEN' : undefined,
+      archetype: resolvedTypeId === 'EMP_WARDEN' ? 'EMP_WARDEN' : undefined,
       gambits: [],
       radius: template.radius,
       color: template.color,

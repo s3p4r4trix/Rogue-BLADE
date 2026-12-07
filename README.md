@@ -71,8 +71,8 @@ To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use th
 * **Hardware Workshop:** Assemble Smart-Shuriken loadouts across Engines, Hulls, Energy Cells, Reactors, Sensors, Blades, Processors, Shield Generators, and Form Designs with live stat and weight previews.
 * **Routine Compiler (Gambit UI):** Program priority-ordered IF/THEN AI overrides using drag-and-drop slots with sensor-gated Triggers and energy-budgeted Actions.
 * **Genesis Chamber:** Reverse-engineer Zenith tech into Workshop blueprints (23 hardware components, Drone Bays 2–5, and Semi-AI modules).
-* **2D Combat Arena:** Pure passive auto-battler with Base AI state machine, Gambit overrides, wall-sliding obstacle avoidance, corner navigation, ranged projectiles, EMP AoE pulses, `1x`/`2x` speed, and tactical overlays.
-* **Liberation Strike & Salvage:** Tiered combat contracts (`Tier I`–`IV`) against Zenith archetypes (`Scythe Drone`, `Guardian Unit`, `Phalanx Tank`, `EMP Warden`) with Credits, Polymer, and Scrap rewards.
+* **2D Combat Arena:** Pure passive auto-battler deploying up to 5 squad drones with Master/Slave Swarm AI, emergency withdrawal, Base AI state machine, Gambit overrides, wall-sliding obstacle avoidance, corner navigation, ranged projectiles, EMP AoE pulses, `1x`/`2x` speed, and tactical overlays.
+* **Liberation Strike & Salvage:** Tiered multi-wave combat contracts (`Tier I`–`IV`, `1–3` waves) against Zenith archetypes (`Scythe Drone`, `Guardian Unit`, `Phalanx Tank`, `EMP Warden`) with Credits, Polymer, Scrap, and wave-scaled defeat salvage.
 * **Local Persistence:** Versioned `localStorage` save state (`rogueBlade_saveVersion`) with automatic in-place migration.
 
 For upcoming milestones, see [docs/roadmap.md](./docs/roadmap.md).

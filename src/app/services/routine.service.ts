@@ -1,10 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { BehaviorContext, CombatEntity, GambitTickResult, Vector2D } from '../models/combat-model';
+import { BehaviorContext, CombatEntity, GambitTickResult } from '../models/combat-model';
 import { GambitActionId, GambitTriggerId } from '../models/gambit-model';
+import { clampToArena, findBestCoverPoint, findCornerWaypoint } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
 import { SensorService } from './sensor.service';
+import { SwarmCoordinatorService } from './swarm-coordinator.service';
 
 /**
  * Evaluates priority-ordered Gambit IF-THEN routines and computes steering/status overrides.
@@ -14,6 +16,7 @@ import { SensorService } from './sensor.service';
 export class RoutineService {
   private readonly sensorService = inject(SensorService);
   private readonly store = inject(CombatStore);
+  private readonly swarmCoordinator = inject(SwarmCoordinatorService);
 
   /**
    * Executes one Gambit evaluation/commit step without mutating the input entity.
@@ -22,8 +25,12 @@ export class RoutineService {
   public executeGambitTick(entity: CombatEntity, context: BehaviorContext): GambitTickResult {
     if (
       entity.type !== 'PLAYER' ||
+      entity.stats.hp <= 0 ||
       entity.state === 'REBOOTING' ||
       entity.state === 'STUNNED' ||
+      entity.state === 'FLEEING' ||
+      entity.state === 'WITHDRAWN' ||
+      (entity.chaosTimer || 0) > 0 ||
       entity.gambits.length === 0
     ) {
       return {
@@ -84,7 +91,18 @@ export class RoutineService {
           entity.squadRole === 'SLAVE' && entity.masterId
             ? context.entities.find((candidate) => candidate.id === entity.masterId)
             : undefined;
-        if (!master || master.stats.hp <= 0 || master.state === 'WITHDRAWN' || !master.targetId) {
+        const hasLivingMasterTarget =
+          !!master?.targetId &&
+          context.entities.some(
+            (candidate) =>
+              candidate.id === master.targetId && candidate.type === 'ENEMY' && candidate.stats.hp > 0
+          );
+        if (
+          !master ||
+          master.stats.hp <= 0 ||
+          master.state === 'WITHDRAWN' ||
+          !hasLivingMasterTarget
+        ) {
           continue;
         }
       }
@@ -200,7 +218,7 @@ export class RoutineService {
   }
 
   /**
-   * Executes one of the 7 Solo MVP Gambit actions, modifying entity flags or steering vectors.
+   * Executes one of the 8 Gambit actions, modifying entity flags or steering vectors.
    */
   private executeActionBehavior(
     actionId: GambitActionId,
@@ -219,6 +237,10 @@ export class RoutineService {
         entity: { ...entity, damageImmunityTimer },
         desiredVelocity: null
       };
+    }
+
+    if (actionId === 'act_focus_master_target') {
+      return this.executeFocusMasterTarget(entity, context, config.speedMult, isActivation);
     }
 
     if (!target) {
@@ -257,7 +279,7 @@ export class RoutineService {
           y: Math.sin(target.rotation)
         };
         const rawFlankPoint = VectorMath.sub(target.position, VectorMath.mul(targetForward, flankDistance));
-        const clampedFlankPoint = this.clampToArena(rawFlankPoint, entity.radius + 10);
+        const clampedFlankPoint = clampToArena(rawFlankPoint, entity.radius + 10);
         const distToFlank = VectorMath.dist(entity.position, clampedFlankPoint);
         const destination = distToFlank <= 20 ? target.position : clampedFlankPoint;
         const direction = VectorMath.normalize(VectorMath.sub(destination, entity.position));
@@ -272,7 +294,9 @@ export class RoutineService {
       }
 
       case 'act_take_cover': {
-        const coverPoint = this.findBestCoverPoint(entity, target, context);
+        const coverPoint = findBestCoverPoint(entity, target, context.obstacles, (origin, point) =>
+          this.sensorService.checkLineOfSight(origin, point, context.obstacles)
+        );
         const direction = VectorMath.normalize(VectorMath.sub(coverPoint, entity.position));
         return {
           entity: { ...entity, state: 'ORBITING', stateTimer: 0 },
@@ -305,7 +329,7 @@ export class RoutineService {
       case 'act_intercept_target': {
         const distance = VectorMath.dist(entity.position, target.position);
         const leadTime = VectorMath.clamp(distance / Math.max(1, entity.stats.maxSpeed), 0.1, 1.0);
-        const predictedPoint = this.clampToArena(
+        const predictedPoint = clampToArena(
           VectorMath.add(target.position, VectorMath.mul(target.velocity, leadTime)),
           entity.radius + 5
         );
@@ -331,6 +355,78 @@ export class RoutineService {
     }
   }
 
+  private executeFocusMasterTarget(
+    entity: CombatEntity,
+    context: BehaviorContext,
+    speedMultiplier: number,
+    isActivation: boolean
+  ): GambitTickResult {
+    if (isActivation) {
+      const master =
+        entity.squadRole === 'SLAVE' && entity.masterId
+          ? context.entities.find((candidate) => candidate.id === entity.masterId)
+          : undefined;
+      if (!master || master.stats.hp <= 0 || master.state === 'WITHDRAWN') {
+        return { entity: { ...entity, activeGambit: null }, desiredVelocity: null };
+      }
+
+      const resolution = this.swarmCoordinator.resolveFocusFireTarget(entity, master, context);
+      if (!resolution.valid) {
+        return { entity: { ...entity, activeGambit: null }, desiredVelocity: null };
+      }
+
+      if (resolution.glitched) {
+        return {
+          entity: {
+            ...entity,
+            iffGlitchTimer: COMBAT_CONFIG.SWARM.IFF_GLITCH_DURATION,
+            targetId: resolution.fallbackTarget?.id
+          },
+          desiredVelocity: { ...entity.velocity }
+        };
+      }
+
+      return this.executeAggressivePursuit(
+        { ...entity, iffGlitchTimer: 0, targetId: resolution.target.id },
+        resolution.target,
+        context,
+        speedMultiplier,
+        false
+      );
+    }
+
+    if ((entity.iffGlitchTimer || 0) > 0) {
+      return {
+        entity,
+        desiredVelocity: { ...entity.velocity }
+      };
+    }
+
+    const focusTarget =
+      (entity.targetId
+        ? context.entities.find(
+            (candidate) =>
+              candidate.id === entity.targetId &&
+              candidate.type === 'ENEMY' &&
+              candidate.stats.hp > 0
+          )
+        : undefined) ??
+      context.currentTarget ??
+      context.entities.find((candidate) => candidate.type === 'ENEMY' && candidate.stats.hp > 0);
+
+    if (!focusTarget) {
+      return { entity: { ...entity, activeGambit: null }, desiredVelocity: null };
+    }
+
+    return this.executeAggressivePursuit(
+      { ...entity, targetId: focusTarget.id },
+      focusTarget,
+      context,
+      speedMultiplier,
+      false
+    );
+  }
+
   private executeAggressivePursuit(
     entity: CombatEntity,
     target: CombatEntity,
@@ -347,7 +443,9 @@ export class RoutineService {
     if (!hasLOS) {
       const blocker = this.sensorService.getBlockingObstacle(entity, target.position, context.obstacles);
       if (blocker) {
-        const cornerPoint = this.findCornerWaypoint(entity, target.position, blocker, context);
+        const cornerPoint = findCornerWaypoint(entity, target.position, blocker, (origin, point) =>
+          this.sensorService.checkLineOfSight(origin, point, context.obstacles)
+        );
         if (cornerPoint) destination = cornerPoint;
       }
     }
@@ -364,82 +462,6 @@ export class RoutineService {
         state: canStrike ? 'STRIKING' : 'PURSUING'
       },
       desiredVelocity: VectorMath.mul(direction, entity.stats.maxSpeed * speedMultiplier)
-    };
-  }
-
-  private findCornerWaypoint(
-    entity: CombatEntity,
-    targetPos: Vector2D,
-    blocker: BehaviorContext['obstacles'][number],
-    context: BehaviorContext
-  ): Vector2D | null {
-    const corners = VectorMath.getAABBCorners(blocker);
-    const safetyMargin = entity.radius + 15;
-    const centerX = blocker.x + blocker.width / 2;
-    const centerY = blocker.y + blocker.height / 2;
-
-    let bestCorner: Vector2D | null = null;
-    let minTotalDist = Infinity;
-
-    for (const corner of corners) {
-      const offsetDir = VectorMath.normalize({ x: corner.x - centerX, y: corner.y - centerY });
-      const safePoint = VectorMath.add(corner, VectorMath.mul(offsetDir, safetyMargin));
-      if (this.sensorService.checkLineOfSight(entity, safePoint, context.obstacles)) {
-        const totalDist =
-          VectorMath.dist(entity.position, safePoint) + VectorMath.dist(safePoint, targetPos);
-        if (totalDist < minTotalDist) {
-          minTotalDist = totalDist;
-          bestCorner = safePoint;
-        }
-      }
-    }
-    return bestCorner;
-  }
-
-  private findBestCoverPoint(
-    entity: CombatEntity,
-    target: CombatEntity,
-    context: BehaviorContext
-  ): Vector2D {
-    if (context.obstacles.length === 0) {
-      const away = VectorMath.normalize(VectorMath.sub(entity.position, target.position));
-      return this.clampToArena(
-        VectorMath.add(entity.position, VectorMath.mul(away, 200)),
-        entity.radius + 10
-      );
-    }
-
-    const sortedObstacles = [...context.obstacles].sort((a, b) => {
-      const centerA = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
-      const centerB = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-      return VectorMath.dist(entity.position, centerA) - VectorMath.dist(entity.position, centerB);
-    });
-
-    const nearest = sortedObstacles[0];
-    const center = { x: nearest.x + nearest.width / 2, y: nearest.y + nearest.height / 2 };
-    const margin = entity.radius + 15;
-    const candidates = VectorMath.getAABBCorners(nearest).map((corner) => {
-      const offsetDir = VectorMath.normalize(VectorMath.sub(corner, center));
-      return this.clampToArena(VectorMath.add(corner, VectorMath.mul(offsetDir, margin)), margin);
-    });
-
-    const occluded = candidates.filter(
-      (point) => !this.sensorService.checkLineOfSight(target, point, context.obstacles)
-    );
-    const pool = occluded.length > 0 ? occluded : candidates;
-
-    pool.sort(
-      (a, b) =>
-        VectorMath.dist(entity.position, a) -
-        VectorMath.dist(entity.position, b)
-    );
-    return pool[0];
-  }
-
-  private clampToArena(point: Vector2D, padding: number): Vector2D {
-    return {
-      x: VectorMath.clamp(point.x, padding, COMBAT_CONFIG.ARENA_SIZE - padding),
-      y: VectorMath.clamp(point.y, padding, COMBAT_CONFIG.ARENA_SIZE - padding)
     };
   }
 }

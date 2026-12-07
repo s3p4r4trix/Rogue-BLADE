@@ -227,4 +227,44 @@ describe('BaseAIService', () => {
       expect(result.entity.waypoint).not.toEqual(pos);
     });
   });
+
+  describe('Swarm Withdrawal & Chaos Mode', () => {
+    /**
+     * WHY: core_mechanics.md Sec 8.9 requires FLEEING drones (when >= 2 active players exist) to steer
+     * away from enemy centroid at 1.20x speed, while the last remaining drone cancels FLEEING.
+     */
+    it('should steer FLEEING away from enemy centroid at 1.20x speed and cancel when last active', () => {
+      const fleeing = createMockEntity({ id: 'p1', state: 'FLEEING', position: { x: 400, y: 400 } });
+      const ally = createMockEntity({ id: 'p2', state: 'PURSUING', position: { x: 200, y: 700 } });
+      const enemy = createMockEntity({ id: 'e1', type: 'ENEMY', position: { x: 400, y: 200 } });
+
+      const fleeRes = service.calculateDefaultBehavior(fleeing, {
+        currentTarget: null,
+        deltaTime: 0.016,
+        entities: [fleeing, ally, enemy]
+      } as BehaviorContext);
+      expect(fleeRes.desiredVelocity.y).toBeCloseTo(240, 1); // 200 * 1.20 away from y=200
+
+      const lastStandingRes = service.calculateDefaultBehavior(fleeing, {
+        currentTarget: null,
+        deltaTime: 0.016,
+        entities: [fleeing, enemy]
+      } as BehaviorContext);
+      expect(lastStandingRes.entity.state).toBe('PATROLLING');
+      expect(lastStandingRes.desiredVelocity).toEqual({ x: 0, y: 0 });
+    });
+
+    /**
+     * WHY: WITHDRAWN drones must remain completely stationary and inactive.
+     */
+    it('should return zero velocity when WITHDRAWN', () => {
+      const withdrawn = createMockEntity({ id: 'p1', state: 'WITHDRAWN' });
+      const res = service.calculateDefaultBehavior(withdrawn, {
+        currentTarget: null,
+        deltaTime: 0.016
+      } as BehaviorContext);
+      expect(res.entity.state).toBe('WITHDRAWN');
+      expect(res.desiredVelocity).toEqual({ x: 0, y: 0 });
+    });
+  });
 });

@@ -125,6 +125,7 @@ export interface CombatEntity {
     sensorRange: number;
     canBypassObstacleLOS?: boolean;
     effectiveReactionTime?: number;
+    baseEffectiveReactionTime?: number;
     aoeRadius?: number;
     pulseCooldownSeconds?: number;
     fireCooldownSeconds?: number;
@@ -175,6 +176,7 @@ export interface Projectile {
   damage: number;
   damageType: DamageType;
   sourceId: string;
+  sourceType?: 'PLAYER' | 'ENEMY';
   targetId?: string;
   radius: number;
 }

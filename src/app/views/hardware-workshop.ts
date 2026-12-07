@@ -200,7 +200,11 @@ export class HardwareWorkshop {
 
   readonly activeShurikenStats = computed(() => {
     const shuriken = this.activeShuriken();
-    return shuriken ? this.statsService.calculateStats(shuriken) : null;
+    return shuriken
+      ? this.statsService.calculateStats(shuriken, {
+          fleet: this.workshopStore.availableShurikens()
+        })
+      : null;
   });
 
   readonly isDeployable = computed(
