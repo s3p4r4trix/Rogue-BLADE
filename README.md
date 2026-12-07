@@ -2,7 +2,7 @@
 
 A strategic cyberpunk auto-battler with roguelite elements. Build, upgrade, and program your own smart-shuriken swarm using a visual drag-and-drop logic system.
 
-> 📝 For a deep dive into the mechanics, read the full [Game Design Document](./docs/GDD.md).
+> 📝 Deep-dive docs: [Game Design Document](./docs/game_design.md) · [Core Mechanics (SSoT)](./docs/core_mechanics.md) · [Roadmap](./docs/roadmap.md)
 
 # 📖 About the Project
 
@@ -20,7 +20,7 @@ The gameplay is divided into two strict phases:
 * **Language:** TypeScript (Strict Mode)
 * **Styling:** Tailwind CSS & SCSS
 * **UI Interactions:** `@angular/cdk/drag-drop` (for the Gambit Compiler)
-* **Combat Engine:** HTML5 Canvas API / Phaser.js (High-frequency simulation loop)
+* **Combat Engine:** HTML5 Canvas API (60 FPS simulation loop)
 * **Testing:** [Vitest](https://vitest.dev/)
 
 # 🚀 Getting Started
@@ -64,15 +64,18 @@ This will compile your project and store the build artifacts in the `dist/` dire
 
 ### Running unit tests
 To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-`ng test`
+`npx vitest run`
 
-# 🗺️ Roadmap / Milestones
+# ✅ Live Features
 
-* [x] **Phase 0:** Concept & Game Design Document
-* [x] **Phase 1:** Workshop Architecture & Gambit UI (Drag & Drop Logic Compiler)
-* [/] **Phase 2 (Current):** Core Combat Loop (2D Tactical Map, AI Movement, Strike Physics)
-* [ ] **Phase 3:** Roguelite Loop (Sector Navigation, Randomized Loot, Meta-Progression)
-* [ ] **Phase 4:** Polish & Expansion (Mobile Optimization, Boss Encounters, PvP Simulation)
+* **Hardware Workshop:** Assemble Smart-Shuriken loadouts across Engines, Hulls, Energy Cells, Reactors, Sensors, Blades, Processors, Shield Generators, and Form Designs with live stat and weight previews.
+* **Routine Compiler (Gambit UI):** Program priority-ordered IF/THEN AI overrides using drag-and-drop slots with sensor-gated Triggers and energy-budgeted Actions.
+* **Genesis Chamber:** Reverse-engineer Zenith tech into Workshop blueprints (23 hardware components, Drone Bays 2–5, and Semi-AI modules).
+* **2D Combat Arena:** Pure passive auto-battler with Base AI state machine, Gambit overrides, wall-sliding obstacle avoidance, corner navigation, ranged projectiles, EMP AoE pulses, `1x`/`2x` speed, and tactical overlays.
+* **Liberation Strike & Salvage:** Tiered combat contracts (`Tier I`–`IV`) against Zenith archetypes (`Scythe Drone`, `Guardian Unit`, `Phalanx Tank`, `EMP Warden`) with Credits, Polymer, and Scrap rewards.
+* **Local Persistence:** Versioned `localStorage` save state (`rogueBlade_saveVersion`) with automatic in-place migration.
+
+For upcoming milestones, see [docs/roadmap.md](./docs/roadmap.md).
 
 # ⚙️ Hardware & Programming Synergy
 

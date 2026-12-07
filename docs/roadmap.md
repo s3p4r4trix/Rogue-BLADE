@@ -1,6 +1,6 @@
 # Rogue:BLADE Roadmap
 
-This document tracks unfinished development milestones and the locked baseline constraints required for session continuity.
+This document tracks **only unfinished** development milestones and the locked constraints required for session continuity. When a wave or milestone completes, delete its section from this file (git history is the archive) and update `README.md` whenever player-visible features ship.
 
 ## Locked Baseline Constraints
 
@@ -19,20 +19,6 @@ This document tracks unfinished development milestones and the locked baseline c
 - **Semi-AI `iffAccuracy` (Command & Lock Reliability):** No friendly fire. Rolling above `iffAccuracy` (`70%` Feral, `95%` Guardian) causes a `0.5s` target-lock hesitation or fallback to nearest valid enemy instead of the Master's Focus Fire target.
 - **Multi-Enemy Encounters:** Refactor `CombatStore` from singular `enemyEntity` to `enemyEntities[]` with Tiered Sequential Waves (Tier I: 1 wave of 1–2 hostiles; Tier II+: 2–3 waves of mixed Zenith squads).
 - **Squad-Only Emergency Withdrawal:** Automatic `< 20%` HP `FLEEING` -> `WITHDRAWN` triggers only while `>= 2` active player drones remain; the last active drone fights to `0 HP` under player Gambits. Withdrawn drones exit safely at the arena edge; defeat occurs at `0` active drones.
-
-### Wave 1: SSoT & Mechanics Documentation
-- [x] Document `iffAccuracy` roll & `0.5s` glitch/fallback formula in `docs/core_mechanics.md`.
-- [x] Document `enemyEntities[]` tiered wave compositions (Tier I–IV) and wave-clear transition rules in `docs/core_mechanics.md`.
-- [x] Document squad-only `< 20%` HP `FLEEING` -> `WITHDRAWN` condition and edge extraction radius in `docs/core_mechanics.md`.
-- [x] Finalize `trig_ally_critical`, `act_focus_master_target`, Semi-AI Master/Slave linking, `15%` slave latency reduction, and `5s` Chaos Mode specs in `docs/core_mechanics.md` and `docs/game_design.md`.
-- [x] Document Drone Bay 2–5 sequential unlock costs (Credits/Polymer/Scrap) and Genesis decode timers.
-
-### Wave 2: Domain Models, Data & Research Service Refactor
-- [x] Split `src/app/services/research.service.ts` (currently 491L) by extracting static research catalog entries into a dedicated data module so all files stay well under `500L`.
-- [x] Add `trig_ally_critical` and `act_focus_master_target` to `gambit-model.ts`, `combat-config.ts`, and `hardware-inventory.data.ts`.
-- [x] Re-enable Semi-AI hardware (`Scrap-Code "Feral"`, `Aegis "Guardian"`) and add Drone Bay 2–5 unlock projects in Genesis Chamber research data.
-- [x] Extend `combat-model.ts` and `hardware-model.ts` with `SquadRole` (`SOLO` | `MASTER` | `SLAVE`), `masterId`, `chaosTimer`, `iffGlitchTimer`, `WITHDRAWN` state, and wave state fields.
-- [x] Update `WorkshopStore` to support unlocking Bays 2–5 (auto-equipping starter kit), Master/Slave role assignment, and `rogueBlade_saveVersion` migration.
 
 ### Wave 3: Swarm AI, Multi-Enemy Waves & Withdrawal Engine
 - [ ] Update `ShurikenStatsService` to apply Semi-AI `reactionTimeMult`, Slave `15%` latency reduction, and fleet-wide `squadPower` averaging.
@@ -73,3 +59,12 @@ This document tracks unfinished development milestones and the locked baseline c
 - [ ] **Onboarding & Balance Pass:** Concise first-run Gambit/Workshop walkthrough and economy/difficulty tuning across Bays 1–5 and Tiers I–IV.
 - [ ] **Mobile PWA & Ergonomics:** Installable PWA manifest, refined mobile touch targets, and save export/import in Settings.
 - [ ] **Endgame — Endless Simulation Matrix:** Limit-testing endless wave mode unlocked after defeating the final Zenith Monolith.
+
+---
+
+## Milestone 5: Cloud Saves, Leaderboards & Async PvP (Firebase)
+
+- [ ] **Firebase Auth & Cloud Save Sync:** Anonymous Auth (upgradeable to Google/Apple) syncing versioned `SAVE_SCHEMA_VERSION` snapshots via `storage.utils.ts` into Firestore for cross-device mobile persistence.
+- [ ] **Endless Matrix Leaderboards:** Firestore leaderboard recording top Endless Simulation Matrix wave clears and winning squad builds.
+- [ ] **Asynchronous PvP (Ghost Squads):** Upload 1–5 Shuriken loadouts + Gambit routines to Firestore; challengers pull opponent snapshots and simulate battles locally in `CombatEngineService`.
+- [ ] **Headless Match Verification (Optional Anti-Cheat):** Run pure-TypeScript combat validation in Firebase Cloud Functions if ranked PvP requires server-authoritative verification.
