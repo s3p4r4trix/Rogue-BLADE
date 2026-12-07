@@ -15,7 +15,7 @@ The core gameplay loop is divided into two strict phases:
 *   **Language:** TypeScript (Strict mode enabled)
 *   **Styling:** Tailwind CSS
 *   **UI Interactions:** `@angular/cdk/drag-drop` (for the programming interface)
-*   **State Management:** Modern Angular Signals and RxJS usage. Strictly utilize `signalForms` and `signalStores`.
+*   **State Management:** Modern Angular Signals and RxJS usage. Strictly utilize `signalStore`.
 *   **Game Engine (Phase 2):** HTML5 Canvas API (custom loop).
 
 ## 4. Core Domain Logic
@@ -33,9 +33,5 @@ The programming relies on a "Gambit" system (Slot-based priority list).
 *   **Action (THEN):** e.g., "Kinetic Ram", "Parry projectile".
 *   **Routine:** A combination of 1 Trigger and 1 Action assigned to a Priority Slot.
 
-## 5. Current Development Goal (Milestone 2)
-We are currently building **Phase 2 (The Liberation Strike / Passive Combat)**.
-*   **Arena Logic:** Canvas-based 2D arena with Y+Z depth sorting and obstacle cover.
-*   **AI Behaviors:** Seek, Orbit, Flee, and Corner Navigation.
-*   **Combat Mechanics:** Velocity gating (MIN_STRIKE_SPEED), post-strike deflection, and sensor-based raycasting.
-*   **Telemetry:** Live feed synchronization via `arenaLog` output.
+## 5. Current Development Goal
+See `docs/roadmap.md` for active milestones, waves, and locked baseline constraints.

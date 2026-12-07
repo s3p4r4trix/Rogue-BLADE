@@ -25,6 +25,8 @@ Do not just test the "happy path". You must aggressively test boundary condition
 *   **State Machines**: Invalid state transitions (e.g., going from `STUNNED` directly to `STRIKING`), negative state timers, missing targets.
 *   **Collections**: Empty arrays, arrays with a single item, arrays with thousands of items, duplicate IDs.
 *   **Store Logic**: Attempting to deduct more resources than the player has, equipping items to non-existent slots, surpassing maximum capacities (e.g., `routineCapacity`).
+*   **Fractional Timers**: Repeated non-terminating fraction ticks (e.g., `1/3`, `1/12` per second) to catch IEEE-754 floating-point drift before completion thresholds.
+*   **Persistence & Migration**: Malformed `localStorage` JSON, non-object array entries, dangling active IDs, and out-of-range persisted numbers.
 
 ## Testing Methodology
 

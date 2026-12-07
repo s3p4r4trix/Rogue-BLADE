@@ -9,11 +9,12 @@ This document defines the mandatory "startup skill" and operational protocols fo
 ## 1. Mandatory Reading (Startup Skill)
 Before performing any research, code generation, or modification, you MUST read and internalize the following files:
 
-1.  **[docs/game_design.md](file:///c:/Antigravity/Rogue-BLADE/docs/game_design.md)**: The overall vision and feature set for Rogue:BLADE.
-2.  **[docs/core_mechanics.md](file:///c:/Antigravity/Rogue-BLADE/docs/core_mechanics.md)**: The **Absolute Source of Truth** for all mathematical formulas, physics logic, and combat mechanics.
-3.  **[docs/development_protocols.md](file:///c:/Antigravity/Rogue-BLADE/docs/development_protocols.md)**: Coding guidelines, refactoring rules, and engineering standards for Rogue:BLADE.
+1.  `docs/game_design.md`: The overall vision and feature set for Rogue:BLADE.
+2.  `docs/core_mechanics.md`: The **Absolute Source of Truth** for all mathematical formulas, physics logic, and combat mechanics.
+3.  `docs/development_protocols.md`: Coding guidelines, refactoring rules, and engineering standards for Rogue:BLADE.
+4.  `docs/roadmap.md`: Active unfinished milestones, waves, and locked baseline constraints.
 
-*Note: The agent context and role identity are defined in the sibling rule file `agent-context.md`.*
+*Note: Delete completed waves/milestones from `docs/roadmap.md` upon completion; update `README.md` when player-visible features ship. Agent context and role identity live in `agent-context.md`.*
 
 ## 2. Single Source of Truth (SSoT) Protocol
 The file `core_mechanics.md` is the living blueprint of the system.
