@@ -44,9 +44,11 @@ import { WorkshopStore } from '../services/workshop.store';
                 [value]="routine().trigger?.value || ''"
                 (change)="onNativeTriggerChange($event)"
                 (focus)="showTriggerInfo()">
-          <option value="" disabled>-- Select Trigger --</option>
+          <option value="" disabled [selected]="!routine().trigger?.value">-- Select Trigger --</option>
           @for (opt of triggerOptions(); track opt.value) {
-            <option [value]="opt.value" [disabled]="opt.disabled">
+            <option [value]="opt.value"
+                    [disabled]="opt.disabled"
+                    [selected]="opt.value === (routine().trigger?.value || '')">
               {{ opt.label }}{{ opt.disabled ? ' [IN USE]' : '' }}
             </option>
           }
@@ -70,9 +72,12 @@ import { WorkshopStore } from '../services/workshop.store';
                 [value]="routine().action?.value || ''"
                 (change)="onNativeActionChange($event)"
                 (focus)="showActionInfo()">
-          <option value="" disabled>-- Select Action --</option>
+          <option value="" disabled [selected]="!routine().action?.value">-- Select Action --</option>
           @for (opt of actionOptions(); track opt.value) {
-            <option [value]="opt.value">{{ opt.label }}</option>
+            <option [value]="opt.value"
+                    [selected]="opt.value === (routine().action?.value || '')">
+              {{ opt.label }}
+            </option>
           }
         </select>
       </div>

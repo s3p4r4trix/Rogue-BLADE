@@ -358,8 +358,41 @@ describe('CombatEngineService Integration', () => {
 
     service.updateTick(0.1);
 
-    const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updated: CombatEntity[] = mockStore.setEntities.mock.calls[1][0];
     expect(updated[0].escapeTimer).toBe(0.5);
     expect(updated[0].escapeDirection).toBeDefined();
+  });
+
+  /**
+   * WHY: Projectile hits during REBOOTING must not reset stateTimer, otherwise continuous
+   * hostile fire traps the drone in REBOOTING indefinitely instead of completing the 3s reboot.
+   */
+  it('should preserve REBOOTING stateTimer when struck by an enemy projectile', () => {
+    const rebootingPlayer = createMockEntity('p1', 'PLAYER', 200, 200);
+    rebootingPlayer.state = 'REBOOTING';
+    rebootingPlayer.stateTimer = 2.0;
+    rebootingPlayer.stats.energy = 0;
+
+    const enemy = createMockEntity('e1', 'ENEMY', 400, 200);
+    mockStore.entities.mockReturnValue([rebootingPlayer, enemy]);
+    mockStore.projectiles.mockReturnValue([
+      {
+        id: 'proj-1',
+        sourceId: 'e1',
+        position: { x: 200, y: 200 },
+        velocity: { x: -300, y: 0 },
+        damage: 10,
+        damageType: 'ENERGY',
+        color: '#ff0055',
+        radius: 3
+      }
+    ]);
+
+    service.updateTick(0.1);
+
+    const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedPlayer = updated.find((e) => e.id === 'p1')!;
+    expect(updatedPlayer.state).toBe('REBOOTING');
+    expect(updatedPlayer.stateTimer).toBeCloseTo(2.1, 2);
   });
 });

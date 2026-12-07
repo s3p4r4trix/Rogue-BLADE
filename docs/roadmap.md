@@ -65,14 +65,21 @@ This document tracks the Minimal Viable State (MVP) rebuild and subsequent miles
 - [x] Add `shuriken-stats.service.spec.ts`, `routine.service.spec.ts`, `strike-reward.service.spec.ts`
 - [x] Update `base-ai.service.spec.ts`, `combat-engine.service.spec.ts`, `workshop.store.spec.ts`
 - [x] Verify `< 500L` per `.ts` file, zero dead references, zero broken relative imports, 100% hardware unlock coverage
-- [ ] Run `npm ci && npx vitest run && npx ng build` in an environment with npm registry access / `node_modules` installed
+- [x] Run `npm ci && npx vitest run && npx ng build` in an environment with npm registry access / `node_modules` installed
 
 ---
 
 ## Verification Status (2026-12-07)
 
-- **Static Audits Passed:** All 55 `.ts` files under `src/app/` are under 500 lines; zero broken relative imports; zero missing named exports; zero unused imports; zero deleted/dead symbol references; all 23 non-starter Solo hardware IDs are covered by `ResearchService` with valid prerequisites.
-- **Pending Local Runtime Verification:** The cloud VM lacked `node_modules` and npm registry access (`EAI_AGAIN`). Run `npm ci && npx vitest run && npx ng build --configuration development` locally before starting Milestone 2.
+- **Static Audits Passed:** All `.ts` files under `src/` are under 500 lines (max: `research.service.ts` at 491L); zero broken relative imports; zero missing named exports; zero unused imports; zero deleted/dead symbol references; all 23 non-starter Solo hardware IDs are covered by `ResearchService` with valid prerequisites.
+- **Local Runtime Verification Passed:**
+  - `npm ci` installed dependencies cleanly (`534` packages).
+  - Fixed `combat-engine.service.spec.ts` assertion index (`mock.calls[1][0]` after empty-array tick) and added a `REBOOTING` `stateTimer` preservation regression test.
+  - Fixed `gambit-slot.ts` `<option>` `[selected]` bindings so Gambit `<select>` controls stay synced across navigation and reload.
+  - Fixed `projectile-manager.service.ts` reactive awareness so projectile hits only reset `stateTimer` on `PATROLLING`/`SEARCHING` -> `PURSUING` transitions (preventing `REBOOTING` lockups).
+  - `npx vitest run`: **8/8 test files passed (62/62 tests)**.
+  - `npx ng build --configuration development`: **0 errors, 0 warnings** (`dist/rogue-blade`, 1.428s).
+  - **Live E2E Browser Verification (`http://localhost:4200`, `375x812` mobile portrait & `1280x800` desktop):** Zero console/page errors, zero horizontal overflow; verified Settings Save Reset -> Starter Kit -> Gambit Compiler (7 Solo triggers + 7 Solo actions + reload persistence) -> Tier I Strike (Pause/1x/2x + 3.0s Emergency Reboot recovery under fire) -> Settlement rewards -> Genesis unlock (`5s` decode) -> Workshop equip -> Next run.
 
 ---
 

@@ -92,7 +92,7 @@ export class ProjectileManagerService {
               },
               hitFlash: 0.15,
               lastSeenPos: { ...projectile.position },
-              stateTimer: 0,
+              stateTimer: shouldReengage ? 0 : target.stateTimer,
               state: shouldReengage ? 'PURSUING' : target.state
             };
 
