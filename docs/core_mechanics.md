@@ -92,17 +92,18 @@ Forms apply a global multiplier to the final stats.
 
 *   **Scrap-Capacitor:** shieldCapacity: 50, regenRate: 2, energyCostPerRegen: 5, weight: 10
 
-### H. Semi-AI (The Brain - OPTIONAL, Milestone 2)
+### H. Semi-AI (The Brain - OPTIONAL)
 
-> **Solo MVP Scope:** Semi-AI hardware and Master/Slave Swarm Coordination are deferred to **Milestone 2 (Squad Mode)**. Solo MVP builds run as 1 autonomous unit using the Processor's internal `effectiveReactionTime`.
+Every Shuriken is assigned a `SquadRole`: `SOLO`, `MASTER`, or `SLAVE`. Only a Shuriken with an equipped Semi-AI can be designated as `MASTER`; a `MASTER` can link up to `4` `SLAVE` drones (all other unlocked bays). All unlocked Drone Bays auto-deploy together in Milestone 2.
 
-A Shuriken with an equipped Semi-AI is designated as a MASTER. A Shuriken without a Semi-AI is designated as SOLO unless slaved to a Master.
-
-*   **Scrap-Code "Feral":** reactionTimeMult: 0.85, iffAccuracy: 70, weight: 1
-*   **Aegis "Guardian":** reactionTimeMult: 0.90, iffAccuracy: 95, weight: 1
-*   **Swarm Coordination:** Masters manage SLAVE units. Slaves receive the Master's iffAccuracy and a 15% Latency reduction.
-*   **Processor Synergy:** Equipping a Semi-AI on a Shuriken provides a direct performance boost to the internal Processor, reducing its base reaction time.    
-*   **Operational Risk (Grace Period):** If a Master is destroyed, Slaves do NOT suffer an immediate permanent penalty. Instead, they enter a 5-second "Chaos Mode" (erratic movement, basic attacks only) before reverting to their internal base reaction time without the Master's buffs.
+*   **Scrap-Code "Feral":** `reactionTimeMult: 0.85`, `iffAccuracy: 70`, `weight: 1`
+*   **Aegis "Guardian":** `reactionTimeMult: 0.90`, `iffAccuracy: 95`, `weight: 1`
+*   **Processor Synergy:** Equipping a Semi-AI on a `MASTER` multiplies its internal Processor `effectiveReactionTime` by `semiAI.reactionTimeMult`.
+*   **Slave Latency Reduction:** Active linked `SLAVE` drones receive `slaveLatencyMult = 0.85` (`15%` latency reduction) on `effectiveReactionTime` while their `MASTER` is active (alive and not `WITHDRAWN`).
+*   **IFF Accuracy & `0.5s` Glitch Fallback:** Friendly fire is disabled. Whenever a `SLAVE` executes a Master-relayed command (`act_focus_master_target`), it rolls `u = random(0, 100)`:
+    *   If `u <= master.semiAI.iffAccuracy`: the `SLAVE` locks onto the `MASTER`'s active `targetId`.
+    *   If `u > master.semiAI.iffAccuracy`: the `SLAVE` enters `iffGlitchTimer = 0.5s` (`IFF_GLITCH_DURATION = 0.5`), holding current velocity to hesitate on target lock before falling back to the nearest valid enemy.
+*   **Operational Risk (`5.0s` Chaos Mode):** Triggered **only** when a `MASTER` is **destroyed** (`hp <= 0`). Linked `SLAVE` drones enter `chaosTimer = 5.0s` (`CHAOS_MODE_DURATION = 5.0`): erratic movement, Base AI attacks only, and both Gambits and Master buffs suspended. After `5.0s`, surviving Slaves revert to `SOLO` base stats. If a `MASTER` instead extracts via `WITHDRAWN`, linked Slaves cleanly revert to `SOLO` base stats without triggering Chaos Mode.
 
 
 3\. Deployment Constraints
@@ -188,8 +189,9 @@ _(Note: Unblocked, un-evaded hull hits always deal at least 1 point of damage to
 
 Combat uses a continuous real-time simulation loop driven by `deltaTime`.
 
-*   **Shuriken Reaction Time Scaling:** A Shuriken's `baseReactionTime` scales with inertia (Weight), acceleration, processing power (Processor Speed), and Semi-AI integration (Milestone 2; defaults to `1.0` in Solo MVP):
-    *   **Formula:** `effectiveReactionTime = baseReactionTime * (1.0 + (baseWeight / 250) - (acceleration / 1000)) / (1.0 + (processorSpeed / 20)) * semiAiMultiplier`
+*   **Shuriken Reaction Time Scaling:** A Shuriken's `baseReactionTime` scales with inertia (Weight), acceleration, processing power (Processor Speed), Semi-AI integration, and active Slave linking:
+    *   **Formula:** `effectiveReactionTime = baseReactionTime * (1.0 + (baseWeight / 250) - (acceleration / 1000)) / (1.0 + (processorSpeed / 20)) * semiAiMultiplier * slaveLatencyMult`
+    *   **Multipliers:** `semiAiMultiplier` is `semiAI.reactionTimeMult` for a `MASTER` (`1.0` otherwise); `slaveLatencyMult` is `0.85` for a `SLAVE` with an active `MASTER` (`1.0` otherwise).
     *   **Minimum Floor:** `effectiveReactionTime` cannot drop below `0.15 * baseReactionTime`.
 *   **Hostile Attack Speed (Tiered Cooldowns):** Hostile weapon cooldowns scale deterministically by Mission Tier:
     *   **Tier I (Low):** `2.0s` cooldown (`FIRE_RATE`).
@@ -244,6 +246,35 @@ Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCY
     *   `finalMaxHp = floor(template.stats.maxHp * tier.hpMult * runScale)`
     *   `finalMaxShields = floor(template.stats.maxShields * tier.shieldMult * runScale)`
 
+### 6.4 Multi-Enemy Tiered Wave Compositions & Wave Transitions
+
+`CombatStore` tracks `enemyEntities[]`, `currentWave`, and `totalWaves` across sequential waves:
+
+*   **Tiered Wave Compositions:**
+    *   **Tier I (Low):** `1` wave, `1–2` hostiles (primary template matching mission resistance + optional `SCYTHE_DRONE` escort).
+    *   **Tier II (Moderate):** `2` waves, `2` hostiles per wave (mixed resistance + support).
+    *   **Tier III (High):** `3` waves, `2–3` hostiles per wave (mixed Zenith squads including `PHALANX_TANK` / `EMP_WARDEN`).
+    *   **Tier IV (Extreme):** `3` waves, `3` hostiles per wave (elite mixed squads).
+*   **Wave-Clear Transition (`WAVE_TRANSITION_DURATION = 1.5s`):** When all `enemyEntities` in the current wave are defeated and `currentWave < totalWaves`:
+    1. Clear all stale projectiles.
+    2. Run a `1.5s` transition beat during which normal energy and shield regeneration tick.
+    3. Increment `currentWave` and spawn the next wave at far-edge arena slots.
+    4. Any `WITHDRAWN` player drones remain withdrawn for the remainder of the strike.
+*   **Multi-Wave Rewards:** Victory loot keeps the existing `tierMultiplier` formula (Section 6.2) unchanged. Defeat salvage scales with completed waves: `defeatWaveMult = 1 + (wavesCleared * 0.20)` (`WAVE_DEFEAT_SALVAGE_BONUS = 0.20`).
+
+### 6.5 Drone Bay 2–5 & Semi-AI Genesis Chamber Progression
+
+Hardware blueprints (`unlockedComponentIds`) are shared across all `1–5` Drone Bays in Milestone 2. Unlocking a bay auto-initializes that drone with the starter kit.
+
+| Project | Polymer | Scrap | Credits | Decode Timer | Prerequisites |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Drone Bay 2 | 100 | 140 | 250 | 8s | None |
+| Drone Bay 3 | 220 | 300 | 600 | 12s | Drone Bay 2 |
+| Drone Bay 4 | 420 | 560 | 1100 | 15s | Drone Bay 3 |
+| Drone Bay 5 | 750 | 950 | 2000 | 20s | Drone Bay 4 |
+| Scrap-Code "Feral" | 60 | 90 | 180 | 7s | Drone Bay 2 |
+| Aegis "Guardian" | 160 | 200 | 450 | 12s | Scrap-Code "Feral" + Cortex CPU |
+
 7\. Movement & Physics Logic (The Base AI & Gambit Overrides)
 -------------------------------------------------------------
 
@@ -279,9 +310,9 @@ Every trigger evaluates to a boolean (`true` / `false`). Sensor-gated triggers r
 *   **trig_flank_exposed** (Tactical: _Tactical: Flank Exposed_)
     *   **reqSensor:** Terahertz Array
     *   **logic:** Returns true if target is facing away from the drone (`dot(toDrone, targetForward) < 0`).
-*   **trig_ally_critical** (Tactical: _Ally: Critical_ — **Milestone 2: Squad Mode**)
+*   **trig_ally_critical** (Tactical: _Ally: Critical_)
     *   **reqSensor:** Radar Array
-    *   **logic:** Returns true if a nearby allied drone is below 30% HP.
+    *   **logic:** Returns true if any other active allied drone has `currentHp / maxHp < 0.30`.
 
 ### 7.2 Actions (THEN Components)
 
@@ -296,7 +327,7 @@ Actions override Base AI steering or grant defensive status effects upon activat
 | `act_evasive_orbit` | Execute: Evasive Orbit | 0 | 1.8s | 3.0s | Orbits target at `~130u` radius with sinusoidal weave and grants `+0.25` evasion bonus (max `0.75`). |
 | `act_intercept_target` | Execute: Intercept | 0 | 1.5s | 2.5s | Steers at `1.15x` maxSpeed toward predicted target trajectory (`pos + vel * clamp(dist / maxSpeed, 0.1, 1.0)`). |
 | `act_shield_flare` | Execute: Shield Flare | 40 | 1.5s | 6.0s | Grants `1.5s` `damageImmunityTimer` (blocks all incoming damage and EMP stun) while Base AI steers normally. |
-| `act_focus_master_target` | Execute: Focus Fire *(Milestone 2)* | 0 | — | — | Deferred to Milestone 2 Squad Mode. Targets Swarm Master's active target. |
+| `act_focus_master_target` | Execute: Focus Fire | 0 | 1.5s | 2.0s | Valid only for `SLAVE` when linked `MASTER` has an active target. Performs `iffAccuracy` roll (`0.5s` glitch + nearest-enemy fallback on failure) and pursues at `1.15x` maxSpeed. Skips to next Gambit slot on `SOLO`/`MASTER` or if Master has no lock. |
 
 
 8\. 2D Combat Arena: Spatial Mechanics & Math
@@ -397,12 +428,15 @@ When LOS to the enemy is lost, drones transition to `SEARCHING` to handle the "C
 3.  **360-Degree Scan (Dog Sniffing):** Upon arrival (within 5 units), if the target is still not visible, the unit performs a 360-degree rotation in place for 2 seconds to sweep its sensors.
 4.  **Memory Expiry:** After `SEARCH_TOTAL_TIME = 3` seconds of search activity, `lastSeenPos` is cleared and the drone falls back to `PATROLLING`.
 
-### 8.9 Emergency Withdrawal (Milestone 2: Squad Mode)
+### 8.9 Emergency Withdrawal (Squad-Only)
 
-> **Solo MVP Scope:** Automatic `< 20%` HP withdrawal is disabled in Solo MVP so the sole active drone fights to `0 HP` under player Gambit programming (e.g., `trig_self_hull_critical -> act_evasive_orbit` or `act_take_cover`). Automatic withdrawal returns in **Milestone 2 (Squad Mode)** to preserve multi-drone hardware.
+Automatic emergency withdrawal preserves multi-drone hardware during squad deployments while forcing the final active drone to fight to `0 HP` under player Gambits.
 
-1.  **Trigger (M2):** `currentHP < maxHP * 0.2` (below 20%) for human resistance drones when fielding a squad.
-2.  **Behavior (M2):** `state = FLEEING`. Drone moves to the furthest possible arena boundary away from the highest density of enemies.
+1.  **Trigger:** `currentHp / maxHp < 0.20` (`WITHDRAWAL_HP_THRESHOLD = 0.20`) AND `activePlayerDrones >= 2` (where active = alive and not `WITHDRAWN`). The last active drone never auto-withdraws.
+2.  **Behavior:** `state = FLEEING`. The drone moves at `1.20x` `maxSpeed` (`FLEE_SPEED_MULT = 1.20`) toward the furthest arena boundary away from the enemy centroid.
+3.  **Extraction:** Upon reaching within `30` units (`WITHDRAWAL_EDGE_RADIUS = 30`) of any arena boundary, the drone transitions to `WITHDRAWN`, becoming immune to targeting and collisions and remaining out for the rest of the strike.
+4.  **Defeat Condition:** Defeat occurs when `activePlayerDrones === 0`.
+5.  **Master Interaction:** A withdrawing `MASTER` cleanly reverts linked `SLAVE` drones to `SOLO` without triggering `5.0s` Chaos Mode.
 
 ### 8.10 Ranged Combat & Projectiles
 
@@ -425,12 +459,13 @@ Zenith hostiles utilize ranged attacks to suppress drones.
 
 Battle state is managed via an Angular-based centralized CombatStore (NgRx SignalStore). A dedicated CombatEngineService loops every tick, routing data through specialized immutable services (`SensorService`, `EnergyShieldService`, `RoutineService`, `BaseAIService`, `SteeringService`, `MovementPhysicsService`, `CollisionResolverService`, `ProjectileManagerService`) before patching the CombatStore.
 
-*   **Signals:** `enemyEntity`, `squadStatuses` (HP/Shield/Energy/State/ActiveGambit), `logs`, `simulationSpeed`.
+*   **Signals:** `enemyEntities[]`, `currentWave`, `totalWaves`, `squadStatuses` (HP/Shield/Energy/State/Role/ActiveGambit), `logs`, `simulationSpeed`.
 *   **Tactical Monitor**: Health and Shield bars are **not** rendered on the arena floor; telemetry lives in `CombatTelemetryPanel` to preserve visual clarity during high-intensity combat.
 *   **Log Event Examples:**
     *   **Gambit Trigger:** `[GAMBIT] EntityName triggered Execute: Hit & Run.`
     *   **State Transitions:** `[STATE] EntityName: NEW_STATE`
     *   **Firing:** `[COMBAT] [HOSTILE] EntityName fired ENERGY projectile at TargetName.`
+    *   **Swarm Coordination:** `[SWARM] EntityName: IFF Glitch (0.5s fallback).`, `[SWARM] EntityName: Chaos Mode (5.0s).`, `[SWARM] EntityName: Withdrawn.`
 
 ### 8.12 Reactive Awareness (Damage Registry)
 

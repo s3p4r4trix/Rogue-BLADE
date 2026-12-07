@@ -21,11 +21,11 @@ This document tracks unfinished development milestones and the locked baseline c
 - **Squad-Only Emergency Withdrawal:** Automatic `< 20%` HP `FLEEING` -> `WITHDRAWN` triggers only while `>= 2` active player drones remain; the last active drone fights to `0 HP` under player Gambits. Withdrawn drones exit safely at the arena edge; defeat occurs at `0` active drones.
 
 ### Wave 1: SSoT & Mechanics Documentation
-- [ ] Document `iffAccuracy` roll & `0.5s` glitch/fallback formula in `docs/core_mechanics.md`.
-- [ ] Document `enemyEntities[]` tiered wave compositions (Tier I–IV) and wave-clear transition rules in `docs/core_mechanics.md`.
-- [ ] Document squad-only `< 20%` HP `FLEEING` -> `WITHDRAWN` condition and edge extraction radius in `docs/core_mechanics.md`.
-- [ ] Finalize `trig_ally_critical`, `act_focus_master_target`, Semi-AI Master/Slave linking, `15%` slave latency reduction, and `5s` Chaos Mode specs in `docs/core_mechanics.md` and `docs/game_design.md`.
-- [ ] Document Drone Bay 2–5 sequential unlock costs (Credits/Polymer/Scrap) and Genesis decode timers.
+- [x] Document `iffAccuracy` roll & `0.5s` glitch/fallback formula in `docs/core_mechanics.md`.
+- [x] Document `enemyEntities[]` tiered wave compositions (Tier I–IV) and wave-clear transition rules in `docs/core_mechanics.md`.
+- [x] Document squad-only `< 20%` HP `FLEEING` -> `WITHDRAWN` condition and edge extraction radius in `docs/core_mechanics.md`.
+- [x] Finalize `trig_ally_critical`, `act_focus_master_target`, Semi-AI Master/Slave linking, `15%` slave latency reduction, and `5s` Chaos Mode specs in `docs/core_mechanics.md` and `docs/game_design.md`.
+- [x] Document Drone Bay 2–5 sequential unlock costs (Credits/Polymer/Scrap) and Genesis decode timers.
 
 ### Wave 2: Domain Models, Data & Research Service Refactor
 - [ ] Split `src/app/services/research.service.ts` (currently 491L) by extracting static research catalog entries into a dedicated data module so all files stay well under `500L`.

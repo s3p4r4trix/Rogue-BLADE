@@ -150,9 +150,9 @@ Every trigger evaluates to a boolean (`true` / `false`). Many triggers remain lo
 *   **trig_flank_exposed** (Designation: `Tactical: Flank Exposed`)
     *   `reqSensor`: Terahertz Array
     *   `logic`: Returns true if the drone is behind the target's facing direction (`dot < 0`).
-*   **trig_ally_critical** (Designation: `Ally: Critical` — *Milestone 2: Squad Mode*)
+*   **trig_ally_critical** (Designation: `Ally: Critical`)
     *   `reqSensor`: Radar Array
-    *   `logic`: Returns true if an allied drone is below 30% HP.
+    *   `logic`: Returns true if any other active allied drone is below 30% HP.
 
 ## 5.2 Actions (THEN Components)
 
@@ -172,8 +172,8 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
     *   `behavior`: Moves at `1.15x` maxSpeed toward predicted target trajectory.
 *   **act_shield_flare** (Designation: `Execute: Shield Flare`, Energy: `40`)
     *   `behavior`: Overloads shields to grant `1.5s` damage and EMP stun immunity while normal movement continues.
-*   **act_focus_master_target** (Designation: `Execute: Focus Fire` — *Milestone 2: Squad Mode*, Energy: `0`)
-    *   `behavior`: Targets the same entity currently engaged by the Swarm Master.
+*   **act_focus_master_target** (Designation: `Execute: Focus Fire`, Energy: `0`)
+    *   `behavior`: Targets the same entity currently engaged by the Swarm Master (`iffAccuracy` roll; `0.5s` hesitation and nearest-enemy fallback on failure). Skips if `SOLO`/`MASTER` or Master has no lock.
 
 # 6.  Hardware System
 
@@ -196,8 +196,8 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 
 ## 6.4 Semi-AI (The Brain - OPTIONAL)
 
-*   **Master Status**: Equipping a Semi-AI makes the Shuriken a Swarm Master.
-*   **Slave Management**: Masters can be linked to other "Dumb" Shurikens (Slaves).
+*   **Master Status**: Equipping a Semi-AI allows a Shuriken to become a Swarm Master (`MASTER`).
+*   **Slave Management**: A Master links up to 4 other drones (`SLAVE`), granting a `15%` latency reduction and `iffAccuracy` command reliability (no friendly fire). Destroying a Master triggers `5s` Chaos Mode on linked Slaves before they revert to `SOLO`.
 
 ## 6.5 Sensors (Unlocking Triggers)
 
@@ -260,7 +260,7 @@ These are the core spatial behaviors mapped to existing GDD actions:
     *   **Glancing Blows**: If a drone collides with an enemy without reaching strike velocity, it deals a low-damage "Glancing Blow" and deflects outward at reduced speed, preventing "sticky" movement while ensuring continuous damage output.
 *   **Steering & Obstacle Avoidance (Wall-Sliding)**: Navigation and Vision are strictly separated.Units project a dynamic set of feelers whose length scales with speed. When a feelerhits an AABB, vector projection allows the drone to slide elegantly parallel to theobstacle rather than bouncing off it.
 *   **Retreat & Regroup (Repositioning)**: Drone flies directly away from the target until it reaches a distance of at least 150px or 1.0 seconds have passed. This "Boom-and-Zoom" phase provides a long runway to build up maximum strike velocity before turning back for another pass.
-*   **Flee (Emergency Withdrawal)**: Triggered when HP drops below 20%.
+*   **Flee (Emergency Withdrawal)**: Triggered when HP drops below 20% while `>= 2` active player drones remain; unit moves at `1.20x` speed to the arena edge (`WITHDRAWN`). The last active drone fights to `0 HP`.
 *   **Search (LOS Lost)**: When an enemy disappears behind cover, the drone/unit navigates to its last-seen position at full speed. Upon arrival (within 5 units), it performs a 2-second, 360-degree sensor sweep ("dog sniffing"). The `lastSeenPos` memory persists for 3.0 seconds total before the unit resets to its idle patrol routine.
 *   **Patrol (Idle Movement)**: When no target is known, unit moves between random waypoints.
 
