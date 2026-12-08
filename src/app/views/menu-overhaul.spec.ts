@@ -7,6 +7,7 @@ import { ResearchService } from '../services/research.service';
 import { WorkshopStore } from '../services/workshop.store';
 import { GenesisChamber } from './genesis-chamber';
 import { Hub } from './hub';
+import { LiberationStrike } from './liberation-strike';
 
 describe('Base next step', () => {
   beforeEach(async () => {
@@ -19,10 +20,11 @@ describe('Base next step', () => {
   });
 
   /**
-   * WHY: A drone with no gambits cannot be marked ready, so the Base screen must send the
-   * player to Gambits rather than recommending a mission they cannot meaningfully run.
+   * WHY: A drone with no gambits still deploys and fights on the documented Base AI
+   * (core_mechanics §3, §7). The Base screen must not block the player behind a gambit, but it
+   * should still offer Gambits as a lighter follow-up so default-only drones are a choice.
    */
-  it('points to Gambits when the active drone has no rules', () => {
+  it('keeps recommending a mission and offers Gambits when the active drone has no rules', () => {
     const workshop = TestBed.inject(WorkshopStore);
     while (workshop.routines().length > 0) {
       workshop.removeRoutine(0);
@@ -31,8 +33,25 @@ describe('Base next step', () => {
     fixture.detectChanges();
     const step = fixture.nativeElement.querySelector('[data-testid="hub-next-step"]') as HTMLElement;
     const action = fixture.nativeElement.querySelector('[data-testid="hub-next-step-action"]') as HTMLAnchorElement;
-    expect(step.textContent).toContain('a gambit');
-    expect(action.getAttribute('href')).toBe('/routine');
+    const secondary = fixture.nativeElement.querySelector('[data-testid="hub-next-step-secondary"]') as HTMLAnchorElement;
+    expect(step.textContent).toContain('default behavior only');
+    expect(action.getAttribute('href')).toBe('/liberation');
+    expect(secondary.getAttribute('href')).toBe('/routine');
+    expect(secondary.textContent).toContain('a gambit');
+  });
+
+  /**
+   * WHY: A broken build is the one thing that keeps a drone home. With a single bay and a broken
+   * build no drone can deploy, so the Base screen must send the player to the Workshop.
+   */
+  it('points to the Workshop when the only drone has a broken build', () => {
+    const workshop = TestBed.inject(WorkshopStore);
+    workshop.equipComponent(workshop.activeShuriken().id, 'engine', null);
+    const fixture = TestBed.createComponent(Hub);
+    fixture.detectChanges();
+    const action = fixture.nativeElement.querySelector('[data-testid="hub-next-step-action"]') as HTMLAnchorElement;
+    expect(action.getAttribute('href')).toBe('/hardware');
+    expect(fixture.nativeElement.querySelector('[data-testid="hub-next-step-secondary"]')).toBeNull();
   });
 
   /**
@@ -45,6 +64,58 @@ describe('Base next step', () => {
     const action = fixture.nativeElement.querySelector('[data-testid="hub-next-step-action"]') as HTMLAnchorElement;
     expect(action.textContent).toContain('Choose a mission');
     expect(action.getAttribute('href')).toBe('/liberation');
+  });
+});
+
+describe('Missions squad readiness', () => {
+  beforeEach(async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [LiberationStrike],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    TestBed.inject(WorkshopStore).resetWorkshop();
+  });
+
+  function renderMissions(): HTMLElement {
+    const fixture = TestBed.createComponent(LiberationStrike);
+    fixture.detectChanges();
+    const contract = fixture.nativeElement.querySelector('[role="radio"]') as HTMLButtonElement;
+    contract.click();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  /**
+   * WHY: CombatArena deploys every drone with a valid build (core_mechanics §3). If Missions
+   * called a gambit-less drone "Not ready" and blocked launch, the screen would disagree with
+   * what actually deploys. It must say Ready, show the soft default-behavior note, and allow launch.
+   */
+  it('treats a valid build without gambits as ready with a default-behavior note', () => {
+    const workshop = TestBed.inject(WorkshopStore);
+    while (workshop.routines().length > 0) {
+      workshop.removeRoutine(0);
+    }
+    const root = renderMissions();
+    expect(root.querySelector('[data-testid="preflight-readiness"]')?.textContent).toContain('Ready');
+    expect(root.querySelector('[data-testid="preflight-readiness"]')?.textContent).not.toContain('Not ready');
+    expect(root.querySelector('[data-testid="preflight-default-behavior"]')?.textContent).toContain('Default behavior only');
+    const deploy = root.querySelector('[data-testid="deploy-strike"]') as HTMLButtonElement;
+    expect(deploy.disabled).toBe(false);
+  });
+
+  /**
+   * WHY: A broken build is the only thing that keeps a drone home. With one bay and a missing
+   * engine nothing can deploy, so launch must stay disabled and the reason must be shown.
+   */
+  it('blocks launch when the only drone has a broken build', () => {
+    const workshop = TestBed.inject(WorkshopStore);
+    workshop.equipComponent(workshop.activeShuriken().id, 'engine', null);
+    const root = renderMissions();
+    expect(root.querySelector('[data-testid="preflight-readiness"]')?.textContent).toContain('Not ready');
+    expect(root.querySelector('[data-testid="preflight-default-behavior"]')).toBeNull();
+    const deploy = root.querySelector('[data-testid="deploy-strike"]') as HTMLButtonElement;
+    expect(deploy.disabled).toBe(true);
   });
 });
 

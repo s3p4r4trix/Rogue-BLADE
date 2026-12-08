@@ -4,7 +4,7 @@ The Missions room (route `/liberation`, eyebrow `Liberation Strike`) lets a play
 
 ## Sub-features
 
-- `strike-contract-select` shows contract cards as radio buttons under `1 · Choose a contract` (`aria-checked`, `Selected` badge), squad readiness under `2 · Check your squad` (`Ready` / `Not ready` plus the reason), and enables `Deploy to <contract name>` (`data-testid="deploy-strike"`) once a contract is chosen. On phones the deploy button docks above the tab bar after selection.
+- `strike-contract-select` shows contract cards as radio buttons under `1 · Choose a contract` (`aria-checked`, `Selected` badge), squad readiness under `2 · Check your squad` (`Ready` for any valid build, `Not ready` plus the build problem otherwise; a Ready drone with zero gambits also shows `Default behavior only. Add a gambit to control how it fights.`), and enables `Deploy to <contract name>` (`data-testid="deploy-strike"`) once a contract is chosen. On phones the deploy button docks above the tab bar after selection.
 - `strike-arena-controls` renders the 800x800 Three.js 3D Isometric Arena on `/strike-report` with `WAVE X/Y` and `SQUAD x/y` HUD chips, and toggles `SPEED: 1X`/`2X`, `CAM: ISO`/`TOP`, `OVERLAYS: OFF`/`ON`, and `PAUSE`/`RESUME`.
 - `strike-wave-telemetry` shows compact `Hostile Targets` (`H1`–`H3`) and `Squad Vitals` (`B1`–`B5`, role, HP/SH/EN) plus timestamped combat logs in Tactical Telemetry.
 - `strike-settlement-salvage` settles victory or `RETREAT` into the post-battle Settlement card (`Squad Hull:`, `Waves:`, and `Squad Outcome` rows) and persists earned Credits/Scrap in TopBar and `rogueBlade_resources`.

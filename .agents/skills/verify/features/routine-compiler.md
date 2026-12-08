@@ -13,7 +13,7 @@ The Gambits room (route `/routine`, eyebrow `Rogue OS`) lets a player pick a dro
 ## How to get to it (user POV)
 
 - Click `Gambits` in the top-bar navigation (desktop) or the bottom tab bar (phone).
-- Click the `Gambits` room card on `/hub`, or `Open Gambits` on the hub's `Next step` banner when a drone has no rules.
+- Click the `Gambits` room card on `/hub`, or `Give <drone> a gambit` under the hub's `Next step` banner when a drone has no rules (the drone still counts as ready and runs default behavior).
 - Click `Edit gambits` under a drone in `/liberation`.
 
 ## Driving it with browser

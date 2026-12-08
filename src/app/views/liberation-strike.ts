@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { MissionContract } from '../models/mission-model';
+import { STATUS_TONE_BADGE_CLASSES } from '../models/availability.model';
 import { CombatAudioService } from '../services/combat-audio.service';
 import { MissionStore } from '../services/mission.store';
 import { PlayerStore } from '../services/player.store';
@@ -113,13 +114,17 @@ import { PageHeader } from '../components/page-header';
                       <span class="font-semibold text-white truncate">{{ status.shuriken.name }}</span>
                       <span data-testid="preflight-role" class="text-xs text-slate-400 shrink-0">{{ roleShortLabel[status.shuriken.coordinationMode] }}</span>
                     </div>
-                    <span class="sx-chip shrink-0"
-                          [ngClass]="status.isFit ? 'text-emerald-300 border-emerald-600 bg-emerald-950/50' : 'text-rose-300 border-rose-600 bg-rose-950/40'">
+                    <span data-testid="preflight-readiness" class="sx-chip shrink-0"
+                          [ngClass]="status.isFit ? readyBadgeClasses : notReadyBadgeClasses">
                       {{ status.isFit ? 'Ready' : 'Not ready' }}
                     </span>
                   </div>
                   @if (status.problem; as problem) {
                     <p class="text-sm text-rose-200">{{ problem }}</p>
+                  } @else if (status.validRoutines === 0) {
+                    <p data-testid="preflight-default-behavior" class="text-sm text-slate-400">
+                      Default behavior only. Add a gambit to control how it fights.
+                    </p>
                   }
                   <div class="flex gap-3 text-sm">
                     <button type="button" (click)="configureShuriken(status.shuriken.id)" class="text-emerald-300 underline hover:text-emerald-200">Edit gambits</button>
@@ -170,6 +175,9 @@ export class LiberationStrike {
 
   protected readonly maxWeight = COMBAT_CONFIG.PHYSICS.MAX_DEPLOYABLE_WEIGHT;
   protected readonly roleShortLabel = SQUAD_ROLE_SHORT_LABEL;
+  /** Readiness chips reuse the shared status tones: success for ready, danger for a build problem. */
+  protected readonly readyBadgeClasses = STATUS_TONE_BADGE_CLASSES.success;
+  protected readonly notReadyBadgeClasses = STATUS_TONE_BADGE_CLASSES.danger;
 
   readonly availableContracts = this.missionStore.availableContracts;
   readonly selectedContract = signal<MissionContract | null>(null);
@@ -182,13 +190,11 @@ export class LiberationStrike {
       const routines = routinesMap[shuriken.id] || [];
       const validRoutines = this.statsService.filterValidRoutines(shuriken, routines).length;
       const stats = this.statsService.calculateStats(shuriken, { fleet: shurikens });
-      const isFit = validRoutines > 0 && stats.isDeployable;
-      // The first blocking reason, in plain words, so "Not ready" always says what to fix.
-      const problem = !stats.isDeployable
-        ? (stats.validationErrors[0] ?? 'Build is not flight ready.')
-        : validRoutines === 0
-          ? 'No working gambits. Add at least one rule.'
-          : null;
+      // Ready mirrors who CombatArena deploys (core_mechanics §3): a valid build is enough. A drone
+      // without gambits still fights on the documented Base AI, so it gets a soft note, not a block.
+      const isFit = stats.isDeployable;
+      // The blocking reason, in plain words, so "Not ready" always says what to fix.
+      const problem = stats.isDeployable ? null : (stats.validationErrors[0] ?? 'Build is not flight ready.');
 
       return { shuriken, validRoutines, weight: stats.weight, isFit, isDeployable: stats.isDeployable, problem };
     });
@@ -207,8 +213,7 @@ export class LiberationStrike {
     if (!this.selectedContract()) {
       return { text: 'Choose a contract to deploy.', isProblem: false };
     }
-    // CombatArena deploys every drone with a valid build, gambits or not, so count those.
-    const deployCount = this.swarmStatus().filter((status) => status.isDeployable).length;
+    const deployCount = this.swarmStatus().filter((status) => status.isFit).length;
     return {
       text: `${deployCount} drone${deployCount === 1 ? '' : 's'} will deploy. Drones with a build problem stay home.`,
       isProblem: false,

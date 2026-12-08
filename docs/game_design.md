@@ -117,6 +117,8 @@ Hardware components function similarly to gear in Action RPGs (like Diablo).This
 
 *   **The Base AI (Hidden Default)**: Before any gambit slots are evaluated, every Shuriken runs a hidden state machine loop (Patrolling -> Pursuing -> Striking -> Fly-by Deflection -> Searching -> Shooting -> Engaging). The drone is fully functional _without_ player programming.
 
+*   **Deploy Readiness**: A drone is *Ready* when its build is valid (`core_mechanics.md` §3: all mandatory slots filled, weight `< 1000`). Gambits are not required: a drone with zero valid gambits still deploys and fights on the Base AI, and the UI marks it with a soft *Default behavior only* note instead of blocking it. Launch requires at least one Ready drone; drones with a build problem stay home.
+
 *   **The Override Principle**: The Slot-based Gambit System acts as an override mechanismto interrupt this Base AI. This creates specialized archetypes.
     *   Example "Dagger": IF Self: Energy Low -> THEN Evasive Maneuver.
     *   Example "Sphere": IF Self: Incoming Fire -> THEN Kinetic Ram.

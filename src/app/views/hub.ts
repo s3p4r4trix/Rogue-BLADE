@@ -16,6 +16,8 @@ interface HubNextStep {
   readonly path: string;
   readonly actionLabel: string;
   readonly isBlocker: boolean;
+  /** Optional lighter follow-up, e.g. giving a gambit-less drone rules. Never blocks launch. */
+  readonly secondaryAction?: { readonly path: string; readonly label: string };
 }
 
 interface HubRoomCard {
@@ -54,11 +56,20 @@ interface HubRoomCard {
             <h2 class="mt-1 text-lg font-semibold text-white">{{ step.title }}</h2>
             <p class="mt-0.5 text-sm text-slate-300">{{ step.detail }}</p>
           </div>
-          <a [routerLink]="step.path"
-             data-testid="hub-next-step-action"
-             class="sx-btn shrink-0 inline-flex items-center justify-center min-h-[44px] px-5 text-sm font-semibold border bg-emerald-500 text-black border-emerald-400 hover:bg-emerald-400">
-            {{ step.actionLabel }}
-          </a>
+          <div class="flex flex-col sm:items-end gap-2 shrink-0">
+            <a [routerLink]="step.path"
+               data-testid="hub-next-step-action"
+               class="sx-btn inline-flex items-center justify-center min-h-[44px] px-5 text-sm font-semibold border bg-emerald-500 text-black border-emerald-400 hover:bg-emerald-400">
+              {{ step.actionLabel }}
+            </a>
+            @if (step.secondaryAction; as secondary) {
+              <a [routerLink]="secondary.path"
+                 data-testid="hub-next-step-secondary"
+                 class="text-sm text-emerald-300 underline hover:text-emerald-200 min-h-[44px] inline-flex items-center justify-center">
+                {{ secondary.label }}
+              </a>
+            }
+          </div>
         </section>
 
         <!-- Room cards: one purpose line and one status line each -->
@@ -115,7 +126,8 @@ export class Hub {
   });
 
   private readonly readyDroneCount = computed(
-    () => this.droneReadiness().filter((drone) => !drone.buildProblem && drone.validGambitCount > 0).length,
+    // Ready matches who CombatArena deploys (core_mechanics §3): a valid build, gambits or not.
+    () => this.droneReadiness().filter((drone) => !drone.buildProblem).length,
   );
 
   private readonly activeResearch = computed(() => {
@@ -125,8 +137,9 @@ export class Hub {
 
   /**
    * Picks the single recommended action. WHY: the old hub showed four equal portals covered in
-   * counters and never said what to do. Order: a broken build blocks everything, then a drone
-   * with no gambits (it cannot deploy), otherwise the squad is ready for a mission.
+   * counters and never said what to do. Order: a broken build first (that drone stays home, and
+   * it blocks launch when no drone can deploy), then a drone with no gambits as a soft hint (it
+   * still deploys on the Base AI, so it never blocks), otherwise the squad is ready for a mission.
    */
   readonly nextStep = computed<HubNextStep>(() => {
     const readiness = this.droneReadiness();
@@ -134,25 +147,29 @@ export class Hub {
     if (brokenBuild) {
       return {
         title: `Fix ${brokenBuild.name}'s build`,
-        detail: brokenBuild.buildProblem!,
+        detail: this.readyDroneCount() === 0
+          ? brokenBuild.buildProblem!
+          : `${brokenBuild.buildProblem!} It stays home until fixed.`,
         path: '/hardware',
         actionLabel: 'Open Workshop',
-        isBlocker: true,
+        isBlocker: this.readyDroneCount() === 0,
       };
     }
+    const readyLine = `${this.readyDroneCount()} drone${this.readyDroneCount() === 1 ? '' : 's'} ready to deploy.`;
     const withoutGambits = readiness.find((drone) => drone.validGambitCount === 0);
     if (withoutGambits) {
       return {
-        title: `Give ${withoutGambits.name} a gambit`,
-        detail: 'A drone needs at least one working IF / THEN rule before it can deploy.',
-        path: '/routine',
-        actionLabel: 'Open Gambits',
-        isBlocker: true,
+        title: 'Your squad is ready',
+        detail: `${readyLine} ${withoutGambits.name} has no gambits and will use default behavior only.`,
+        path: '/liberation',
+        actionLabel: 'Choose a mission',
+        isBlocker: false,
+        secondaryAction: { path: '/routine', label: `Give ${withoutGambits.name} a gambit` },
       };
     }
     return {
       title: 'Your squad is ready',
-      detail: `${this.readyDroneCount()} drone${this.readyDroneCount() === 1 ? '' : 's'} ready to deploy. Pick a mission to earn resources.`,
+      detail: `${readyLine} Pick a mission to earn resources.`,
       path: '/liberation',
       actionLabel: 'Choose a mission',
       isBlocker: false,
