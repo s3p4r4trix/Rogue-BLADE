@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { ComputedShurikenStats } from '../services/shuriken-stats.service';
+import { computeStatDeltas } from './part-swap-preview.utils';
+
+const BASE_STATS: ComputedShurikenStats = {
+  maxHp: 100,
+  maxShields: 0,
+  shieldRegenRate: 0,
+  shieldEnergyCostPerRegen: 0,
+  armorValue: 5,
+  evasionRate: 0.05,
+  stealthValue: 10,
+  weight: 200,
+  topSpeed: 340,
+  acceleration: 620,
+  maxEnergy: 100,
+  energyRegen: 10,
+  energyDrain: 3,
+  bladeEnergyCost: 0,
+  baseDamage: 20,
+  damageType: 'KINETIC',
+  critChance: 0.05,
+  critMultiplier: 1.5,
+  sensorRange: 300,
+  canBypassObstacleLOS: false,
+  routineCapacity: 2,
+  effectiveReactionTime: 0.5,
+  isDeployable: true,
+  validationErrors: [],
+};
+
+describe('computeStatDeltas', () => {
+  /**
+   * WHY: Comparing the equipped part with itself must show "No stat change", not a row of
+   * "+0" chips. Identical builds must produce no deltas at all.
+   */
+  it('returns no deltas for identical stats', () => {
+    expect(computeStatDeltas(BASE_STATS, { ...BASE_STATS })).toEqual([]);
+  });
+
+  /**
+   * WHY: Chips must read like the Stats panel rows they change: signed numbers in the panel's
+   * units, with percent stats shown in points, and a true minus sign for losses.
+   */
+  it('formats signed changes in Stats panel units', () => {
+    const deltas = computeStatDeltas(BASE_STATS, {
+      ...BASE_STATS,
+      maxHp: 112,
+      topSpeed: 310,
+      evasionRate: 0.15,
+      sensorRange: 350,
+    });
+    expect(deltas.map((delta) => delta.text)).toEqual(['+12 HP', '+10% evasion', '−30 u/s', '+50u range']);
+  });
+
+  /**
+   * WHY: More weight and slower reaction are losses even though the numbers go up. A chip that
+   * showed "+15 kg" in the improvement color would mislead the player into a heavier build.
+   */
+  it('treats higher weight and higher reaction time as worse', () => {
+    const deltas = computeStatDeltas(BASE_STATS, { ...BASE_STATS, weight: 216.5, effectiveReactionTime: 0.45 });
+    const weight = deltas.find((delta) => delta.key === 'weight')!;
+    // Weight keeps one decimal, like the Stats panel's "54.5 kg".
+    expect(weight.text).toBe('+16.5 kg');
+    const reaction = deltas.find((delta) => delta.key === 'effectiveReactionTime')!;
+    expect(weight.isImprovement).toBe(false);
+    expect(reaction.text).toBe('−0.05s reaction');
+    expect(reaction.isImprovement).toBe(true);
+  });
+
+  /**
+   * WHY: Floating-point noise (0.1 + 0.2 style drift in derived stats) must not surface as
+   * "+0 HP" or "−0.00s" chips. Changes below display precision are dropped.
+   */
+  it('drops changes that round to zero at display precision', () => {
+    const deltas = computeStatDeltas(BASE_STATS, {
+      ...BASE_STATS,
+      maxHp: 100.0000001,
+      effectiveReactionTime: 0.5 + 1 / 3000,
+    });
+    expect(deltas).toEqual([]);
+  });
+
+  /**
+   * WHY: Net energy is what the Stats panel shows, so a reactor that raises regen and an engine
+   * that raises drain by the same amount must cancel out rather than show two chips.
+   */
+  it('previews net energy rather than regen and drain separately', () => {
+    expect(computeStatDeltas(BASE_STATS, { ...BASE_STATS, energyRegen: 15, energyDrain: 8 })).toEqual([]);
+    const deltas = computeStatDeltas(BASE_STATS, { ...BASE_STATS, energyDrain: 10 });
+    expect(deltas.map((delta) => delta.text)).toEqual(['−7 EU/s']);
+  });
+
+  /**
+   * WHY: A broken candidate build can yield NaN or Infinity in derived stats. Those must never
+   * render as "NaN" chips; the picker shows "Cannot deploy" instead.
+   */
+  it('ignores non-finite values', () => {
+    expect(computeStatDeltas(BASE_STATS, { ...BASE_STATS, topSpeed: Number.NaN, maxHp: Number.POSITIVE_INFINITY })).toEqual([]);
+  });
+});

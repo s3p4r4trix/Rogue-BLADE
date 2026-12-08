@@ -6,22 +6,50 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   viewChild
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DroneDiagnosticsPanel } from '../components/drone-diagnostics-panel';
+import { PartPickerOption, PartSlotPicker } from '../components/part-slot-picker';
 import { PageHeader } from '../components/page-header';
 import { DroneTurntableComponent } from '../components/drone-turntable';
 import { SquadBayControls } from '../components/squad-bay-controls';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
-import { CyberOption, FormDesign, Shuriken } from '../models/hardware-model';
+import { FormDesign, Shuriken } from '../models/hardware-model';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
+import { computeStatDeltas } from '../utils/part-swap-preview.utils';
+
+/** Shuriken slots edited through the part pickers (chassis and AI module have their own controls). */
+type PartSlotKey = 'engine' | 'hull' | 'blade' | 'energyCell' | 'reactor' | 'processor' | 'sensor' | 'shield';
+
+interface PartSlotDefinition {
+  readonly key: PartSlotKey;
+  /** Kebab-case key kept from the old selects so `#slot-*` IDs and test hooks stay stable. */
+  readonly slotId: string;
+  readonly label: string;
+  readonly inventoryKey: 'engines' | 'hulls' | 'blades' | 'energyCells' | 'reactors' | 'processors' | 'sensors' | 'shields';
+  /** Only the shield slot may be empty (core_mechanics §3 lists every other slot as mandatory). */
+  readonly allowsNone: boolean;
+}
+
+/** Display order of the part slots, matching the previous dropdown grid. */
+const PART_SLOTS: readonly PartSlotDefinition[] = [
+  { key: 'engine', slotId: 'engine', label: 'Engine', inventoryKey: 'engines', allowsNone: false },
+  { key: 'hull', slotId: 'hull', label: 'Hull', inventoryKey: 'hulls', allowsNone: false },
+  { key: 'blade', slotId: 'blade', label: 'Blade', inventoryKey: 'blades', allowsNone: false },
+  { key: 'energyCell', slotId: 'energy-cell', label: 'Energy Cell', inventoryKey: 'energyCells', allowsNone: false },
+  { key: 'reactor', slotId: 'reactor', label: 'Reactor', inventoryKey: 'reactors', allowsNone: false },
+  { key: 'processor', slotId: 'processor', label: 'Processor', inventoryKey: 'processors', allowsNone: false },
+  { key: 'sensor', slotId: 'sensor', label: 'Sensor', inventoryKey: 'sensors', allowsNone: false },
+  { key: 'shield', slotId: 'shield', label: 'Shield', inventoryKey: 'shields', allowsNone: true },
+];
 
 @Component({
   selector: 'app-hardware-workshop',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageHeader, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls],
+  imports: [CommonModule, RouterLink, PageHeader, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls, PartSlotPicker],
   template: `
     <div class="substrata-room-stage sx-accent-cyan text-cyan-100 p-4 sm:p-6">
       <div class="substrata-room-backdrop"
@@ -148,102 +176,18 @@ import { WorkshopStore } from '../services/workshop.store';
             <!-- Part pickers -->
             <div class="space-y-3">
             <h2 class="sx-title text-sm text-cyan-300">Parts</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
-              <div>
-                <label for="slot-engine" class="sx-label block text-cyan-300/90 mb-1.5">Engine</label>
-                <select id="slot-engine"
-                        class="cyber-native-select"
-                        [value]="shuriken.engine?.id || ''"
-                        (change)="onNativeSwap(shuriken.id, 'engine', $event, inventory.engines)">
-                  @for (opt of engineOptions(); track opt.value) {
-                    <option [value]="opt.value" [selected]="opt.value === shuriken.engine?.id">{{ opt.label }}</option>
-                  }
-                </select>
-              </div>
-
-              <div>
-                <label for="slot-hull" class="sx-label block text-cyan-300/90 mb-1.5">Hull</label>
-                <select id="slot-hull"
-                        class="cyber-native-select"
-                        [value]="shuriken.hull?.id || ''"
-                        (change)="onNativeSwap(shuriken.id, 'hull', $event, inventory.hulls)">
-                  @for (opt of hullOptions(); track opt.value) {
-                    <option [value]="opt.value" [selected]="opt.value === shuriken.hull?.id">{{ opt.label }}</option>
-                  }
-                </select>
-              </div>
-
-              <div>
-                <label for="slot-blade" class="sx-label block text-cyan-300/90 mb-1.5">Blade</label>
-                <select id="slot-blade"
-                        class="cyber-native-select"
-                        [value]="shuriken.blade?.id || ''"
-                        (change)="onNativeSwap(shuriken.id, 'blade', $event, inventory.blades)">
-                  @for (opt of bladeOptions(); track opt.value) {
-                    <option [value]="opt.value" [selected]="opt.value === shuriken.blade?.id">{{ opt.label }}</option>
-                  }
-                </select>
-              </div>
-
-              <div>
-                <label for="slot-energy-cell" class="sx-label block text-cyan-300/90 mb-1.5">Energy Cell</label>
-                <select id="slot-energy-cell"
-                        class="cyber-native-select"
-                        [value]="shuriken.energyCell?.id || ''"
-                        (change)="onNativeSwap(shuriken.id, 'energyCell', $event, inventory.energyCells)">
-                  @for (opt of energyCellOptions(); track opt.value) {
-                    <option [value]="opt.value" [selected]="opt.value === shuriken.energyCell?.id">{{ opt.label }}</option>
-                  }
-                </select>
-              </div>
-
-              <div>
-                <label for="slot-reactor" class="sx-label block text-cyan-300/90 mb-1.5">Reactor</label>
-                <select id="slot-reactor"
-                        class="cyber-native-select"
-                        [value]="shuriken.reactor?.id || ''"
-                        (change)="onNativeSwap(shuriken.id, 'reactor', $event, inventory.reactors)">
-                  @for (opt of reactorOptions(); track opt.value) {
-                    <option [value]="opt.value" [selected]="opt.value === shuriken.reactor?.id">{{ opt.label }}</option>
-                  }
-                </select>
-              </div>
-
-              <div>
-                <label for="slot-processor" class="sx-label block text-cyan-300/90 mb-1.5">Processor</label>
-                <select id="slot-processor"
-                        class="cyber-native-select"
-                        [value]="shuriken.processor?.id || ''"
-                        (change)="onNativeSwap(shuriken.id, 'processor', $event, inventory.processors)">
-                  @for (opt of processorOptions(); track opt.value) {
-                    <option [value]="opt.value" [selected]="opt.value === shuriken.processor?.id">{{ opt.label }}</option>
-                  }
-                </select>
-              </div>
-
-              <div>
-                <label for="slot-sensor" class="sx-label block text-cyan-300/90 mb-1.5">Sensor</label>
-                <select id="slot-sensor"
-                        class="cyber-native-select"
-                        [value]="shuriken.sensor?.id || ''"
-                        (change)="onNativeSwap(shuriken.id, 'sensor', $event, inventory.sensors)">
-                  @for (opt of sensorOptions(); track opt.value) {
-                    <option [value]="opt.value" [selected]="opt.value === shuriken.sensor?.id">{{ opt.label }}</option>
-                  }
-                </select>
-              </div>
-
-              <div>
-                <label for="slot-shield" class="sx-label block text-cyan-300/90 mb-1.5">Shield</label>
-                <select id="slot-shield"
-                        class="cyber-native-select"
-                        [value]="shuriken.shield?.id || ''"
-                        (change)="onNativeSwap(shuriken.id, 'shield', $event, inventory.shields)">
-                  @for (opt of shieldOptions(); track opt.value) {
-                    <option [value]="opt.value" [selected]="opt.value === (shuriken.shield?.id || '')">{{ opt.label }}</option>
-                  }
-                </select>
-              </div>
+            <p class="text-sm text-slate-300">Tap a slot to compare parts. Each part shows how your stats would change.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 items-start">
+              @for (slot of partSlots(); track slot.slotId) {
+                <app-part-slot-picker [slotId]="slot.slotId"
+                                      [label]="slot.label"
+                                      [equippedName]="slot.equippedName"
+                                      [options]="slot.options"
+                                      [expanded]="slot.expanded"
+                                      [ngClass]="{ 'sm:col-span-2': slot.expanded }"
+                                      (toggled)="toggleSlot(slot.key)"
+                                      (chosen)="equipPart(shuriken.id, slot.key, $event)" />
+              }
             </div>
             </div>
 
@@ -317,61 +261,74 @@ export class HardwareWorkshop {
     }));
   });
 
-  readonly engineOptions = computed<CyberOption[]>(() =>
-    this.getUnlocked(this.inventory.engines, this.activeShuriken()?.engine?.id).map((c) => ({
-      value: c.id,
-      label: c.name
-    }))
-  );
-
-  readonly hullOptions = computed<CyberOption[]>(() =>
-    this.getUnlocked(this.inventory.hulls, this.activeShuriken()?.hull?.id).map((c) => ({
-      value: c.id,
-      label: c.name
-    }))
-  );
-
-  readonly energyCellOptions = computed<CyberOption[]>(() =>
-    this.getUnlocked(this.inventory.energyCells, this.activeShuriken()?.energyCell?.id).map((c) => ({
-      value: c.id,
-      label: c.name
-    }))
-  );
-
-  readonly reactorOptions = computed<CyberOption[]>(() =>
-    this.getUnlocked(this.inventory.reactors, this.activeShuriken()?.reactor?.id).map((c) => ({
-      value: c.id,
-      label: c.name
-    }))
-  );
-
-  readonly processorOptions = computed<CyberOption[]>(() =>
-    this.getUnlocked(this.inventory.processors, this.activeShuriken()?.processor?.id).map((c) => ({
-      value: c.id,
-      label: `${c.name} (${c.routineCapacity} gambit slots)`
-    }))
-  );
-
-  readonly bladeOptions = computed<CyberOption[]>(() =>
-    this.getUnlocked(this.inventory.blades, this.activeShuriken()?.blade?.id).map((c) => ({
-      value: c.id,
-      label: c.name
-    }))
-  );
-
-  readonly sensorOptions = computed<CyberOption[]>(() =>
-    this.getUnlocked(this.inventory.sensors, this.activeShuriken()?.sensor?.id).map((c) => ({
-      value: c.id,
-      label: c.name
-    }))
-  );
-
-  readonly shieldOptions = computed<CyberOption[]>(() => {
-    const unlocked = this.getUnlocked(this.inventory.shields, this.activeShuriken()?.shield?.id).map(
-      (c) => ({ value: c.id, label: `${c.name} (+${c.shieldCapacity} shield)` })
-    );
-    return [{ value: '', label: 'None' }, ...unlocked];
+  /** Which part slot is expanded; resets when the player switches bays so a stale list never shows. */
+  readonly openSlot = linkedSignal<string | undefined, PartSlotKey | null>({
+    source: () => this.activeShuriken()?.id,
+    computation: () => null,
   });
+
+  /**
+   * View model for every part slot. Deltas are computed only for the open slot: each option
+   * needs a full `calculateStats` pass on a hypothetical build, and closed slots show none.
+   */
+  readonly partSlots = computed(() => {
+    const shuriken = this.activeShuriken();
+    const equippedStats = this.activeShurikenStats();
+    const openSlot = this.openSlot();
+    if (!shuriken || !equippedStats) return [];
+    const fleet = this.workshopStore.availableShurikens();
+
+    return PART_SLOTS.map((slot) => {
+      const equipped = shuriken[slot.key];
+      const isOpen = openSlot === slot.key;
+      const candidates: ({ id: string; name: string } | null)[] = [
+        ...(slot.allowsNone ? [null] : []),
+        ...this.getUnlocked(this.inventory[slot.inventoryKey] as { id: string; name: string }[], equipped?.id),
+      ];
+      const options: PartPickerOption[] = isOpen
+        ? candidates.map((candidate) => {
+            const candidateBuild = { ...shuriken, [slot.key]: candidate } as Shuriken;
+            const candidateFleet = fleet.map((drone) => (drone.id === shuriken.id ? candidateBuild : drone));
+            const candidateStats = this.statsService.calculateStats(candidateBuild, { fleet: candidateFleet });
+            return {
+              id: candidate?.id ?? '',
+              name: candidate?.name ?? 'None',
+              isEquipped: (candidate?.id ?? null) === (equipped?.id ?? null),
+              deltas: computeStatDeltas(equippedStats, candidateStats),
+              breaksBuild: equippedStats.isDeployable && !candidateStats.isDeployable,
+            };
+          })
+        : [];
+      return {
+        key: slot.key,
+        slotId: slot.slotId,
+        label: slot.label,
+        equippedName: equipped?.name ?? 'None',
+        expanded: isOpen,
+        options,
+      };
+    });
+  });
+
+  /** Opens a slot's part list, closing any other, or closes it when tapped again. */
+  toggleSlot(slot: PartSlotKey): void {
+    this.openSlot.update((current) => (current === slot ? null : slot));
+  }
+
+  /**
+   * Equips the chosen part and closes the list. WHY close: the Stats panel and the slot header
+   * now show the result, and a collapsed list keeps the phone layout short.
+   */
+  equipPart(shurikenId: string, slot: PartSlotKey, componentId: string): void {
+    const definition = PART_SLOTS.find((candidate) => candidate.key === slot)!;
+    const component = componentId === ''
+      ? null
+      : (this.inventory[definition.inventoryKey] as { id: string }[]).find((item) => item.id === componentId);
+    if (component !== undefined && (component !== null || definition.allowsNone)) {
+      this.workshopStore.equipComponent(shurikenId, slot, component as Shuriken[PartSlotKey]);
+    }
+    this.openSlot.set(null);
+  }
 
   /** Equips a canonical Chassis Form Design from the visual 5-chassis card strip. */
   selectFormDesign(shurikenId: string, form: FormDesign): void {
@@ -386,23 +343,6 @@ export class HardwareWorkshop {
     const inputEl = this.nameInput()?.nativeElement;
     if (inputEl) {
       inputEl.value = trimmed || this.activeShuriken()?.name || '';
-    }
-  }
-
-  onNativeSwap<K extends keyof Shuriken>(
-    shurikenId: string,
-    slot: K,
-    event: Event,
-    category: { id: string }[]
-  ): void {
-    const componentId = (event.target as HTMLSelectElement).value;
-    if (componentId === '') {
-      this.workshopStore.equipComponent(shurikenId, slot, null as Shuriken[K]);
-      return;
-    }
-    const component = category.find((item) => item.id === componentId);
-    if (component) {
-      this.workshopStore.equipComponent(shurikenId, slot, component as Shuriken[K]);
     }
   }
 
