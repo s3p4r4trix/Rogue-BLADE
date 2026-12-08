@@ -90,6 +90,10 @@ export interface FormDesign extends HardwareComponent {
   damageMult: number;
   critChanceMult?: number;
   armorMult?: number;
+  /** Fraction of enemy flat armor ignored on critical hits (0.0 - 1.0). */
+  critArmorPenetration?: number;
+  /** Short chassis passive note shown in the Workshop comparison header. */
+  traitNote?: string;
 }
 
 /**

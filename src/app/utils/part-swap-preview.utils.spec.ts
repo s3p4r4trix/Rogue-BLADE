@@ -21,6 +21,7 @@ const BASE_STATS: ComputedShurikenStats = {
   damageType: 'KINETIC',
   critChance: 0.05,
   critMultiplier: 1.5,
+  critArmorPenetration: 0,
   sensorRange: 300,
   canBypassObstacleLOS: false,
   routineCapacity: 2,

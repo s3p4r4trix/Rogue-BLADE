@@ -92,8 +92,14 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
                   <h2 id="chassis-strip-label" class="sx-title text-sm text-cyan-300">
                     Chassis
                   </h2>
-                  <span class="text-sm text-slate-300 min-w-0">
-                    {{ shuriken.formDesign?.name }}: {{ shuriken.formDesign?.description }}
+                  <span class="text-sm text-slate-300 min-w-0 flex flex-wrap items-center gap-2">
+                    <span>{{ shuriken.formDesign?.name }}: {{ shuriken.formDesign?.description }}</span>
+                    @if (shuriken.formDesign?.traitNote; as traitNote) {
+                      <span data-testid="chassis-trait-note"
+                            class="sx-chip border-rose-400/60 bg-rose-950/50 text-rose-200">
+                        {{ traitNote }}
+                      </span>
+                    }
                   </span>
                 </div>
 
@@ -163,9 +169,11 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
                         }
                       </div>
 
-                      <div class="text-xs text-slate-300 flex justify-between gap-1">
+                      <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-xs text-slate-300">
                         <span>Speed <span class="sx-readout">{{ card.form.speedMult }}x</span></span>
-                        <span>Dmg <span class="sx-readout">{{ card.form.damageMult }}x</span></span>
+                        <span class="text-right">Dmg <span class="sx-readout">{{ card.form.damageMult }}x</span></span>
+                        <span>Crit <span class="sx-readout">{{ card.form.critChanceMult ?? 1 }}x</span></span>
+                        <span class="text-right">Armor <span class="sx-readout">{{ card.form.armorMult ?? 1 }}x</span></span>
                       </div>
                     </button>
                   }

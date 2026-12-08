@@ -59,6 +59,7 @@ export interface ComputedShurikenStats {
   damageType: DamageType;
   critChance: number;
   critMultiplier: number;
+  critArmorPenetration: number;
   sensorRange: number;
   canBypassObstacleLOS: boolean;
   routineCapacity: number;
@@ -200,6 +201,7 @@ export class ShurikenStatsService {
       damageType,
       critChance,
       critMultiplier,
+      critArmorPenetration: form?.critArmorPenetration ?? 0,
       sensorRange,
       canBypassObstacleLOS,
       routineCapacity,
@@ -307,6 +309,7 @@ export class ShurikenStatsService {
         damageType: computedStats.damageType,
         critChance: computedStats.critChance,
         critMultiplier: computedStats.critMultiplier,
+        critArmorPenetration: computedStats.critArmorPenetration,
         sensorRange: computedStats.sensorRange,
         canBypassObstacleLOS: computedStats.canBypassObstacleLOS,
         effectiveReactionTime: computedStats.effectiveReactionTime,

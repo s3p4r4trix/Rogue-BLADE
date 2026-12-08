@@ -601,7 +601,7 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
         ...scytheBase,
         state: 'PATROLLING',
         velocity: { x: 0, y: 0 },
-        stats: { ...scytheBase.stats, maxSpeed: 0, evasionRate: 0 }
+        stats: { ...scytheBase.stats, hp: 500, maxHp: 500, maxSpeed: 0, evasionRate: 0 }
       };
       const chargingPlayer: CombatEntity = {
         ...basePlayer,

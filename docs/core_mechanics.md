@@ -70,7 +70,7 @@ Forms apply a global multiplier to the final stats.
 
 *   **Shuriken:** speedMult: 1.0, weightMult: 0.7, damageMult: 1.1, armorMult: 0.8
 *   **Disc:** speedMult: 1.0, weightMult: 1.1, damageMult: 1.0, armorMult: 1.0
-*   **Dagger:** speedMult: 1.2, weightMult: 0.8, damageMult: 0.3, armorMult: 0.5, critChanceMult: 1.5
+*   **Dagger:** speedMult: 1.25, weightMult: 0.7, damageMult: 0.75, armorMult: 0.5, critChanceMult: 2.0, critArmorPenetration: 0.50
 *   **Sphere:** speedMult: 0.7, weightMult: 1.5, damageMult: 2.0, armorMult: 1.7, critChanceMult: 0.3
 *   **Ion-Edge:** speedMult: 1.1, weightMult: 0.9, damageMult: 0.9, armorMult: 0.9, critChanceMult: 1.2
 
@@ -133,7 +133,7 @@ Every Shuriken is assigned a `SquadRole`: `SOLO`, `MASTER`, or `SLAVE`. These en
 *   **Velocity Integration:** $\mathbf{v}_{\text{next}} = \mathbf{v} + \widehat{\Delta\mathbf{v}} \times \min(\|\Delta\mathbf{v}\|, \text{effectiveAcceleration} \times \Delta t)$
 *   **Velocity Speed Cap (`resolveEntitySpeedCap`):** Shared by `SteeringService` and `MovementPhysicsService` so active Gambit speed boosts are never clamped back to `1.0x`:
     *   If `state === 'FLEEING'`: `speedCap = maxSpeed * FLEE_SPEED_MULT` (`1.20x`).
-    *   Else if `activeGambit` has `remainingDuration > 0`: `speedCap = maxSpeed * max(1.0, GAMBIT_ACTIONS[activeGambit.actionId].speedMult)` (`1.25x` Hit & Run, `1.35x` Kinetic Ram, `1.15x` Flank / Evasive Orbit / Intercept / Focus Fire, `1.10x` Take Cover).
+    *   Else if `activeGambit` has `remainingDuration > 0`: `speedCap = maxSpeed * max(1.0, GAMBIT_ACTIONS[activeGambit.actionId].speedMult)` (`1.50x` Piercing Dash, `1.25x` Hit & Run, `1.35x` Kinetic Ram, `1.15x` Flank / Evasive Orbit / Intercept / Focus Fire, `1.10x` Take Cover).
     *   Otherwise: `speedCap = maxSpeed`.
     *   While an enemy has an active hit-recoil window (`recoilTimer > 0`, `ENEMY_HIT_RECOIL_DURATION = 0.18s`), `MovementPhysicsService` allows temporary overspeed up to `max(speedCap, ||v||)` so weight-scaled knockback impulses visibly displace moving/kiting targets as inertia decelerates them.
     *   Final velocity is limited to the effective speed cap: $\mathbf{v}_{\text{clamped}} = \text{limit}(\mathbf{v}_{\text{next}}, \text{effectiveSpeedCap})$.
@@ -192,7 +192,9 @@ All incoming attacks (strikes, glancing blows, and projectiles) resolve through 
 4.  **Shield Absorption & Overflow:** If `shields > 0`, compute `shieldDamage = round(grossDamage * effectivenessMatrix[damageType]['ENERGY_SHIELD'])` (flat `armorValue` does NOT mitigate shield damage). Deduct from `shields`:
     *   If `shieldDamage <= shields`: `shields -= shieldDamage`, hull takes `0` damage.
     *   If `shieldDamage > shields`: `shields = 0`, and the unabsorbed fraction `remainingGross = grossDamage * ((shieldDamage - previousShields) / shieldDamage)` passes into hull damage.
-5.  **Hull Damage & Flat Armor:** If hull takes remaining damage, `hullDamage = max(1, round(remainingGross * effectivenessMatrix[damageType][armorType] - armorValue))`.
+5.  **Hull Damage & Flat Armor:** If hull takes remaining damage, `effectiveArmor = round(armorValue * (1 - armorPenetration))` and `hullDamage = max(1, round(remainingGross * effectivenessMatrix[damageType][armorType] - effectiveArmor))`.
+    *   `Dagger` chassis (`form-dagger`) grants `critArmorPenetration = 0.50` (ignores `50%` of flat `armorValue` on critical hits).
+    *   `act_piercing_dash` grants `+1.0` (`+100%`) crit chance and `armorPenetration = 1.0` (`100%` flat armor ignore) on the pass-through strike.
 
 _(Note: Unblocked, un-evaded hull hits always deal at least 1 point of damage to prevent zero-damage infinite loops)._
 
@@ -340,6 +342,7 @@ Actions override Base AI steering or grant defensive status effects upon activat
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | `act_hit_and_run` | Execute: Hit & Run | 8 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit whip-turn (`155u` / `0.65s`). |
 | `act_kinetic_ram` | Execute: Kinetic Ram | 30 | 1.8s | 4.0s | Charges directly at target at `1.35x` maxSpeed and enters `STRIKING` when in melee range. |
+| `act_piercing_dash` | Execute: Piercing Dash | 35 | 1.0s | 5.0s | Charges through target at `1.50x` maxSpeed without post-hit deflection, gaining `+100%` crit chance and `100%` flat armor ignore on the pass-through strike. |
 | `act_flank_maneuver` | Execute: Flank Maneuver | 15 | 1.5s | 3.5s | Steers at `1.15x` maxSpeed to a point `100u` behind target's facing vector (clamped to arena). |
 | `act_take_cover` | Execute: Take Cover | 10 | 2.0s | 4.0s | Finds nearest AABB obstacle and moves at `1.10x` maxSpeed to an offset corner breaking target LOS; holds position (`desiredVelocity = {0, 0}`) once within `COVER_ARRIVAL_RADIUS = 12` to prevent overshoot oscillation. |
 | `act_evasive_orbit` | Execute: Evasive Orbit | 8 | 1.8s | 3.0s | Orbits target at `1.15x` maxSpeed and `~130u` radius with sinusoidal weave and grants `+0.25` evasion bonus (max `0.75`). |

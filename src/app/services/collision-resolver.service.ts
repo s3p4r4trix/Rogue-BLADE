@@ -252,8 +252,12 @@ export class CollisionResolverService {
             attacker.radius + target.radius + COMBAT_CONFIG.RANGES.MELEE_RANGE_BUFFER
           ) {
             const preImpactVelocity = originalEntities[i].velocity;
-
-            const isCriticalHit = Math.random() <= attacker.stats.critChance;
+            const isPiercingDash = attacker.activeGambit?.actionId === 'act_piercing_dash';
+            const effectiveCritChance = Math.min(
+              1.0,
+              attacker.stats.critChance + (isPiercingDash ? 1.0 : 0)
+            );
+            const isCriticalHit = Math.random() <= effectiveCritChance;
             let grossDamage =
               attacker.stats.baseDamage * (isCriticalHit ? attacker.stats.critMultiplier : 1.0);
 
@@ -266,11 +270,18 @@ export class CollisionResolverService {
               grossDamage *= momentumMultiplier;
             }
 
+            const armorPenetration = isPiercingDash
+              ? 1.0
+              : isCriticalHit
+                ? (attacker.stats.critArmorPenetration ?? 0)
+                : 0;
             const bladeImpact = this.applyBladeEnergyCost(attacker, grossDamage);
             const damageResult = resolveIncomingDamage(
               target,
               bladeImpact.grossDamage * this.store.overdriveDamageMult(),
-              attacker.stats.damageType
+              attacker.stats.damageType,
+              Math.random(),
+              armorPenetration
             );
 
             if (damageResult.blockedByImmunity) {
@@ -364,17 +375,15 @@ export class CollisionResolverService {
               );
             }
 
-            const deflectedVelocity = this.calculateTangentialDeflection(
-              attacker,
-              target,
-              preImpactVelocity
-            );
+            const nextVelocity = isPiercingDash
+              ? preImpactVelocity
+              : this.calculateTangentialDeflection(attacker, target, preImpactVelocity);
 
             resolvedEntities[i] = {
               ...attacker,
               stats: { ...attacker.stats, energy: bladeImpact.nextEnergy },
-              velocity: deflectedVelocity,
-              state: 'ORBITING',
+              velocity: nextVelocity,
+              state: isPiercingDash ? 'PURSUING' : 'ORBITING',
               stateTimer: 0,
               strikeCooldown: COMBAT_CONFIG.AI_TIMINGS.STRIKE_COOLDOWN
             };

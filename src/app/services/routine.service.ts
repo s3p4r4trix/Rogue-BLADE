@@ -294,7 +294,8 @@ export class RoutineService {
         );
       }
 
-      case 'act_kinetic_ram': {
+      case 'act_kinetic_ram':
+      case 'act_piercing_dash': {
         return this.executeAggressivePursuit(entity, target, context, config.speedMult, true);
       }
 

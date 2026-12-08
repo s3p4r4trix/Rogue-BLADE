@@ -22,7 +22,8 @@ export function resolveIncomingDamage(
   target: CombatEntity,
   grossDamage: number,
   damageType: DamageType,
-  randomRoll: number = Math.random()
+  randomRoll: number = Math.random(),
+  armorPenetration: number = 0
 ): DamageResolutionResult {
   if ((target.damageImmunityTimer || 0) > 0) {
     return {
@@ -91,9 +92,11 @@ export function resolveIncomingDamage(
   if (remainingGross > 0) {
     const hullEffectiveness =
       COMBAT_CONFIG.EFFECTIVENESS_MATRIX[damageType]?.[target.stats.armorType] ?? 1.0;
+    const clampedPenetration = Math.min(1, Math.max(0, armorPenetration));
+    const effectiveArmor = Math.round(target.stats.armorValue * (1 - clampedPenetration));
     hullDamage = Math.max(
       1,
-      Math.round(remainingGross * hullEffectiveness - target.stats.armorValue)
+      Math.round(remainingGross * hullEffectiveness - effectiveArmor)
     );
     remainingHp = Math.max(0, target.stats.hp - hullDamage);
   }

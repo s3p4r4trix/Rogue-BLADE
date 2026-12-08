@@ -149,6 +149,7 @@ export interface CombatEntity {
     damageType: DamageType;
     critChance: number;
     critMultiplier: number;
+    critArmorPenetration?: number;
     sensorRange: number;
     canBypassObstacleLOS?: boolean;
     effectiveReactionTime?: number;

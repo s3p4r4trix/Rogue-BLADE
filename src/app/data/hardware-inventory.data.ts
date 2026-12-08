@@ -55,7 +55,7 @@ export const HARDWARE_INVENTORY = {
   formDesigns: [
     { id: 'form-shuriken', name: 'Shuriken', description: 'Aerodynamic cutting geometry.', shape: 'shuriken', speedMult: 1.0, weightMult: 0.7, damageMult: 1.1, armorMult: 0.8, critChanceMult: 1.0, weight: 0 } as FormDesign,
     { id: 'form-disc', name: 'Disc', description: 'Balanced kinetic geometry.', shape: 'disc', speedMult: 1.0, weightMult: 1.1, damageMult: 1.0, armorMult: 1.0, critChanceMult: 1.0, weight: 0 } as FormDesign,
-    { id: 'form-dagger', name: 'Dagger', description: 'Sleek piercing needle.', shape: 'dagger', speedMult: 1.2, weightMult: 0.8, damageMult: 0.3, armorMult: 0.5, critChanceMult: 1.5, weight: 0 } as FormDesign,
+    { id: 'form-dagger', name: 'Dagger', description: 'High-crit piercing needle; ignores 50% armor on critical hits.', shape: 'dagger', speedMult: 1.25, weightMult: 0.7, damageMult: 0.75, armorMult: 0.5, critChanceMult: 2.0, critArmorPenetration: 0.5, traitNote: '50% armor pierce on crit', weight: 0 } as FormDesign,
     { id: 'form-sphere', name: 'Sphere', description: 'Reinforced mass-driver.', shape: 'sphere', speedMult: 0.7, weightMult: 1.5, damageMult: 2.0, armorMult: 1.7, critChanceMult: 0.3, weight: 0 } as FormDesign,
     { id: 'form-ion', name: 'Ion-Edge', description: 'Plasma-infused perimeter.', shape: 'ion-edge', speedMult: 1.1, weightMult: 0.9, damageMult: 0.9, armorMult: 0.9, critChanceMult: 1.2, weight: 0 } as FormDesign
   ],
@@ -107,6 +107,7 @@ export const AVAILABLE_TRIGGERS: Trigger[] = [
 export const AVAILABLE_ACTIONS: Action[] = [
   { id: 'act_hit_and_run', type: 'action', value: 'Hit and run', name: 'Execute: Hit & Run', energyCost: 8, description: 'Pursue at 1.25x speed and extend post-strike whip-turn (155u / 0.65s).' },
   { id: 'act_kinetic_ram', type: 'action', value: 'Kinetic ram', name: 'Execute: Kinetic Ram', energyCost: 30, description: 'Charge directly at 1.35x speed for maximum Kinetic momentum.' },
+  { id: 'act_piercing_dash', type: 'action', value: 'Piercing dash', name: 'Execute: Piercing Dash', energyCost: 35, unlockedByComponentId: 'form-dagger', description: 'Dash through target at 1.50x speed with +100% crit chance and 100% armor ignore.' },
   { id: 'act_flank_maneuver', type: 'action', value: 'Flank maneuver', name: 'Execute: Flank Maneuver', energyCost: 15, description: 'Reposition behind the target facing vector at 1.15x speed.' },
   { id: 'act_take_cover', type: 'action', value: 'Take cover', name: 'Execute: Take Cover', energyCost: 10, description: 'Move to the nearest obstacle corner that breaks target LOS.' },
   { id: 'act_evasive_orbit', type: 'action', value: 'Evasive orbit', name: 'Execute: Evasive Orbit', energyCost: 8, description: 'Weave around the target at 1.15x speed and 130u with +25% evasion bonus.' },

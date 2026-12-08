@@ -182,6 +182,7 @@ export const COMBAT_CONFIG = {
   GAMBIT_ACTIONS: {
     act_hit_and_run: { energyCost: 8, duration: 1.5, cooldown: 2.5, speedMult: 1.25 },
     act_kinetic_ram: { energyCost: 30, duration: 1.8, cooldown: 4.0, speedMult: 1.35 },
+    act_piercing_dash: { energyCost: 35, duration: 1.0, cooldown: 5.0, speedMult: 1.5 },
     act_flank_maneuver: {
       energyCost: 15,
       duration: 1.5,

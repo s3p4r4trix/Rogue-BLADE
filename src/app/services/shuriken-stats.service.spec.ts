@@ -503,4 +503,68 @@ describe('ShurikenStatsService & DamageMath', () => {
     expect(combatStore.overdriveStep()).toBe(2);
     expect(combatStore.overdriveDamageMult()).toBe(1.5);
   });
+
+  /**
+   * WHY: Dagger chassis owns high-speed crit + 50% crit armor pierce, while Piercing Dash
+   * must pass cleanly through targets without bouncing, guarantee a crit, and ignore 100% flat armor.
+   */
+  it('applies Dagger crit armor pierce and Piercing Dash pass-through', () => {
+    const collisionResolver = TestBed.inject(CollisionResolverService);
+    const dagger = HARDWARE_INVENTORY.formDesigns.find((f) => f.id === 'form-dagger')!;
+    const stats = service.calculateStats(createShuriken({ formDesign: dagger }));
+    expect(stats.critArmorPenetration).toBe(0.5);
+    expect(stats.critChance).toBeCloseTo(0.1, 5);
+
+    const drone = service.createPlayerCombatEntity(createShuriken({ formDesign: dagger }), [], { x: 400, y: 400 });
+    const armoredEnemy: CombatEntity = {
+      ...drone,
+      id: 'enemy-armored',
+      type: 'ENEMY',
+      position: { x: 410, y: 400 },
+      stats: {
+        ...drone.stats,
+        hp: 200,
+        maxHp: 200,
+        shields: 0,
+        maxShields: 0,
+        armorValue: 20,
+        armorType: 'UNARMORED',
+        evasionRate: 0
+      }
+    };
+
+    // 50% crit armor pierce: 100 * 1.0 - (20 * 0.5) = 90 DMG
+    const halfPierce = resolveIncomingDamage(armoredEnemy, 100, 'ENERGY', 0.99, 0.5);
+    expect(halfPierce.hullDamage).toBe(90);
+
+    // Piercing Dash: guaranteed crit (even with random=0.99), 100% armor ignore, no bounce into ORBITING
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const dashAttacker: CombatEntity = {
+      ...drone,
+      position: { x: 400, y: 400 },
+      velocity: { x: 450, y: 0 },
+      state: 'STRIKING',
+      targetId: 'enemy-armored',
+      activeGambit: { actionId: 'act_piercing_dash', remainingDuration: 0.8 },
+      stats: {
+        ...drone.stats,
+        baseDamage: 40,
+        damageType: 'ENERGY',
+        critChance: 0.05,
+        critMultiplier: 1.5,
+        bladeEnergyCost: 0
+      }
+    };
+
+    const resolved = collisionResolver.resolveStrikes(
+      [dashAttacker, armoredEnemy],
+      [dashAttacker, armoredEnemy]
+    );
+    // 40 * 1.5 (crit) = 60, 100% armor ignored -> 60 hull damage -> 200 - 60 = 140 HP
+    expect(resolved[1].stats.hp).toBe(140);
+    // Pass-through keeps forward velocity and PURSUING state instead of deflecting into ORBITING
+    expect(resolved[0].state).toBe('PURSUING');
+    expect(resolved[0].velocity).toEqual({ x: 450, y: 0 });
+    expect(resolved[0].strikeCooldown).toBeGreaterThan(0);
+  });
 });

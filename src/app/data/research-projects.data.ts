@@ -101,7 +101,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-form-dagger',
     name: 'Dagger Chassis Blueprint',
-    description: 'High-speed, high-crit interceptor chassis.',
+    description: 'High-speed, high-crit interceptor chassis (50% crit armor pierce) & Piercing Dash Gambit.',
     category: 'ALLOY',
     costPolymer: 55,
     costScrap: 75,

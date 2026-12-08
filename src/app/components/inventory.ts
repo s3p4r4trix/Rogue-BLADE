@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { GambitActionId, Trigger } from '../models/gambit-model';
+import { Action, GambitActionId, Trigger } from '../models/gambit-model';
 import { WorkshopStore } from '../services/workshop.store';
 
 @Component({
@@ -110,7 +110,12 @@ import { WorkshopStore } from '../services/workshop.store';
                           : 'bg-black/50 border-amber-900/40 text-amber-100 hover:border-amber-500'
                       ">
                 <span class="min-w-0 break-words">{{ act.name }}</span>
-                <span class="sx-readout text-xs opacity-80 shrink-0">{{ act.energyCost || 0 }} EU</span>
+                <span class="flex items-center gap-1.5 shrink-0">
+                  @if (!isActionUnlocked(act)) {
+                    <span class="text-xs text-slate-500">Needs Dagger</span>
+                  }
+                  <span class="sx-readout text-xs opacity-80">{{ act.energyCost || 0 }} EU</span>
+                </span>
               </button>
             }
           </section>
@@ -168,6 +173,13 @@ export class Inventory {
 
   isTriggerUsed(trigger: Trigger): boolean {
     return this.workshopStore.routines().some((r) => r.trigger?.id === trigger.id);
+  }
+
+  isActionUnlocked(action: Action): boolean {
+    return (
+      !action.unlockedByComponentId ||
+      this.workshopStore.unlockedComponentIds().includes(action.unlockedByComponentId)
+    );
   }
 
   getActionConfig(actionId: string) {

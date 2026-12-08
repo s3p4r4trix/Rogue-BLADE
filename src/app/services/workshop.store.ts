@@ -92,7 +92,12 @@ export const WorkshopStore = signalStore(
     }),
 
     /** Solo MVP Gambit actions available to slot. */
-    unlockedActions: computed(() => store.availableActions()),
+    unlockedActions: computed(() => {
+      const unlocked = store.unlockedComponentIds();
+      return store
+        .availableActions()
+        .filter((a) => !a.unlockedByComponentId || unlocked.includes(a.unlockedByComponentId));
+    }),
 
     /** Validates that every slotted routine has a trigger, action, and satisfied sensor requirement. */
     isSystemValid: computed(() => {

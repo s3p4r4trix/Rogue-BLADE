@@ -20,6 +20,7 @@ export type GambitTriggerId =
 export type GambitActionId =
   | 'act_hit_and_run'
   | 'act_kinetic_ram'
+  | 'act_piercing_dash'
   | 'act_flank_maneuver'
   | 'act_take_cover'
   | 'act_evasive_orbit'
@@ -55,6 +56,8 @@ export interface Action {
   lore?: string;
   baseLatency?: number;
   energyCost?: number;
+  /** Optional hardware component ID (e.g. `form-dagger`) required to unlock this action. */
+  unlockedByComponentId?: string;
 }
 
 /**
