@@ -10,7 +10,7 @@ import { CombatStore } from '../services/combat-store';
 import { MissionStore } from '../services/mission.store';
 import { StrikeRewardService } from '../services/strike-reward.service';
 import { WorkshopStore } from '../services/workshop.store';
-import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
+import { DRONE_VITAL_STATUS_LABEL, SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
 import { getBayNumber } from '../utils/squad-link.utils';
 import { LeaveConfirmable } from '../utils/leave-confirm.guard';
 
@@ -80,81 +80,93 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
 
         <!-- Post-Battle Settlement Card -->
         @if (settlement(); as result) {
-          <section class="p-5 border-2 rounded-lg space-y-4"
-                   [ngClass]="result.success ? 'border-green-500 bg-green-950/25' : 'border-red-500 bg-red-950/25'">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
-              <div>
-                <h2 class="text-xl font-bold"
-                    [ngClass]="result.success ? 'text-green-400' : 'text-red-400'">
-                  {{ result.success ? 'Mission complete' : 'Mission failed: emergency salvage recovered' }}
-                </h2>
-                <p class="text-xs text-gray-300">
-                  Target: {{ result.enemyName }} | Duration: {{ result.durationSeconds.toFixed(1) }}s | Squad Hull: {{ result.hullRemaining }} / {{ result.maxHull }} | Waves: {{ result.wavesCleared ?? 0 }}/{{ result.totalWaves ?? 1 }}
-                </p>
-              </div>
+          <section data-testid="settlement-card"
+                   class="substrata-panel border p-4 sm:p-5 space-y-4 min-w-0"
+                   [ngClass]="result.success ? 'sx-accent-emerald border-emerald-500/60' : 'sx-accent-rose border-rose-500/60'">
+            <div class="sx-divider space-y-1.5">
+              <p class="text-xs font-semibold"
+                 [ngClass]="result.success ? 'text-emerald-300' : 'text-rose-300'">
+                After-action report
+              </p>
+              <h2 class="text-lg sm:text-xl font-bold text-white">
+                {{ result.success ? 'Mission complete' : 'Mission failed: emergency salvage recovered' }}
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>Target <span class="text-white font-medium">{{ result.enemyName }}</span></span>
+                <span aria-hidden="true" class="text-slate-600">·</span>
+                <span>Duration <span class="sx-readout text-white">{{ result.durationSeconds.toFixed(1) }}s</span></span>
+                <span aria-hidden="true" class="text-slate-600">·</span>
+                <span>Squad hull <span class="sx-readout text-white">{{ result.hullRemaining }}/{{ result.maxHull }}</span></span>
+                <span aria-hidden="true" class="text-slate-600">·</span>
+                <span>Waves <span class="sx-readout text-white">{{ result.wavesCleared ?? 0 }}/{{ result.totalWaves ?? 1 }}</span></span>
+              </p>
             </div>
 
-            <div class="grid grid-cols-3 gap-3">
-              <div class="p-3 bg-black/60 border border-yellow-700/50 text-center rounded">
-                <div class="text-xs text-gray-400 uppercase">Credits</div>
-                <div class="text-lg font-black text-yellow-400">+{{ result.creditsEarned }}</div>
+            <div class="grid grid-cols-3 gap-2 sm:gap-3 min-w-0">
+              <div class="sx-well border border-amber-700/50 p-2.5 sm:p-3 text-center min-w-0">
+                <div class="text-xs text-slate-400">Credits</div>
+                <div class="sx-readout text-base sm:text-lg text-amber-300">+{{ result.creditsEarned }}</div>
               </div>
-              <div class="p-3 bg-black/60 border border-blue-700/50 text-center rounded">
-                <div class="text-xs text-gray-400 uppercase">Polymer</div>
-                <div class="text-lg font-black text-blue-400">+{{ result.polymerEarned }}</div>
+              <div class="sx-well border border-cyan-700/50 p-2.5 sm:p-3 text-center min-w-0">
+                <div class="text-xs text-slate-400">Polymer</div>
+                <div class="sx-readout text-base sm:text-lg text-cyan-300">+{{ result.polymerEarned }}</div>
               </div>
-              <div class="p-3 bg-black/60 border border-orange-700/50 text-center rounded">
-                <div class="text-xs text-gray-400 uppercase">Scrap</div>
-                <div class="text-lg font-black text-orange-400">+{{ result.scrapEarned }}</div>
+              <div class="sx-well border border-orange-700/50 p-2.5 sm:p-3 text-center min-w-0">
+                <div class="text-xs text-slate-400">Scrap</div>
+                <div class="sx-readout text-base sm:text-lg text-orange-300">+{{ result.scrapEarned }}</div>
               </div>
             </div>
 
             @if (result.convertedPolymerToScrap > 0) {
               <p class="text-xs text-cyan-300">
-                Auto-Scrap converted {{ result.convertedPolymerToScrap }} Polymer into Scrap.
+                Auto-Scrap converted <span class="sx-readout">{{ result.convertedPolymerToScrap }}</span> Polymer into Scrap.
               </p>
             }
 
             @if (result.droneOutcomes && result.droneOutcomes.length > 0) {
               <div data-testid="settlement-outcomes"
-                   class="bg-black/50 border border-white/10 p-3 rounded space-y-1.5">
-                <div class="text-xs font-bold uppercase text-gray-400">Squad Outcome</div>
+                   class="sx-well border border-white/10 p-3 space-y-1.5 min-w-0">
+                <div class="text-xs font-semibold text-slate-300">Squad outcome</div>
                 @for (outcome of result.droneOutcomes; track outcome.id; let idx = $index) {
                   <div data-testid="outcome-row"
-                       class="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 items-center text-xs">
-                    <span class="px-1.5 py-0.5 text-xs font-bold border border-cyan-800 text-cyan-300">
+                       class="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 items-center text-xs pt-1.5 border-t border-white/5 first:border-t-0 first:pt-0">
+                    <span class="sx-readout px-1.5 py-0.5 text-xs border border-cyan-800/80 bg-black/60 text-cyan-300 shrink-0">
                       B{{ getBayNum(outcome.id, idx) }}
                     </span>
                     <div class="flex items-center gap-1.5 min-w-0">
-                      <span class="font-bold text-white truncate">{{ outcome.name }}</span>
-                      <span class="text-xs px-1 border border-white/20 text-gray-300 shrink-0">
+                      <span class="font-semibold text-white truncate">{{ outcome.name }}</span>
+                      <span class="sx-chip border-white/20 bg-black/50 text-slate-300 shrink-0">
                         {{ roleShortLabel[outcome.squadRole] }}
                       </span>
                     </div>
-                    <span class="font-mono font-bold shrink-0"
+                    <span class="text-xs font-semibold shrink-0 flex items-center gap-1.5"
                           [ngClass]="outcome.status === 'ACTIVE'
-                            ? 'text-green-400'
+                            ? 'text-emerald-300'
                             : outcome.status === 'WITHDRAWN'
-                              ? 'text-gray-400'
-                              : 'text-red-400'">
-                      {{ outcome.status }} {{ outcome.hp }}/{{ outcome.maxHp }}
+                              ? 'text-slate-400'
+                              : 'text-rose-300'">
+                      <span>{{ vitalStatusLabel[outcome.status] }}</span>
+                      <span class="sx-readout">{{ outcome.hp }}/{{ outcome.maxHp }}</span>
                     </span>
                   </div>
                 }
               </div>
             }
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <button (click)="finalize('/liberation')"
-                      class="py-3 px-4 bg-red-900/40 border border-red-500 text-red-200 hover:bg-red-800/60 font-semibold text-sm min-h-[44px]">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              <button type="button"
+                      (click)="finalize('/liberation')"
+                      class="sx-btn min-h-[44px] px-4 py-2.5 border border-rose-500/80 bg-rose-950/60 text-rose-100 hover:bg-rose-900/60 font-semibold text-sm">
                 Next mission
               </button>
-              <button (click)="finalize('/genesis')"
-                      class="py-3 px-4 bg-purple-900/40 border border-purple-500 text-purple-200 hover:bg-purple-800/60 font-semibold text-sm min-h-[44px]">
+              <button type="button"
+                      (click)="finalize('/genesis')"
+                      class="sx-btn min-h-[44px] px-4 py-2.5 border border-purple-500/80 bg-purple-950/60 text-purple-100 hover:bg-purple-900/60 font-semibold text-sm">
                 Research
               </button>
-              <button (click)="finalize('/hardware')"
-                      class="py-3 px-4 bg-blue-900/40 border border-blue-500 text-blue-200 hover:bg-blue-800/60 font-semibold text-sm min-h-[44px]">
+              <button type="button"
+                      (click)="finalize('/hardware')"
+                      class="sx-btn min-h-[44px] px-4 py-2.5 border border-cyan-500/80 bg-cyan-950/60 text-cyan-100 hover:bg-cyan-900/60 font-semibold text-sm">
                 Workshop
               </button>
             </div>
@@ -181,8 +193,10 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
     <!-- Leave confirmation: any exit mid-fight (Base link, browser Back) counts as a retreat -->
     @if (leaveConfirmOpen()) {
       <div class="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4"
-           (keydown.escape)="stayInFight()">
-        <div role="alertdialog"
+           (keydown.escape)="stayInFight()"
+           (keydown)="onLeaveDialogKeydown($event)">
+        <div #leaveDialog
+             role="alertdialog"
              aria-modal="true"
              aria-labelledby="leave-confirm-title"
              aria-describedby="leave-confirm-text"
@@ -223,6 +237,7 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
   readonly combatStore = inject(CombatStore);
 
   protected readonly roleShortLabel = SQUAD_ROLE_SHORT_LABEL;
+  protected readonly vitalStatusLabel = DRONE_VITAL_STATUS_LABEL;
   readonly mission = this.missionStore.activeStrikeMission;
   readonly shurikens = this.workshopStore.availableShurikens;
   readonly showOverlays = signal<boolean>(false);
@@ -239,7 +254,10 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
   private resolvePendingLeave: ((mayLeave: boolean) => void) | null = null;
   /** Pause state before the dialog opened, restored when the player chooses to stay. */
   private wasPausedBeforeConfirm = false;
+  /** Element focused before the leave dialog opened, restored when the player stays. */
+  private previouslyFocusedElement: HTMLElement | null = null;
   private readonly stayButton = viewChild<ElementRef<HTMLButtonElement>>('stayButton');
+  private readonly leaveDialog = viewChild<ElementRef<HTMLElement>>('leaveDialog');
 
   constructor() {
     // Move focus into the dialog when it opens so keyboard and screen-reader players land on the safe choice.
@@ -305,6 +323,7 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
     }
     this.wasPausedBeforeConfirm = this.combatStore.isPaused();
     this.combatStore.setPaused(true);
+    this.previouslyFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.leaveConfirmOpen.set(true);
     return new Promise<boolean>((resolve) => {
       this.resolvePendingLeave = resolve;
@@ -315,15 +334,62 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
   stayInFight(): void {
     this.leaveConfirmOpen.set(false);
     this.combatStore.setPaused(this.wasPausedBeforeConfirm);
+    this.restoreTriggerFocus();
     this.answerPendingLeave(false);
   }
 
   /** Retreats (settling emergency salvage as the Retreat button does), then lets navigation continue. */
   retreatAndLeave(): void {
     this.leaveConfirmOpen.set(false);
+    this.previouslyFocusedElement = null;
     this.abandon();
     this.releaseStrike();
     this.answerPendingLeave(true);
+  }
+
+  /**
+   * Traps Tab and Shift+Tab inside the leave confirmation dialog so keyboard focus cannot
+   * escape to the arena controls behind the modal backdrop.
+   */
+  onLeaveDialogKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Tab') return;
+    const dialogEl = this.leaveDialog()?.nativeElement;
+    if (!dialogEl) return;
+
+    const focusables = Array.from(
+      dialogEl.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    );
+    if (focusables.length === 0) {
+      event.preventDefault();
+      return;
+    }
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+
+    if (event.shiftKey) {
+      if (active === first || !dialogEl.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+      return;
+    }
+
+    if (active === last || !dialogEl.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  private restoreTriggerFocus(): void {
+    const trigger = this.previouslyFocusedElement;
+    this.previouslyFocusedElement = null;
+    if (trigger && trigger.isConnected) {
+      trigger.focus();
+    }
   }
 
   private answerPendingLeave(mayLeave: boolean): void {

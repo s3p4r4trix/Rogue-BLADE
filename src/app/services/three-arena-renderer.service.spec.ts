@@ -80,7 +80,7 @@ describe('ThreeArenaRendererService', () => {
         activeGambit: null,
         hp: 40
       })
-    ).toBe('WITHDRAWN');
+    ).toBe('Withdrawn');
   });
 
   it('gracefully no-ops in Vitest/jsdom when WebGL is unavailable and disposes idempotently', async () => {

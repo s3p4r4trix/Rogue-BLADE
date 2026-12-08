@@ -28,6 +28,22 @@ export const SQUAD_RENDER_CONFIG = {
 
 export type DroneVitalStatus = 'ACTIVE' | 'WITHDRAWN' | 'DESTROYED';
 
+/** Sentence-case labels for coarse post-battle and telemetry lifecycle statuses. */
+export const DRONE_VITAL_STATUS_LABEL: Record<DroneVitalStatus, string> = {
+  ACTIVE: 'Active',
+  WITHDRAWN: 'Withdrawn',
+  DESTROYED: 'Destroyed'
+};
+
+/**
+ * Formats an internal enum or action identifier (e.g. `PATROLLING`, `act_hit_and_run`)
+ * into a readable sentence-case label.
+ */
+function formatSentenceCase(raw: string): string {
+  const words = raw.replace(/^act_/, '').replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /**
  * Maps raw HP and AI state to a coarse post-battle / telemetry lifecycle status.
  */
@@ -50,12 +66,12 @@ export interface DroneStatusSummaryInput {
  * surfacing destruction, Chaos Mode, and IFF glitches ahead of routine/state labels.
  */
 export function getDroneStatusLabel(status: DroneStatusSummaryInput): string {
-  if (status.hp <= 0) return 'DESTROYED';
-  if (status.state === 'WITHDRAWN') return 'WITHDRAWN';
-  if ((status.chaosTimer ?? 0) > 0) return 'CHAOS';
-  if ((status.iffGlitchTimer ?? 0) > 0) return 'IFF GLITCH';
+  if (status.hp <= 0) return DRONE_VITAL_STATUS_LABEL.DESTROYED;
+  if (status.state === 'WITHDRAWN') return DRONE_VITAL_STATUS_LABEL.WITHDRAWN;
+  if ((status.chaosTimer ?? 0) > 0) return 'Chaos';
+  if ((status.iffGlitchTimer ?? 0) > 0) return 'IFF glitch';
   if (status.activeGambit) {
-    return status.activeGambit.actionId.replace('act_', '').toUpperCase();
+    return formatSentenceCase(status.activeGambit.actionId);
   }
-  return status.state;
+  return formatSentenceCase(status.state);
 }

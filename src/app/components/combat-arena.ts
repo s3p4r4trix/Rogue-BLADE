@@ -68,12 +68,12 @@ interface GambitPop {
                 class="block w-full h-full"></canvas>
 
         <div data-testid="arena-wave-counter"
-             class="pointer-events-none absolute top-2 left-2 text-xs font-mono bg-black/75 border border-red-500/50 text-red-300 px-2 py-0.5">
-          Wave {{ store.currentWave() }}/{{ store.totalWaves() }}{{ store.waveTransitionTimer() > 0 ? ' · Cleared' : '' }}
+             class="pointer-events-none absolute top-2 left-2 text-xs bg-black/75 border border-red-500/50 text-red-300 px-2 py-0.5">
+          Wave <span class="sx-readout">{{ store.currentWave() }}/{{ store.totalWaves() }}</span>{{ store.waveTransitionTimer() > 0 ? ' · Cleared' : '' }}
         </div>
         <div data-testid="arena-squad-counter"
-             class="pointer-events-none absolute top-2 right-2 text-xs font-mono bg-black/75 border border-cyan-500/50 text-cyan-300 px-2 py-0.5">
-          Squad {{ store.activePlayerEntities().length }}/{{ totalPlayerCount() }}
+             class="pointer-events-none absolute top-2 right-2 text-xs bg-black/75 border border-cyan-500/50 text-cyan-300 px-2 py-0.5">
+          Squad <span class="sx-readout">{{ store.activePlayerEntities().length }}/{{ totalPlayerCount() }}</span>
         </div>
 
         <!-- Wave Transition Banner -->
@@ -91,7 +91,7 @@ interface GambitPop {
         <!-- Brief Projected Gambit Trigger Pops -->
         @for (pop of gambitPops(); track pop.id) {
           <div data-testid="gambit-pop"
-               class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 bg-black/80 border border-cyan-400/70 text-xs font-mono font-bold text-cyan-200 uppercase whitespace-nowrap"
+               class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 bg-black/80 border border-cyan-400/70 text-xs font-semibold text-cyan-200 whitespace-nowrap"
                [style.left.%]="pop.xPct"
                [style.top.%]="pop.yPct"
                [style.opacity]="pop.remaining / pop.duration">

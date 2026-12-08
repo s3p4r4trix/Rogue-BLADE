@@ -11,14 +11,6 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ---
 
-## Milestone 2.6.x: Menu Polish Leftovers
-
-- [ ] **Leave-dialog focus trap:** `Leave the mission?` on `/strike-report` focuses `Stay and fight` and closes on Escape, but Tab can still reach the page behind it. Trap focus inside the dialog and return focus to `← Base` on close.
-- [ ] **Strike telemetry readability:** The Tactical Telemetry panel and arena Gambit pops still use forced caps and monospace (`WAVE 1/1`, `HIT_AND_RUN`). Bring them in line with the sentence-case HUD and the `.sx-readout`-only monospace rule.
-- [ ] **After-action report redesign:** The settlement card on `/strike-report` (shown after a Liberation Strike) was skipped in the menu polish pass and looks far rougher than the rest of the UI. Restyle it with the `substrata-panel` / `sx-btn` language and sentence case: result header, mission stats line, reward tiles, Squad Outcome list (raw `ACTIVE` / `WITHDRAWN` statuses, monospace) and the three exit buttons. Must fit `375x812` without horizontal overflow.
-
----
-
 ## Milestone 2.7: Tactical Arena Overhaul (Obstacle Physics, Procedural Maps & Hindrances)
 
 ### Locked M2.7 Decisions

@@ -156,7 +156,7 @@ export class RoutineService {
         y: entity.position.y,
         z: entity.z,
         actionId,
-        label: gambit.action.name.replace(/^Execute:\s*/i, '').toUpperCase()
+        label: gambit.action.name.replace(/^Execute:\s*/i, '')
       });
       this.store.addLog(`[GAMBIT] ${entity.name} triggered ${gambit.action.name}.`);
       return this.executeActionBehavior(actionId, activatedEntity, context, true);
