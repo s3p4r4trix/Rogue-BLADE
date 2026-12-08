@@ -1,6 +1,6 @@
 # Liberation Strike & Combat Arena
 
-The Missions room (route `/liberation`, eyebrow `Liberation Strike`) lets a player pick a tiered contract showing `1 wave`–`3 waves`, check squad readiness (`Solo` / `Master` / `Slave`), watch up to 5 autonomous Smart-Shurikens fight multi-wave Zenith squads inside the Three.js 3D Isometric Arena, and collect Credits, Polymer, and Scrap salvage with per-drone `Squad Outcome` details.
+The Missions room (route `/liberation`, eyebrow `Liberation Strike`) lets a player pick a tiered contract showing `1 wave`–`3 waves`, check squad readiness (`Solo` / `Leader` / `Follower`), watch up to 5 autonomous Smart-Shurikens fight multi-wave Zenith squads inside the Three.js 3D Isometric Arena, and collect Credits, Polymer, and Scrap salvage with per-drone `Squad Outcome` details.
 
 ## Sub-features
 

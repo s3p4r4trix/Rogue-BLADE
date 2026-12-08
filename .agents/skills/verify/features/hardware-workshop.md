@@ -1,11 +1,11 @@
 # Hardware Workshop
 
-The Workshop (route `/hardware`, eyebrow `Hardware bay`) lets a player switch between unlocked Drone Bays 1–5, equip an AI module and assign the `Solo` / `Master` / `Slave` squad role, rename their active Smart-Shuriken, swap unlocked Chassis Form, Engine, Hull, Blade, Energy Cell, Reactor, Processor, Sensor, and Shield components, and see live stat and mass validation updates.
+The Workshop (route `/hardware`, eyebrow `Hardware bay`) lets a player switch between unlocked Drone Bays 1–5, equip an AI module and assign the `Solo` / `Leader` / `Follower` squad role, rename their active Smart-Shuriken, swap unlocked Chassis Form, Engine, Hull, Blade, Energy Cell, Reactor, Processor, Sensor, and Shield components, and see live stat and mass validation updates.
 
 ## Sub-features
 
 - `workshop-bay-switcher` switches between unlocked `Bay 1`–`Bay 5` tabs (drone name, or `Locked`) and shows `Unlock bays in Research`. On phones the tabs scroll sideways.
-- `workshop-squad-link` equips `AI module` (`None (no AI)` or unlocked modules), assigns `Solo` / `Master` / `Slave` under `Squad role` (disabled roles explain why in their tooltip and the status line), and shows `Follows` when multiple masters exist.
+- `workshop-squad-link` equips `AI module` (`None (no AI)` or unlocked modules), assigns `Solo` / `Leader` / `Follower` under `Squad role` (disabled roles explain why in their tooltip and the status line), and shows `Follows` when multiple Leaders exist.
 - `workshop-rename` updates the active drone name and persists it across page reloads.
 - `workshop-swap` swaps the chassis (`Chassis` card strip) and parts (`Parts`: `Engine`, `Hull`, `Blade`, `Energy Cell`, `Reactor`, `Processor`, `Sensor`, `Shield`) and updates the `Stats` panel immediately.
 - `workshop-validation` enforces the `<= 999` mass cap and mandatory slots. The `Stats` panel shows `Flight ready` or `Cannot deploy` with the reasons, and the footer reads `Build looks good...` or `No drone can deploy yet...`.
@@ -21,17 +21,17 @@ The Workshop (route `/hardware`, eyebrow `Hardware bay`) lets a player switch be
 Preconditions:
 
 - App is healthy at `http://127.0.0.1:4299/hub` with clean `localStorage`.
-- For multi-bay and `MASTER`/`SLAVE` linking, use the explicit post-strike-state precondition (`localStorage.setItem('rogueBlade_resources', JSON.stringify({credits:20000,polymer:5000,scrap:5000}))`) and decode Drone Bays 2–5 and `Scrap-Code "Feral"` in `/genesis` first.
+- For multi-bay and Leader/Follower (`MASTER`/`SLAVE`) linking, use the explicit post-strike-state precondition (`localStorage.setItem('rogueBlade_resources', JSON.stringify({credits:20000,polymer:5000,scrap:5000}))`) and decode Drone Bays 2–5 and `Scrap-Code "Feral"` in `/genesis` first.
 
 - **Open Workshop.** Click `Workshop` in the room navigation. Route changes to `/hardware` with heading `Workshop`, `Bay 1` active, and the `Chassis` strip showing `Shuriken` as `Equipped`.
-- **Configure AI module & squad role.** When unlocked, select `Scrap-Code "Feral"` in `AI module`, click `Master` (`Leading 0 of up to 4 Slave drones.`), switch to `Bay 2`, and click `Slave` (`Follows Rogue_Unit_01.`).
+- **Configure AI module & squad role.** When unlocked, select `Scrap-Code "Feral"` in `AI module`, click `Leader` (`Leading 0 of up to 4 Follower drones.`), switch to `Bay 2`, and click `Follower` (`Follows Rogue_Unit_01.`).
 - **Rename drone.** Clear the drone name input, type `Viper_01`, and click `Rename`. Reload the page and confirm the name input still reads `Viper_01`.
 - **Swap chassis.** Click the `Sphere` card in `Chassis` (when unlocked) or verify all 5 silhouettes (`Shuriken`, `Disc`, `Dagger`, `Sphere`, `Ion-Edge`) render as `Locked` until researched. The `Stats` panel updates speed, armor, damage, and weight immediately.
 - **Confirm persistence.** Verify `localStorage.getItem('rogueBlade_shurikens')` contains `Viper_01` and the `Stats` panel still reads `Flight ready`.
 
 ## Gotchas
 
-- `Master` stays disabled until an `AI module` is equipped on that drone; `Slave` stays disabled until at least one other unlocked bay is set to `Master` with `< 4` linked slaves.
+- `Leader` stays disabled until an `AI module` is equipped on that drone; `Follower` stays disabled until at least one other unlocked bay is set to `Leader` with `< 4` linked Followers.
 - On a fresh Starter Kit save, only starter parts are unlocked in the dropdowns until researched in `/genesis`.
 - The `Stats` panel sits beside the build column from 1024px up and below the parts on phones.
 - Pressing `Enter` inside the name input or clicking `Rename` both commit the name; empty-input behavior does not reject blank strings, so always provide a non-empty test name.

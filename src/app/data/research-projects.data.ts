@@ -347,7 +347,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-semi-feral',
     name: 'Scrap-Code "Feral"',
-    description: 'Enables Swarm Master designation (0.85x latency mult, 70% IFF command accuracy).',
+    description: 'Enables the Swarm Leader role (0.85x latency mult, 70% IFF command accuracy).',
     category: 'AI',
     costPolymer: 60,
     costScrap: 90,
@@ -359,7 +359,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-semi-guardian',
     name: 'Aegis "Guardian"',
-    description: 'High-precision Swarm Master AI (0.90x latency mult, 95% IFF command accuracy).',
+    description: 'High-precision Swarm Leader AI (0.90x latency mult, 95% IFF command accuracy).',
     category: 'AI',
     costPolymer: 160,
     costScrap: 200,

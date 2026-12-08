@@ -1,13 +1,14 @@
 import { AIState, ActiveGambitState, SquadRole } from '../models/combat-model';
 
 /**
- * Player-facing role names for chips, bay tabs, and telemetry rows. Whole words, not
- * abbreviations: the longest ("Master") still fits a 375px five-column bay tab.
+ * Player-facing role names for chips, bay tabs, and telemetry rows. WHY: the internal enum keeps
+ * the core_mechanics terms (`MASTER` / `SLAVE`), but players read plain, neutral words. Whole
+ * words, not abbreviations: the longest ("Follower") still fits a 375px five-column bay tab.
  */
 export const SQUAD_ROLE_SHORT_LABEL: Record<SquadRole, string> = {
   SOLO: 'Solo',
-  MASTER: 'Master',
-  SLAVE: 'Slave'
+  MASTER: 'Leader',
+  SLAVE: 'Follower'
 };
 
 /**

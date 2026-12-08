@@ -6,6 +6,7 @@ import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { CyberOption, Shuriken, SquadRole } from '../models/hardware-model';
 import { WorkshopStore } from '../services/workshop.store';
 import { countLinkedSlaves, getBayNumber, getEligibleMasters } from '../utils/squad-link.utils';
+import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
 
 interface BaySlotView {
   bayNumber: number;
@@ -76,7 +77,7 @@ interface BaySlotView {
                   </option>
                 }
               </select>
-              <p class="text-xs text-slate-400">An AI module lets this drone lead other drones as a Master.</p>
+              <p class="text-xs text-slate-400">An AI module lets this drone lead other drones as a Leader.</p>
             </div>
 
             <!-- Squad role -->
@@ -186,18 +187,18 @@ export class SquadBayControls {
     const hasAi = !!active?.semiAI;
     const hasMaster = this.eligibleMasters().length > 0;
     return [
-      { role: 'SOLO' as SquadRole, label: 'Solo', enabled: true, hint: 'Fights on its own' },
+      { role: 'SOLO' as SquadRole, label: SQUAD_ROLE_SHORT_LABEL.SOLO, enabled: true, hint: 'Fights on its own' },
       {
         role: 'MASTER' as SquadRole,
-        label: 'Master',
+        label: SQUAD_ROLE_SHORT_LABEL.MASTER,
         enabled: hasAi,
-        hint: hasAi ? 'Leads linked Slave drones' : 'Needs an AI module',
+        hint: hasAi ? 'Leads linked Follower drones' : 'Needs an AI module',
       },
       {
         role: 'SLAVE' as SquadRole,
-        label: 'Slave',
+        label: SQUAD_ROLE_SHORT_LABEL.SLAVE,
         enabled: hasMaster,
-        hint: hasMaster ? 'Follows a Master drone' : 'Needs another drone set to Master',
+        hint: hasMaster ? 'Follows a Leader drone' : 'Needs another drone set to Leader',
       },
     ];
   });
@@ -208,14 +209,14 @@ export class SquadBayControls {
     if (!active) return 'Fights on its own.';
     if (active.coordinationMode === 'MASTER') {
       const linked = countLinkedSlaves(fleet, active.id);
-      return `Leading ${linked} of up to ${COMBAT_CONFIG.SWARM.MAX_SLAVES_PER_MASTER} Slave drones.`;
+      return `Leading ${linked} of up to ${COMBAT_CONFIG.SWARM.MAX_SLAVES_PER_MASTER} Follower drones.`;
     }
     if (active.coordinationMode === 'SLAVE') {
       const masterName = fleet.find((d) => d.id === active.masterId)?.name || 'no one';
       return `Follows ${masterName}.`;
     }
     return active.semiAI
-      ? 'Fights on its own. Set to Master to lead other drones.'
+      ? 'Fights on its own. Set to Leader to lead other drones.'
       : 'Fights on its own. Equip an AI module to lead other drones.';
   });
 

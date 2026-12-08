@@ -175,7 +175,7 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 *   **act_shield_flare** (Designation: `Execute: Shield Flare`, Energy: `40`)
     *   `behavior`: Overloads shields to grant `1.5s` damage and EMP stun immunity while normal movement continues.
 *   **act_focus_master_target** (Designation: `Execute: Focus Fire`, Energy: `0`)
-    *   `behavior`: Targets the same entity currently engaged by the Swarm Master (`iffAccuracy` roll; `0.5s` hesitation and nearest-enemy fallback on failure). Skips if `SOLO`/`MASTER` or Master has no lock.
+    *   `behavior`: Targets the same entity currently engaged by the Swarm Leader (`iffAccuracy` roll; `0.5s` hesitation and nearest-enemy fallback on failure). Skips if `SOLO`/`MASTER` or the Leader has no lock.
 
 # 6.  Hardware System
 
@@ -198,8 +198,9 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 
 ## 6.4 Semi-AI (The Brain - OPTIONAL)
 
-*   **Master Status**: Equipping a Semi-AI allows a Shuriken to become a Swarm Master (`MASTER`).
-*   **Slave Management**: A Master links up to 4 other drones (`SLAVE`), granting a `15%` latency reduction and `iffAccuracy` command reliability (no friendly fire). Destroying a Master triggers `5s` Chaos Mode on linked Slaves before they revert to `SOLO`.
+*   **Player-Facing Role Names**: The UI shows the squad roles as `Solo`, `Leader`, and `Follower`. Internally (code and `core_mechanics.md`) they stay `SOLO`, `MASTER`, and `SLAVE`.
+*   **Leader Status**: Equipping a Semi-AI allows a Shuriken to become a Swarm Leader (`MASTER`).
+*   **Follower Management**: A Leader links up to 4 other drones as Followers (`SLAVE`), granting a `15%` latency reduction and `iffAccuracy` command reliability (no friendly fire). Destroying a Leader triggers `5s` Chaos Mode on linked Followers before they revert to `SOLO`.
 
 ## 6.5 Sensors (Unlocking Triggers)
 

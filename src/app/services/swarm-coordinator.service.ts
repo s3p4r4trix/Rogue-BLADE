@@ -120,7 +120,7 @@ export class SwarmCoordinatorService {
       }
 
       if (withdrawnMasterIds.has(entity.masterId)) {
-        this.store.addLog(`[SWARM] ${entity.name}: Master withdrawn. Reverted to SOLO.`);
+        this.store.addLog(`[SWARM] ${entity.name}: Leader withdrawn. Reverted to SOLO.`);
         return {
           ...entity,
           squadRole: 'SOLO' as const,

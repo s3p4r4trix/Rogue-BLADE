@@ -112,7 +112,7 @@ export const AVAILABLE_ACTIONS: Action[] = [
   { id: 'act_evasive_orbit', type: 'action', value: 'Evasive orbit', name: 'Execute: Evasive Orbit', energyCost: 8, description: 'Weave around the target at 1.15x speed and 130u with +25% evasion bonus.' },
   { id: 'act_intercept_target', type: 'action', value: 'Intercept target', name: 'Execute: Intercept', energyCost: 6, description: 'Move toward the target predicted trajectory at 1.15x speed.' },
   { id: 'act_shield_flare', type: 'action', value: 'Shield flare', name: 'Execute: Shield Flare', energyCost: 40, description: 'Overload defenses for 1.5s full damage and EMP immunity.' },
-  { id: 'act_focus_master_target', type: 'action', value: 'Focus master target', name: 'Execute: Focus Fire', energyCost: 0, description: 'Engage the Swarm Master active target at 1.15x speed (IFF roll; SLAVE only).' }
+  { id: 'act_focus_master_target', type: 'action', value: 'Focus master target', name: 'Execute: Focus Fire', energyCost: 0, description: 'Engage the Swarm Leader\'s active target at 1.15x speed (IFF roll; Followers only).' }
 ];
 
 /** ─── Default Shuriken & Routines ─────────────────────────────────────────────── */

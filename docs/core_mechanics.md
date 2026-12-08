@@ -96,7 +96,7 @@ Forms apply a global multiplier to the final stats.
 
 ### H. Semi-AI (The Brain - OPTIONAL)
 
-Every Shuriken is assigned a `SquadRole`: `SOLO`, `MASTER`, or `SLAVE`. Only a Shuriken with an equipped Semi-AI can be designated as `MASTER`; a `MASTER` can link up to `4` `SLAVE` drones (all other unlocked bays). All unlocked Drone Bays auto-deploy together in Milestone 2.
+Every Shuriken is assigned a `SquadRole`: `SOLO`, `MASTER`, or `SLAVE`. These enum names are the internal terms used throughout this document; the player-facing UI labels them `Solo`, `Leader`, and `Follower` (Swarm Leader / Follower drones). The rename is presentation only and changes no mechanics. Only a Shuriken with an equipped Semi-AI can be designated as `MASTER`; a `MASTER` can link up to `4` `SLAVE` drones (all other unlocked bays). All unlocked Drone Bays auto-deploy together in Milestone 2.
 
 *   **Scrap-Code "Feral":** `reactionTimeMult: 0.85`, `iffAccuracy: 70`, `weight: 1`
 *   **Aegis "Guardian":** `reactionTimeMult: 0.90`, `iffAccuracy: 95`, `weight: 1`
