@@ -33,10 +33,10 @@ import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from 
   template: `
     <div data-testid="drone-turntable"
          [attr.data-mode]="mode()"
-         class="relative w-full rounded overflow-hidden select-none border transition-colors"
+         class="sx-well relative w-full overflow-hidden select-none border transition-colors"
          [ngClass]="mode() === 'hologram'
-           ? 'h-40 sm:h-44 bg-emerald-950/20 border-emerald-500/45 substrata-scanlines'
-           : 'h-48 sm:h-56 bg-black/25 border-cyan-500/40'">
+           ? 'sx-accent-emerald h-40 sm:h-44 bg-emerald-950/20 border-emerald-500/45 substrata-scanlines'
+           : 'sx-accent-cyan h-48 sm:h-56 bg-black/25 border-cyan-500/40 shadow-[inset_0_-40px_60px_-30px_rgba(34,211,238,0.14)]'">
       <canvas #turntableCanvas
               data-testid="drone-turntable-canvas"
               class="block w-full h-full cursor-grab active:cursor-grabbing"

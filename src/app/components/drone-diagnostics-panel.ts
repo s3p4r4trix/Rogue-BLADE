@@ -10,22 +10,20 @@ import { ComputedShurikenStats } from '../services/shuriken-stats.service';
   imports: [CommonModule],
   template: `
     <div data-testid="drone-diagnostics-hud"
-         class="relative substrata-panel border border-cyan-500/45 p-4 sm:p-5 space-y-4 overflow-hidden">
+         class="relative substrata-panel sx-accent-cyan border border-cyan-500/45 p-4 sm:p-5 space-y-4 overflow-hidden">
       <!-- Schematic Corner Reticles -->
-      <span class="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-cyan-400"></span>
       <span class="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-cyan-400"></span>
       <span class="pointer-events-none absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-cyan-400"></span>
-      <span class="pointer-events-none absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-cyan-400"></span>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/30 pb-2">
+      <div class="sx-divider flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-full"
                 [ngClass]="stats().isDeployable ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'"></span>
-          <h3 class="text-cyan-300 font-bold uppercase tracking-widest text-xs sm:text-sm">
+          <h3 class="text-cyan-300 font-bold uppercase tracking-[0.18em] text-xs sm:text-sm">
             OVERHEAD SCHEMATIC // SYSTEM DIAGNOSTICS
           </h3>
         </div>
-        <span class="text-xs font-bold uppercase px-2 py-0.5 border"
+        <span class="sx-chip text-[11px]"
               [ngClass]="stats().isDeployable
                 ? 'border-emerald-500/60 bg-emerald-950/50 text-emerald-300'
                 : 'border-rose-500/60 bg-rose-950/50 text-rose-300'">
@@ -34,7 +32,7 @@ import { ComputedShurikenStats } from '../services/shuriken-stats.service';
       </div>
 
       @if (!stats().isDeployable) {
-        <div class="p-3 border border-rose-600/70 bg-rose-950/35 text-xs text-rose-200 space-y-1">
+        <div class="sx-well sx-accent-rose p-3 border-rose-600/70 bg-rose-950/40 text-xs text-rose-200 space-y-1">
           @for (err of stats().validationErrors; track err) {
             <div>! {{ err }}</div>
           }
@@ -43,60 +41,60 @@ import { ComputedShurikenStats } from '../services/shuriken-stats.service';
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
         <!-- Survival & Defense -->
-        <div class="p-3 bg-black/50 border border-cyan-500/25 space-y-2">
-          <div class="text-cyan-300 font-bold uppercase border-b border-cyan-500/20 pb-1 tracking-wider">
+        <div class="sx-well p-3 space-y-2">
+          <div class="text-cyan-300 sx-label sx-divider pb-1.5 font-bold">
             01 // Survival
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Hull HP</span>
-            <span class="font-bold text-white">{{ stats().maxHp }} HP</span>
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Hull HP</span>
+            <span class="sx-readout text-right text-white">{{ stats().maxHp }} HP</span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Shields</span>
-            <span class="font-bold text-cyan-300">
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Shields</span>
+            <span class="sx-readout text-right text-cyan-300">
               {{ stats().maxShields }} SH (+{{ stats().shieldRegenRate }} SH/s)
             </span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Armor</span>
-            <span class="font-bold text-white">-{{ stats().armorValue }} DMG</span>
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Armor</span>
+            <span class="sx-readout text-right text-white">-{{ stats().armorValue }} DMG</span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Evasion / Stealth</span>
-            <span class="font-bold text-white">
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Evasion / Stealth</span>
+            <span class="sx-readout text-right text-white">
               {{ (stats().evasionRate * 100).toFixed(0) }}% / {{ stats().stealthValue }} STL
             </span>
           </div>
         </div>
 
         <!-- Mobility & Mass -->
-        <div class="p-3 bg-black/50 border border-cyan-500/25 space-y-2">
-          <div class="text-cyan-300 font-bold uppercase border-b border-cyan-500/20 pb-1 tracking-wider">
+        <div class="sx-well p-3 space-y-2">
+          <div class="text-cyan-300 sx-label sx-divider pb-1.5 font-bold">
             02 // Mobility
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Top Speed</span>
-            <span class="font-bold text-white">{{ stats().topSpeed }} u/s</span>
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Top Speed</span>
+            <span class="sx-readout text-right text-white">{{ stats().topSpeed }} u/s</span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Effective Accel</span>
-            <span class="font-bold text-white">{{ effectiveAcceleration() }} u/s²</span>
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Effective Accel</span>
+            <span class="sx-readout text-right text-white">{{ effectiveAcceleration() }} u/s²</span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Total Mass</span>
-            <span class="font-bold"
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Total Mass</span>
+            <span class="sx-readout text-right"
                   [ngClass]="stats().weight > maxWeight ? 'text-rose-400' : 'text-emerald-300'">
               {{ stats().weight }} kg
             </span>
           </div>
-          <div class="flex justify-between text-[11px]">
-            <span class="text-emerald-100/55">Thrust Efficiency</span>
-            <span class="font-mono"
+          <div class="flex justify-between items-baseline gap-3 text-[11px]">
+            <span class="text-emerald-100/45 shrink-0">Thrust Efficiency</span>
+            <span class="sx-readout font-mono"
                   [ngClass]="thrustEfficiencyPercent() <= 0 ? 'text-rose-400' : 'text-cyan-300'">
               {{ thrustEfficiencyPercent() }}%
             </span>
           </div>
-          <div class="w-full h-1.5 bg-gray-900 overflow-hidden">
+          <div class="sx-meter w-full h-2">
             <div class="h-full transition-all duration-200"
                  [ngClass]="stats().weight > maxWeight ? 'bg-rose-500' : 'bg-gradient-to-r from-emerald-400 to-cyan-400'"
                  [style.width.%]="thrustEfficiencyPercent()"></div>
@@ -104,63 +102,63 @@ import { ComputedShurikenStats } from '../services/shuriken-stats.service';
         </div>
 
         <!-- Offense & Energy -->
-        <div class="p-3 bg-black/50 border border-amber-500/25 space-y-2">
-          <div class="text-amber-300 font-bold uppercase border-b border-amber-500/20 pb-1 tracking-wider">
+        <div class="sx-well sx-accent-amber p-3 space-y-2">
+          <div class="text-amber-300 sx-label sx-divider pb-1.5 font-bold">
             03 // Offense &amp; Energy
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Strike DMG</span>
-            <span class="font-bold text-amber-300">
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Strike DMG</span>
+            <span class="sx-readout text-right text-amber-300">
               {{ stats().baseDamage }} DMG ({{ stats().damageType }})
             </span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Crit Chance / Mult</span>
-            <span class="font-bold text-white">
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Crit Chance / Mult</span>
+            <span class="sx-readout text-right text-white">
               {{ (stats().critChance * 100).toFixed(0) }}% ({{ stats().critMultiplier }}x)
             </span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Energy Pool</span>
-            <span class="font-bold text-cyan-300">{{ stats().maxEnergy }} EU</span>
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Energy Pool</span>
+            <span class="sx-readout text-right text-cyan-300">{{ stats().maxEnergy }} EU</span>
           </div>
-          <div class="flex justify-between">
-            <span class="text-emerald-100/65">Net Energy</span>
-            <span class="font-bold"
+          <div class="flex justify-between items-baseline gap-3">
+            <span class="text-emerald-100/55 shrink-0">Net Energy</span>
+            <span class="sx-readout text-right"
                   [ngClass]="netEnergyPerSec() >= 0 ? 'text-emerald-300' : 'text-amber-300'">
               +{{ stats().energyRegen }} / -{{ stats().energyDrain }} EU/s ({{ netEnergyPerSec() >= 0 ? '+' : '' }}{{ netEnergyPerSec() }} EU/s)
             </span>
           </div>
           @if (stats().bladeEnergyCost > 0) {
-            <div class="flex justify-between">
-              <span class="text-emerald-100/65">Blade Hit Cost</span>
-              <span class="font-bold text-cyan-300">-{{ stats().bladeEnergyCost }} EU/hit</span>
+            <div class="flex justify-between items-baseline gap-3">
+              <span class="text-emerald-100/55 shrink-0">Blade Hit Cost</span>
+              <span class="sx-readout text-right text-cyan-300">-{{ stats().bladeEnergyCost }} EU/hit</span>
             </div>
           }
         </div>
 
         <!-- Compute & Sensors -->
-        <div class="p-3 bg-black/50 border border-emerald-500/25 space-y-2 sm:col-span-2 lg:col-span-3">
+        <div class="sx-well sx-accent-emerald p-3 space-y-2 sm:col-span-2 lg:col-span-3">
           <div class="flex flex-wrap gap-x-6 gap-y-2 justify-between">
             <div>
-              <span class="text-emerald-100/65">Gambit Slots:</span>
-              <span class="font-bold text-emerald-300 ml-1">{{ stats().routineCapacity }}</span>
+              <span class="text-emerald-100/55 shrink-0">Gambit Slots:</span>
+              <span class="sx-readout text-right text-emerald-300 ml-1">{{ stats().routineCapacity }}</span>
             </div>
             <div>
-              <span class="text-emerald-100/65">Reaction Time:</span>
-              <span class="font-bold text-amber-300 ml-1">
+              <span class="text-emerald-100/55 shrink-0">Reaction Time:</span>
+              <span class="sx-readout text-right text-amber-300 ml-1">
                 {{ stats().effectiveReactionTime.toFixed(2) }}s
               </span>
             </div>
             <div>
-              <span class="text-emerald-100/65">Sensor Range:</span>
-              <span class="font-bold text-cyan-300 ml-1">
+              <span class="text-emerald-100/55 shrink-0">Sensor Range:</span>
+              <span class="sx-readout text-right text-cyan-300 ml-1">
                 {{ stats().sensorRange }}u{{ stats().canBypassObstacleLOS ? ' (Terahertz Wall-Lock)' : '' }}
               </span>
             </div>
             <div>
-              <span class="text-emerald-100/65">Kills / Flight Time:</span>
-              <span class="font-bold text-white ml-1">
+              <span class="text-emerald-100/55 shrink-0">Kills / Flight Time:</span>
+              <span class="sx-readout text-right text-white ml-1">
                 {{ shuriken().stats.enemiesKilled }} / {{ shuriken().stats.timeOnline }}s
               </span>
             </div>

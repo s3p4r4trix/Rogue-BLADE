@@ -22,28 +22,28 @@ interface CanisterMetric {
   standalone: true,
   imports: [CommonModule, RouterLink, ResearchProjectCard],
   template: `
-    <div class="substrata-room-stage text-teal-100 p-4 sm:p-6 font-mono">
+    <div class="substrata-room-stage sx-accent-teal text-teal-100 p-4 sm:p-6 font-mono">
       <div class="substrata-room-backdrop"
            style="background-image: url('/assets/rooms/genesis.webp')"></div>
       <div class="substrata-room-scrim"></div>
 
       <div class="max-w-7xl mx-auto space-y-6">
-        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-teal-500/45 pb-3">
+        <header class="sx-page-header flex flex-wrap items-center justify-between gap-4">
           <div class="flex flex-wrap items-center gap-3">
             <a routerLink="/hub"
-               class="text-teal-300 border border-teal-700/70 hover:bg-teal-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
+               class="sx-btn bg-black/55 text-teal-300 border border-teal-700/70 hover:border-teal-400 hover:bg-teal-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
               &lt; BACK_TO_HUB
             </a>
             <div>
-              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-teal-300">
+              <h1 class="text-xl sm:text-2xl font-black tracking-[0.2em] text-teal-300 drop-shadow-[0_0_12px_rgba(45,212,191,0.35)]">
                 GENESIS CHAMBER // RESEARCH
               </h1>
-              <p class="text-xs text-cyan-400/80">Reverse-Engineer Zenith Tech into Workshop Blueprints</p>
+              <p class="sx-label text-cyan-400/70 mt-0.5">Reverse-Engineer Zenith Tech into Workshop Blueprints</p>
             </div>
           </div>
 
           <a routerLink="/hardware"
-             class="bg-cyan-950/50 border border-cyan-500/70 text-cyan-300 hover:bg-cyan-900/50 px-4 py-2 text-xs uppercase font-bold min-h-[40px] inline-flex items-center">
+             class="sx-btn bg-cyan-950/50 border border-cyan-500/70 text-cyan-300 hover:bg-cyan-900/50 hover:border-cyan-300 px-4 py-2 text-xs uppercase font-bold min-h-[40px] inline-flex items-center">
             WORKSHOP
           </a>
         </header>
@@ -52,11 +52,11 @@ interface CanisterMetric {
           <!-- Left Stage: Framed Zenith Monolith Active Decoder + Containment Canister Strip -->
           <div class="lg:col-span-4 space-y-5">
             <section class="substrata-panel border border-teal-500/45 p-5 space-y-4">
-              <div class="flex items-center justify-between border-b border-teal-700/50 pb-2">
-                <h2 class="text-base text-teal-300 font-bold uppercase tracking-wider">
+              <div class="sx-divider flex items-center justify-between gap-2">
+                <h2 class="sx-title text-sm sm:text-base text-teal-300">
                   Active Decoder
                 </h2>
-                <span class="text-[10px] font-bold uppercase px-2 py-0.5 border"
+                <span class="sx-chip"
                       [ngClass]="activeProject()
                         ? 'border-cyan-400 text-cyan-300 bg-cyan-950/60 animate-pulse'
                         : 'border-teal-800 text-teal-500 bg-black/50'">
@@ -66,9 +66,9 @@ interface CanisterMetric {
 
               <!-- Framed Zenith Monolith Viewport -->
               <div data-testid="monolith-decoder-stage"
-                   class="relative h-48 border overflow-hidden flex flex-col items-center justify-center p-3 substrata-scanlines transition-colors"
+                   class="relative h-52 border overflow-hidden flex flex-col items-center justify-center p-3 substrata-scanlines transition-[border-color,box-shadow] duration-300"
                    [ngClass]="activeProject()
-                     ? 'border-cyan-400/80 bg-gradient-to-b from-teal-950/55 via-black/70 to-cyan-950/55 shadow-[0_0_24px_rgba(34,211,238,0.2)]'
+                     ? 'border-cyan-400/80 bg-gradient-to-b from-teal-950/55 via-black/70 to-cyan-950/55 shadow-[inset_0_0_32px_rgba(34,211,238,0.22)]'
                      : 'border-teal-900/60 bg-black/65'">
                 @if (activeProject()) {
                   <div aria-hidden="true"
@@ -80,6 +80,8 @@ interface CanisterMetric {
                 <span class="pointer-events-none absolute top-1.5 right-1.5 w-3 h-3 border-t border-r border-cyan-400/70"></span>
                 <span class="pointer-events-none absolute bottom-1.5 left-1.5 w-3 h-3 border-b border-l border-cyan-400/70"></span>
                 <span class="pointer-events-none absolute bottom-1.5 right-1.5 w-3 h-3 border-b border-r border-cyan-400/70"></span>
+
+                <div data-sx-decor aria-hidden="true" class="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 w-36 h-8 rounded-[50%] bg-cyan-400/20 blur-lg"></div>
 
                 <!-- Zenith Monolith SVG -->
                 <svg viewBox="0 0 120 140" class="w-24 h-28 relative z-10"
@@ -124,11 +126,11 @@ interface CanisterMetric {
                   </div>
 
                   <div class="space-y-1.5">
-                    <div class="flex justify-between text-xs font-bold text-cyan-300">
-                      <span>Decoding Blueprint</span>
-                      <span>{{ project.progressPercent.toFixed(0) }}%</span>
+                    <div class="flex justify-between items-baseline text-xs font-bold text-cyan-300">
+                      <span class="sx-label">Decoding Blueprint</span>
+                      <span class="sx-readout text-sm">{{ project.progressPercent.toFixed(0) }}%</span>
                     </div>
-                    <div class="w-full h-3 bg-black/70 border border-cyan-700/70 overflow-hidden">
+                    <div class="sx-meter sx-accent-cyan w-full h-3">
                       <div class="h-full bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 transition-all duration-300"
                            [style.width.%]="project.progressPercent"></div>
                     </div>
@@ -136,7 +138,7 @@ interface CanisterMetric {
                 </div>
               } @else {
                 <div class="py-3 text-center text-teal-400/85 space-y-1.5">
-                  <div class="text-xl font-bold tracking-widest text-teal-300">IDLE</div>
+                  <div class="text-xl font-black tracking-[0.4em] text-teal-300/90">IDLE</div>
                   <p class="text-xs">Select an unlocked blueprint from the queue to start decoding.</p>
                 </div>
               }
@@ -145,17 +147,18 @@ interface CanisterMetric {
             <!-- Containment Canister Progress Strip -->
             <section data-testid="containment-canister-strip"
                      class="substrata-panel border border-teal-500/40 p-4 space-y-3">
-              <div class="flex items-center justify-between border-b border-teal-800/50 pb-2">
-                <h2 class="text-xs font-bold uppercase tracking-widest text-teal-300">
+              <div class="sx-divider flex items-center justify-between gap-2">
+                <h2 class="sx-title text-xs text-teal-300">
                   CONTAINMENT CANISTERS
                 </h2>
-                <span class="text-[10px] text-cyan-400 uppercase font-bold">M3 ARCHIVE BRIDGE</span>
+                <span class="sx-chip border-cyan-700/60 bg-black/60 text-cyan-400">M3 ARCHIVE BRIDGE</span>
               </div>
 
               <div class="grid grid-cols-4 gap-2">
                 @for (canister of canisters(); track canister.id) {
-                  <div class="bg-black/60 border border-teal-800/60 p-2 flex flex-col items-center gap-1.5">
-                    <div class="relative w-7 h-16 border border-cyan-600/60 bg-black/80 overflow-hidden flex items-end">
+                  <div class="sx-well min-w-0 p-2 flex flex-col items-center gap-0">
+                    <div data-sx-decor aria-hidden="true" class="w-9 h-1.5 bg-gradient-to-b from-slate-400/70 to-slate-700/80 border border-slate-500/50"></div>
+                    <div class="relative w-7 h-16 border-x border-cyan-600/60 bg-black/80 overflow-hidden flex items-end shadow-[inset_3px_0_4px_rgba(255,255,255,0.06),inset_-3px_0_6px_rgba(0,0,0,0.6)]">
                       <div class="w-full transition-all duration-300"
                            [ngClass]="{
                              'bg-gradient-to-t from-cyan-500 to-emerald-300': canister.tone === 'cyan',
@@ -167,10 +170,11 @@ interface CanisterMetric {
                       <span aria-hidden="true"
                             class="pointer-events-none absolute inset-0 border-x border-white/10"></span>
                     </div>
-                    <div class="text-[10px] font-bold text-white">
+                    <div data-sx-decor aria-hidden="true" class="w-9 h-1.5 mb-1.5 bg-gradient-to-t from-slate-400/60 to-slate-700/80 border border-slate-500/50"></div>
+                    <div class="sx-readout text-[10px] text-white">
                       {{ canister.completed }}/{{ canister.total }}
                     </div>
-                    <div class="text-[9px] text-teal-300/80 uppercase text-center leading-tight">
+                    <div class="text-[9px] tracking-wider text-teal-300/70 uppercase text-center leading-tight mt-0.5 break-words max-w-full">
                       {{ canister.label }}
                     </div>
                   </div>
@@ -183,11 +187,11 @@ interface CanisterMetric {
           <div class="lg:col-span-8 space-y-6">
             <section data-testid="squad-expansion"
                      class="substrata-panel border border-teal-500/40 p-5 space-y-4">
-              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-teal-800/50 pb-2">
-                <h2 class="text-base text-teal-300 font-bold uppercase tracking-wider">
+              <div class="sx-divider flex flex-wrap justify-between items-center gap-2">
+                <h2 class="sx-title text-sm sm:text-base text-teal-300 tracking-[0.14em]">
                   SQUAD EXPANSION // DRONE BAYS &amp; SEMI-AI ({{ squadCompletedCount() }}/{{ squadProjects().length }})
                 </h2>
-                <span class="text-xs font-bold text-cyan-300">
+                <span class="sx-chip border-cyan-700/60 bg-black/60 text-cyan-300">
                   Active Bays: {{ workshopStore.unlockedBayCount() }} / 5
                 </span>
               </div>
@@ -208,8 +212,8 @@ interface CanisterMetric {
             </section>
 
             <section class="substrata-panel border border-teal-500/40 p-5 space-y-4">
-              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-teal-800/50 pb-2">
-                <h2 class="text-base text-teal-300 font-bold uppercase tracking-wider">
+              <div class="sx-divider flex flex-wrap justify-between items-center gap-2">
+                <h2 class="sx-title text-sm sm:text-base text-teal-300 tracking-[0.14em]">
                   Blueprint Queue ({{ blueprintCompletedCount() }} / {{ blueprintProjects().length }})
                 </h2>
               </div>

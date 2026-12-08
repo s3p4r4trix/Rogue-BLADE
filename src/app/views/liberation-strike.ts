@@ -16,23 +16,23 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-    <div class="substrata-room-stage text-rose-100 p-4 sm:p-6 font-mono">
+    <div class="substrata-room-stage sx-accent-rose text-rose-100 p-4 sm:p-6 font-mono">
       <div class="substrata-room-backdrop"
            style="background-image: url('/assets/rooms/liberation.webp')"></div>
       <div class="substrata-room-scrim"></div>
 
       <div class="max-w-7xl mx-auto space-y-6">
-        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-rose-500/45 pb-3">
+        <header class="sx-page-header flex flex-wrap items-center justify-between gap-4">
           <div class="flex flex-wrap items-center gap-3">
             <a routerLink="/hub"
-               class="text-rose-300 border border-rose-700/70 hover:bg-rose-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
+               class="sx-btn bg-black/55 text-rose-300 border border-rose-700/70 hover:border-rose-400 hover:bg-rose-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
               &lt; BACK_TO_HUB
             </a>
             <div>
-              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-rose-300">
+              <h1 class="text-xl sm:text-2xl font-black tracking-[0.2em] text-rose-300 drop-shadow-[0_0_12px_rgba(251,113,133,0.35)]">
                 LIBERATION STRIKE
               </h1>
-              <p class="text-xs text-amber-300/80 uppercase">Select Contract &amp; Deploy Squad</p>
+              <p class="sx-label text-amber-300/75 mt-0.5">Select Contract &amp; Deploy Squad</p>
             </div>
           </div>
         </header>
@@ -40,14 +40,14 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Pre-Flight Checklist -->
           <section class="lg:col-span-4 substrata-panel border border-rose-500/40 p-4 sm:p-5 space-y-4">
-            <h2 class="text-base text-red-400 font-bold border-b border-red-900/50 pb-2 uppercase">
+            <h2 class="sx-title sx-divider text-sm sm:text-base text-rose-300">
               Pre-Flight Check
             </h2>
 
             <div class="space-y-3">
               @for (status of swarmStatus(); track status.shuriken.id) {
-                <div class="p-3 border space-y-2"
-                     [ngClass]="status.isFit ? 'border-green-700 bg-green-950/20' : 'border-red-800 bg-black/60'">
+                <div class="sx-well p-3 space-y-2"
+                     [ngClass]="status.isFit ? 'sx-accent-emerald border-emerald-700/80 bg-emerald-950/25' : 'border-rose-800/80 bg-black/60'">
                   <div class="flex justify-between items-center gap-2">
                     <div class="flex items-center gap-1.5 min-w-0">
                       <span class="font-bold text-sm truncate"
@@ -55,7 +55,7 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
                         {{ status.shuriken.name }}
                       </span>
                       <span data-testid="preflight-role"
-                            class="text-[10px] font-bold uppercase px-1.5 py-0.5 border shrink-0"
+                            class="sx-chip px-1.5 shrink-0"
                             [ngClass]="status.shuriken.coordinationMode === 'MASTER'
                               ? 'border-amber-600 text-amber-300'
                               : status.shuriken.coordinationMode === 'SLAVE'
@@ -64,22 +64,22 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
                         {{ roleShortLabel[status.shuriken.coordinationMode] }}
                       </span>
                     </div>
-                    <span class="text-xs font-bold uppercase px-2 py-0.5 border shrink-0"
-                          [ngClass]="status.isFit ? 'text-green-400 border-green-700' : 'text-red-400 border-red-800'">
+                    <span class="sx-chip text-[10px] shrink-0"
+                          [ngClass]="status.isFit ? 'text-emerald-300 border-emerald-600 bg-emerald-950/50' : 'text-rose-300 border-rose-700 bg-rose-950/40'">
                       {{ status.isFit ? 'READY' : 'UNFIT' }}
                     </span>
                   </div>
-                  <div class="text-xs text-gray-300">
+                  <div class="sx-readout font-normal text-[11px] text-gray-300/85 tracking-wide">
                     Valid Gambits: {{ status.validRoutines }} | Mass: {{ status.weight }} kg
                   </div>
                   <div class="flex gap-2">
                     <button (click)="configureShuriken(status.shuriken.id)"
-                            class="flex-1 py-2 text-xs border border-green-700 text-green-300 hover:bg-green-900/30 uppercase min-h-[38px]">
+                            class="sx-btn flex-1 py-2 text-xs border border-emerald-700 bg-black/40 text-emerald-300 hover:bg-emerald-900/30 hover:border-emerald-400 uppercase min-h-[38px]">
                       Gambits
                     </button>
                     <a routerLink="/hardware"
                        (click)="configureHardware(status.shuriken.id)"
-                       class="flex-1 py-2 text-xs border border-blue-700 text-blue-300 hover:bg-blue-900/30 uppercase text-center min-h-[38px] inline-flex items-center justify-center">
+                       class="sx-btn flex-1 py-2 text-xs border border-cyan-700 bg-black/40 text-cyan-300 hover:bg-cyan-900/30 hover:border-cyan-400 uppercase text-center min-h-[38px] inline-flex items-center justify-center">
                       Hardware
                     </a>
                   </div>
@@ -87,7 +87,7 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
               }
             </div>
 
-            <div class="pt-3 border-t border-red-900/50 space-y-3">
+            <div class="pt-3 space-y-3 bg-[linear-gradient(90deg,rgba(251,113,133,0.45),transparent)] bg-[length:100%_1px] bg-top bg-no-repeat">
               <p class="text-xs text-center"
                  [ngClass]="isLaunchReady() ? 'text-green-400' : 'text-red-400 font-bold'">
                 {{
@@ -98,9 +98,9 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
               </p>
               <button (click)="deploySwarm()"
                       [disabled]="!isLaunchReady() || !selectedContract()"
-                      class="w-full py-3 uppercase font-bold text-xs tracking-widest border transition-colors min-h-[44px]"
+                      class="sx-btn w-full py-3 uppercase font-black text-xs tracking-[0.3em] border min-h-[48px]"
                       [ngClass]="isLaunchReady() && selectedContract()
-                        ? 'bg-red-900/40 border-red-500 text-red-200 hover:bg-red-800/60 cursor-pointer'
+                        ? 'bg-rose-900/45 border-rose-400 text-rose-100 hover:bg-rose-800/60 cursor-pointer shadow-[inset_0_0_20px_rgba(244,63,94,0.3)]'
                         : 'bg-black border-red-900/40 text-red-800 opacity-50 cursor-not-allowed'">
                 [ DEPLOY STRIKE ]
               </button>
@@ -113,9 +113,9 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
           <!-- Bounty Board -->
           <section class="lg:col-span-8 space-y-4">
             <div class="flex flex-wrap justify-between items-center gap-2">
-              <h2 class="text-base text-red-400 font-bold uppercase">Active Contracts</h2>
+              <h2 class="sx-title text-sm sm:text-base text-rose-300">Active Contracts</h2>
               <button (click)="refreshContracts()"
-                      class="text-red-300 border border-red-800 hover:bg-red-900/40 px-4 py-2 text-xs uppercase min-h-[38px]">
+                      class="sx-btn bg-black/55 text-rose-300 border border-rose-800 hover:bg-rose-900/40 hover:border-rose-500 px-4 py-2 text-xs uppercase min-h-[38px]">
                 Refresh Intel
               </button>
             </div>
@@ -126,36 +126,36 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
                 @let waves = contract.totalWaves ?? 1;
                 <div (click)="selectContract(contract)"
                      [attr.data-selected]="selectedContract()?.id === contract.id"
-                     class="substrata-panel border-2 p-4 flex flex-col gap-3 cursor-pointer transition-all"
+                     class="substrata-panel border-2 p-4 flex flex-col gap-3 cursor-pointer transition-[border-color,background-color,box-shadow,transform] duration-200 hover:-translate-y-0.5"
                      [ngClass]="selectedContract()?.id === contract.id
-                       ? 'border-rose-400 bg-rose-950/45 ring-1 ring-rose-400/70 shadow-[0_0_20px_rgba(244,63,94,0.32)]'
+                       ? 'border-rose-400 bg-rose-950/45 ring-1 ring-inset ring-rose-400/70 shadow-[inset_0_0_28px_rgba(244,63,94,0.3)]'
                        : 'border-rose-900/60 hover:border-rose-500/80'">
                   <div class="flex justify-between items-center gap-2">
                     <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="px-2 py-0.5 text-xs font-bold uppercase border border-red-500/50 text-red-300">
+                      <span class="sx-chip border-rose-500/60 bg-black/50 text-rose-300">
                         {{ contract.difficulty }}
                       </span>
                       <span data-testid="contract-wave-count"
-                            class="px-2 py-0.5 text-xs font-bold uppercase border border-amber-500/50 text-amber-300">
+                            class="sx-chip border-amber-500/60 bg-black/50 text-amber-300">
                         {{ waves }} {{ waves === 1 ? 'WAVE' : 'WAVES' }}
                       </span>
                       @if (selectedContract()?.id === contract.id) {
                         <span data-testid="contract-selected-badge"
-                              class="px-2 py-0.5 text-[10px] font-bold uppercase bg-rose-500 text-black">
+                              class="sx-chip bg-rose-500 border-rose-300 text-black">
                           SELECTED
                         </span>
                       }
                     </div>
-                    <span class="text-xs text-gray-400 shrink-0">OD {{ contract.durationSeconds }}s</span>
+                    <span class="sx-readout font-normal text-[11px] text-gray-400 shrink-0">OD {{ contract.durationSeconds }}s</span>
                   </div>
 
                   <div>
-                    <h3 class="text-base font-black text-white uppercase">{{ contract.targetName }}</h3>
-                    <p class="text-xs text-gray-300 mt-1">{{ contract.description }}</p>
+                    <h3 class="text-base font-black text-white uppercase tracking-wider">{{ contract.targetName }}</h3>
+                    <p class="text-xs text-gray-300/85 leading-relaxed mt-1">{{ contract.description }}</p>
                   </div>
 
-                  <div class="bg-black/50 border border-white/10 p-3 text-xs space-y-1.5">
-                    <div class="text-cyan-400 font-bold uppercase">{{ preview.name }}</div>
+                  <div class="sx-well sx-accent-cyan p-3 text-xs space-y-1.5 border-white/10">
+                    <div class="sx-label font-bold text-cyan-400">{{ preview.name }}</div>
                     <div class="grid grid-cols-2 gap-2">
                       <div>Hull: <span class="text-white font-bold">{{ preview.maxHp }}</span></div>
                       <div>Shields: <span class="text-blue-300 font-bold">{{ preview.maxShields }}</span></div>
@@ -165,21 +165,21 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
                     <div class="text-gray-400">{{ contract.expectedResistance }}</div>
                   </div>
 
-                  <div class="mt-auto pt-3 border-t border-white/10 grid grid-cols-3 gap-2 text-xs text-center">
-                    <div class="bg-white/5 p-2">
-                      <div class="text-gray-400">PLY</div>
+                  <div class="mt-auto pt-3 border-t border-white/10 grid grid-cols-3 gap-2 text-xs text-center sx-readout">
+                    <div class="sx-well bg-white/5 border-white/10 p-2">
+                      <div class="sx-label font-normal text-gray-400">PLY</div>
                       <div class="font-bold text-blue-300">
                         {{ contract.potentialLoot.polymerMin }}-{{ contract.potentialLoot.polymerMax }}
                       </div>
                     </div>
-                    <div class="bg-white/5 p-2">
-                      <div class="text-gray-400">SCR</div>
+                    <div class="sx-well bg-white/5 border-white/10 p-2">
+                      <div class="sx-label font-normal text-gray-400">SCR</div>
                       <div class="font-bold text-orange-300">
                         {{ contract.potentialLoot.scrapMin }}-{{ contract.potentialLoot.scrapMax }}
                       </div>
                     </div>
-                    <div class="bg-white/5 p-2">
-                      <div class="text-gray-400">CR</div>
+                    <div class="sx-well bg-white/5 border-white/10 p-2">
+                      <div class="sx-label font-normal text-gray-400">CR</div>
                       <div class="font-bold text-yellow-300">+{{ contract.potentialLoot.creditsBonus }}</div>
                     </div>
                   </div>

@@ -22,35 +22,35 @@ import { WorkshopStore } from '../services/workshop.store';
   standalone: true,
   imports: [CommonModule, RouterLink, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls],
   template: `
-    <div class="substrata-room-stage text-cyan-100 p-4 sm:p-6 font-mono">
+    <div class="substrata-room-stage sx-accent-cyan text-cyan-100 p-4 sm:p-6 font-mono">
       <div class="substrata-room-backdrop"
            style="background-image: url('/assets/rooms/workshop.webp')"></div>
       <div class="substrata-room-scrim"></div>
 
       <div class="max-w-7xl mx-auto space-y-5">
         <!-- Header -->
-        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-cyan-500/40 pb-3">
+        <header class="sx-page-header flex flex-wrap items-center justify-between gap-4">
           <div class="flex flex-wrap items-center gap-3">
             <a routerLink="/hub"
-               class="text-cyan-300 border border-cyan-700/70 hover:bg-cyan-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
+               class="sx-btn bg-black/55 text-cyan-300 border border-cyan-700/70 hover:border-cyan-400 hover:bg-cyan-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
               &lt; BACK_TO_HUB
             </a>
             <div>
-              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-cyan-300">
+              <h1 class="text-xl sm:text-2xl font-black tracking-[0.2em] text-cyan-300 drop-shadow-[0_0_12px_rgba(34,211,238,0.3)]">
                 HARDWARE // WORKSHOP
               </h1>
-              <p class="text-xs text-emerald-400/80">Squad Drone Assembly &amp; Tuning</p>
+              <p class="sx-label text-emerald-400/70 mt-0.5">Squad Drone Assembly &amp; Tuning</p>
             </div>
           </div>
 
           <div class="flex flex-wrap gap-2">
             <button (click)="programInRogueOS()"
-                    class="bg-emerald-950/50 border border-emerald-500/70 text-emerald-300 hover:bg-emerald-900/50 px-4 py-2 text-xs uppercase font-bold min-h-[40px]">
+                    class="sx-btn bg-emerald-950/50 border border-emerald-500/70 text-emerald-300 hover:bg-emerald-900/50 hover:border-emerald-300 px-4 py-2 text-xs uppercase font-bold min-h-[40px]">
               ROGUE OS
             </button>
             <button (click)="deploy()"
                     [disabled]="!isDeployable()"
-                    class="bg-rose-950/50 border border-rose-500/70 text-rose-300 hover:bg-rose-900/50 px-4 py-2 text-xs uppercase font-bold disabled:opacity-40 disabled:cursor-not-allowed min-h-[40px]">
+                    class="sx-btn bg-rose-950/50 border border-rose-500/70 text-rose-300 hover:bg-rose-900/50 hover:border-rose-300 px-4 py-2 text-xs uppercase font-bold disabled:opacity-40 disabled:cursor-not-allowed min-h-[40px]">
               {{ isDeployable() ? 'LIBERATION STRIKE' : 'BUILD INVALID' }}
             </button>
           </div>
@@ -61,20 +61,20 @@ import { WorkshopStore } from '../services/workshop.store';
         @if (activeShuriken(); as shuriken) {
           <section class="substrata-panel border border-cyan-500/35 p-4 sm:p-6 space-y-6">
             <!-- Drone Name & Unlock Counter -->
-            <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 border-b border-cyan-500/25 pb-4">
+            <div class="sx-divider flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 pb-4">
               <div class="flex items-center gap-2 flex-1 max-w-md">
                 <input type="text"
                        [value]="shuriken.name"
                        #nameInput
                        (keyup.enter)="rename(shuriken.id, nameInput.value)"
-                       class="bg-black/75 border border-cyan-600/60 text-cyan-100 px-3 py-2 flex-1 text-sm outline-none focus:border-cyan-300 min-h-[40px]">
+                       class="sx-well min-w-0 bg-black/75 border-cyan-600/60 text-cyan-50 font-bold tracking-wider px-3 py-2 flex-1 text-sm outline-none focus:border-cyan-300 min-h-[40px]">
                 <button (click)="rename(shuriken.id, nameInput.value)"
-                        class="bg-cyan-950/60 border border-cyan-500/70 text-cyan-200 hover:bg-cyan-900/60 px-3 py-2 uppercase text-xs font-bold min-h-[40px]">
+                        class="sx-btn bg-cyan-950/60 border border-cyan-500/70 text-cyan-200 hover:bg-cyan-900/60 hover:border-cyan-300 px-3 py-2 uppercase text-xs font-bold min-h-[40px]">
                   Rename
                 </button>
               </div>
-              <div class="text-xs text-cyan-300">
-                Unlocked Components: <span class="font-bold text-white">{{ unlockedCount() }}</span>
+              <div class="sx-chip border-cyan-700/60 bg-black/60 text-cyan-300/80 self-start sm:self-auto">
+                Unlocked Components: <span class="sx-readout text-white">{{ unlockedCount() }}</span>
               </div>
             </div>
 
@@ -83,16 +83,16 @@ import { WorkshopStore } from '../services/workshop.store';
               <app-drone-diagnostics-panel [stats]="stats" [shuriken]="shuriken" />
             }
 
-            <div class="space-y-3">
+            <div class="space-y-3 p-2 sm:p-3 bg-[radial-gradient(ellipse_at_50%_35%,rgba(34,211,238,0.10),transparent_70%)]">
               <app-drone-turntable [shuriken]="shuriken" mode="solid" [transparent]="true" />
 
               <!-- Visual 5-Chassis Selector Strip -->
               <div class="space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span id="chassis-strip-label" class="text-xs text-cyan-300 uppercase font-bold tracking-wider">
+                  <span id="chassis-strip-label" class="sx-title text-xs text-cyan-300">
                     Chassis Form Design
                   </span>
-                  <span class="text-xs text-emerald-300/80">
+                  <span class="text-[11px] text-emerald-300/70 min-w-0">
                     {{ shuriken.formDesign?.name }} — {{ shuriken.formDesign?.description }}
                   </span>
                 </div>
@@ -108,15 +108,15 @@ import { WorkshopStore } from '../services/workshop.store';
                             [attr.aria-checked]="card.isEquipped"
                             [disabled]="!card.isUnlocked"
                             (click)="selectFormDesign(shuriken.id, card.form)"
-                            class="relative p-2.5 border text-left transition-all flex flex-col justify-between gap-1.5 min-h-[96px] disabled:opacity-45 disabled:cursor-not-allowed"
+                            class="group sx-well sx-btn relative p-2.5 text-left flex flex-col justify-between gap-1.5 min-h-[96px] min-w-0 disabled:opacity-45 disabled:cursor-not-allowed"
                             [ngClass]="card.isEquipped
-                              ? 'border-cyan-300 bg-cyan-950/55 shadow-[0_0_12px_rgba(34,211,238,0.22)] text-white'
+                              ? 'border-cyan-300 bg-cyan-950/60 shadow-[inset_0_0_22px_rgba(34,211,238,0.28)] text-white'
                               : card.isUnlocked
-                                ? 'border-cyan-800/60 bg-black/55 text-cyan-200 hover:border-cyan-400'
+                                ? 'border-cyan-800/60 bg-black/55 text-cyan-200 hover:border-cyan-400 hover:bg-cyan-950/30'
                                 : 'border-gray-800 bg-black/40 text-gray-500'">
                       <div class="flex items-center justify-between gap-1">
-                        <span class="text-xs font-bold uppercase truncate">{{ card.form.name }}</span>
-                        <span class="text-[9px] font-bold px-1 py-0.5 border uppercase shrink-0"
+                        <span class="text-xs font-bold uppercase tracking-wider truncate">{{ card.form.name }}</span>
+                        <span class="sx-chip text-[9px] px-1 py-0 tracking-wider shrink-0"
                               [ngClass]="card.isEquipped
                                 ? 'border-emerald-400 text-emerald-300'
                                 : card.isUnlocked
@@ -127,7 +127,7 @@ import { WorkshopStore } from '../services/workshop.store';
                       </div>
 
                       <!-- Canonical Silhouette Vector Preview (Zero Quadcopters) -->
-                      <div class="flex justify-center py-0.5">
+                      <div class="flex justify-center py-0.5 transition-transform duration-200 group-hover:scale-105 drop-shadow-[0_0_6px_currentColor]">
                         @switch (card.form.shape) {
                           @case ('shuriken') {
                             <svg viewBox="0 0 40 40" class="w-8 h-8 text-cyan-300" fill="currentColor">
@@ -167,7 +167,7 @@ import { WorkshopStore } from '../services/workshop.store';
                         }
                       </div>
 
-                      <div class="text-[10px] opacity-85 flex justify-between font-mono">
+                      <div class="sx-readout text-[10px] opacity-80 flex justify-between font-mono">
                         <span>SPD {{ card.form.speedMult }}x</span>
                         <span>DMG {{ card.form.damageMult }}x</span>
                       </div>
@@ -179,8 +179,8 @@ import { WorkshopStore } from '../services/workshop.store';
 
             <!-- Compact 8 Hardware Slot Pickers -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="bg-black/50 border border-cyan-800/45 p-3">
-                <label for="slot-engine" class="block text-xs text-cyan-300 uppercase font-bold mb-1">Engine</label>
+              <div class="sx-well p-3">
+                <label for="slot-engine" class="sx-label block text-cyan-300/80 mb-1.5">Engine</label>
                 <select id="slot-engine"
                         class="cyber-native-select"
                         [value]="shuriken.engine?.id || ''"
@@ -191,8 +191,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="bg-black/50 border border-cyan-800/45 p-3">
-                <label for="slot-hull" class="block text-xs text-cyan-300 uppercase font-bold mb-1">Hull Plate</label>
+              <div class="sx-well p-3">
+                <label for="slot-hull" class="sx-label block text-cyan-300/80 mb-1.5">Hull Plate</label>
                 <select id="slot-hull"
                         class="cyber-native-select"
                         [value]="shuriken.hull?.id || ''"
@@ -203,8 +203,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="bg-black/50 border border-cyan-800/45 p-3">
-                <label for="slot-blade" class="block text-xs text-cyan-300 uppercase font-bold mb-1">Blade Edge</label>
+              <div class="sx-well p-3">
+                <label for="slot-blade" class="sx-label block text-cyan-300/80 mb-1.5">Blade Edge</label>
                 <select id="slot-blade"
                         class="cyber-native-select"
                         [value]="shuriken.blade?.id || ''"
@@ -215,8 +215,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="bg-black/50 border border-cyan-800/45 p-3">
-                <label for="slot-energy-cell" class="block text-xs text-cyan-300 uppercase font-bold mb-1">Energy Cell</label>
+              <div class="sx-well p-3">
+                <label for="slot-energy-cell" class="sx-label block text-cyan-300/80 mb-1.5">Energy Cell</label>
                 <select id="slot-energy-cell"
                         class="cyber-native-select"
                         [value]="shuriken.energyCell?.id || ''"
@@ -227,8 +227,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="bg-black/50 border border-cyan-800/45 p-3">
-                <label for="slot-reactor" class="block text-xs text-cyan-300 uppercase font-bold mb-1">Reactor</label>
+              <div class="sx-well p-3">
+                <label for="slot-reactor" class="sx-label block text-cyan-300/80 mb-1.5">Reactor</label>
                 <select id="slot-reactor"
                         class="cyber-native-select"
                         [value]="shuriken.reactor?.id || ''"
@@ -239,8 +239,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="bg-black/50 border border-cyan-800/45 p-3">
-                <label for="slot-processor" class="block text-xs text-cyan-300 uppercase font-bold mb-1">Processor</label>
+              <div class="sx-well p-3">
+                <label for="slot-processor" class="sx-label block text-cyan-300/80 mb-1.5">Processor</label>
                 <select id="slot-processor"
                         class="cyber-native-select"
                         [value]="shuriken.processor?.id || ''"
@@ -251,8 +251,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="bg-black/50 border border-cyan-800/45 p-3">
-                <label for="slot-sensor" class="block text-xs text-cyan-300 uppercase font-bold mb-1">Sensor Array</label>
+              <div class="sx-well p-3">
+                <label for="slot-sensor" class="sx-label block text-cyan-300/80 mb-1.5">Sensor Array</label>
                 <select id="slot-sensor"
                         class="cyber-native-select"
                         [value]="shuriken.sensor?.id || ''"
@@ -263,8 +263,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="bg-black/50 border border-cyan-800/45 p-3">
-                <label for="slot-shield" class="block text-xs text-cyan-300 uppercase font-bold mb-1">Shield Generator</label>
+              <div class="sx-well p-3">
+                <label for="slot-shield" class="sx-label block text-cyan-300/80 mb-1.5">Shield Generator</label>
                 <select id="slot-shield"
                         class="cyber-native-select"
                         [value]="shuriken.shield?.id || ''"
@@ -280,17 +280,6 @@ import { WorkshopStore } from '../services/workshop.store';
       </div>
     </div>
   `,
-  styles: [`
-    .cyber-native-select {
-      @apply w-full bg-black/80 border border-cyan-900/70 text-cyan-100 px-3 py-2 text-sm font-bold outline-none min-h-[42px];
-    }
-    .cyber-native-select:focus {
-      @apply border-cyan-400;
-    }
-    .cyber-native-select option {
-      @apply bg-[#04090c] text-cyan-100;
-    }
-  `],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class HardwareWorkshop {

@@ -15,27 +15,27 @@ import { WorkshopStore } from '../services/workshop.store';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="mt-4 pt-4 border-t border-green-800 space-y-3">
+    <div class="mt-4 pt-4 space-y-3 bg-[linear-gradient(90deg,rgba(52,211,153,0.5),transparent)] bg-[length:100%_1px] bg-top bg-no-repeat">
       <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2">
-        <h3 class="text-xs font-bold text-green-500 uppercase">System Console</h3>
+        <h3 class="sx-title text-xs text-emerald-400">System Console</h3>
         <div class="grid grid-cols-2 sm:flex gap-2">
           <button (click)="compileCode()"
                   [disabled]="!workshopStore.isSystemValid()"
-                  class="px-4 py-2 font-bold text-xs uppercase border transition-colors min-h-[42px]"
+                  class="sx-btn px-4 py-2 font-bold text-xs uppercase border min-h-[42px]"
                   [ngClass]="workshopStore.isSystemValid()
-                    ? 'bg-green-600 text-black border-green-400 hover:bg-green-500'
+                    ? 'bg-emerald-500 text-black border-emerald-300 hover:bg-emerald-400 shadow-[inset_0_-2px_0_rgba(0,0,0,0.25)]'
                     : 'bg-red-900/30 text-red-400 border-red-800 cursor-not-allowed opacity-60'">
             {{ workshopStore.isSystemValid() ? 'UPLOAD GAMBITS' : 'HW / SLOT ERROR' }}
           </button>
 
           <button (click)="deploy()"
-                  class="px-4 py-2 font-bold text-xs uppercase border border-red-600 bg-red-900/30 text-red-300 hover:bg-red-800/50 min-h-[42px]">
+                  class="sx-btn px-4 py-2 font-bold text-xs uppercase border border-rose-600 bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 hover:border-rose-400 min-h-[42px]">
             COMBAT DEPLOY
           </button>
         </div>
       </div>
 
-      <div #consoleEl class="h-24 bg-[#0a0a0a] border border-green-900 p-2 text-xs overflow-y-auto font-mono space-y-1">
+      <div #consoleEl class="sx-well h-24 bg-black/85 border-emerald-900/70 p-2.5 text-[11px] leading-relaxed text-emerald-300/90 overflow-y-auto font-mono space-y-1">
         @for (log of logs(); track $index) {
           <div>{{ log }}</div>
         }

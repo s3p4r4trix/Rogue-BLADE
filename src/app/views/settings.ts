@@ -13,70 +13,70 @@ import { clearAllSavedData } from '../utils/storage.utils';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="min-h-screen p-4 sm:p-6 text-emerald-100 font-mono">
+    <div class="min-h-screen sx-accent-emerald p-4 sm:p-6 text-emerald-100 font-mono">
       <div class="max-w-5xl mx-auto space-y-6">
-        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-emerald-500/40 pb-3">
+        <header class="sx-page-header flex flex-wrap items-center justify-between gap-4">
           <div class="flex flex-wrap items-center gap-3">
             <button (click)="goBack()"
-                    class="text-emerald-300 border border-emerald-700/70 hover:bg-emerald-950/60 px-3 py-2 text-xs uppercase min-h-[40px]">
+                    class="sx-btn bg-black/55 text-emerald-300 border border-emerald-700/70 hover:border-emerald-400 hover:bg-emerald-950/60 px-3 py-2 text-xs uppercase min-h-[40px]">
               &lt; BACK_TO_HUB
             </button>
             <div>
-              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-emerald-300">
+              <h1 class="text-xl sm:text-2xl font-black tracking-[0.2em] text-emerald-300 drop-shadow-[0_0_12px_rgba(52,211,153,0.35)]">
                 SYSTEM SETTINGS
               </h1>
-              <p class="text-xs text-cyan-400/80 uppercase">Substrata Display, Audio &amp; Save Data</p>
+              <p class="sx-label text-cyan-400/70 mt-0.5">Substrata Display, Audio &amp; Save Data</p>
             </div>
           </div>
         </header>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div class="substrata-panel border p-5 space-y-3">
-            <h2 class="text-base text-emerald-300 font-bold border-b border-emerald-800/50 pb-2">
+            <h2 class="sx-title sx-divider text-sm sm:text-base text-emerald-300">
               USER PROFILE
             </h2>
-            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
-              <span class="text-emerald-400/80">ID Alias</span>
-              <span class="text-white font-bold">{{ playerStore.profile().username }}</span>
+            <div class="sx-well flex justify-between items-center gap-3 p-2.5 text-xs">
+              <span class="sx-label text-emerald-400/80">ID Alias</span>
+              <span class="sx-readout text-white">{{ playerStore.profile().username }}</span>
             </div>
-            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
-              <span class="text-emerald-400/80">Net Address</span>
-              <span class="text-cyan-200">{{ playerStore.profile().email }}</span>
+            <div class="sx-well flex justify-between items-center gap-3 p-2.5 text-xs">
+              <span class="sx-label text-emerald-400/80">Net Address</span>
+              <span class="text-cyan-200 min-w-0 break-all text-right">{{ playerStore.profile().email }}</span>
             </div>
           </div>
 
           <div class="substrata-panel border p-5 space-y-3">
-            <h2 class="text-base text-emerald-300 font-bold border-b border-emerald-800/50 pb-2">
+            <h2 class="sx-title sx-divider text-sm sm:text-base text-emerald-300">
               CAREER STATISTICS
             </h2>
-            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
-              <span class="text-emerald-400/80">Time Online</span>
-              <span class="text-white">{{ playerStore.formattedPlayTime() }}</span>
+            <div class="sx-well flex justify-between items-center gap-3 p-2.5 text-xs">
+              <span class="sx-label text-emerald-400/80">Time Online</span>
+              <span class="sx-readout text-white">{{ playerStore.formattedPlayTime() }}</span>
             </div>
-            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
-              <span class="text-emerald-400">Victories</span>
-              <span class="text-emerald-300 font-bold">{{ playerStore.stats().successfulRuns }}</span>
+            <div class="sx-well flex justify-between items-center gap-3 p-2.5 text-xs">
+              <span class="sx-label text-emerald-400">Victories</span>
+              <span class="sx-readout text-emerald-300">{{ playerStore.stats().successfulRuns }}</span>
             </div>
-            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
-              <span class="text-rose-400">Defeats</span>
-              <span class="text-rose-300 font-bold">{{ playerStore.stats().failedRuns }}</span>
+            <div class="sx-well flex justify-between items-center gap-3 p-2.5 text-xs">
+              <span class="sx-label text-rose-400">Defeats</span>
+              <span class="sx-readout text-rose-300">{{ playerStore.stats().failedRuns }}</span>
             </div>
           </div>
 
           <!-- Canonical Substrata Display & Room Backdrops Toggle -->
           <div class="substrata-panel border p-5 md:col-span-2 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/50 pb-2">
-              <h2 class="text-base text-emerald-300 font-bold">
+            <div class="sx-divider flex flex-wrap items-center justify-between gap-2">
+              <h2 class="sx-title text-sm sm:text-base text-emerald-300">
                 SUBSTRATA HOLOGRAPHIC HUD
               </h2>
-              <span class="text-[11px] px-2 py-0.5 border border-cyan-500/60 bg-cyan-950/40 text-cyan-300 uppercase font-bold">
+              <span class="sx-chip border-cyan-500/60 bg-cyan-950/50 text-cyan-300"><span data-sx-decor class="sx-led"></span>
                 ACTIVE THEME: SUBSTRATA
               </span>
             </div>
 
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-black/40 border border-emerald-900/40 p-4">
+            <div class="sx-well flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
               <div class="space-y-1">
-                <div class="text-xs font-bold uppercase text-cyan-300">Room Backdrops</div>
+                <div class="sx-label font-bold text-cyan-300">Room Backdrops</div>
                 <p class="text-xs text-emerald-100/75">
                   Display atmospheric Substrata bunker &amp; megacity room backdrops behind HUD panels. Turn OFF for pure-terminal / low-battery contrast mode.
                 </p>
@@ -84,7 +84,7 @@ import { clearAllSavedData } from '../utils/storage.utils';
               <button type="button"
                       (click)="toggleRoomBackdrops()"
                       data-testid="room-backdrops-toggle"
-                      class="px-4 py-2.5 border text-xs font-bold uppercase min-h-[42px] shrink-0 transition-colors"
+                      class="sx-btn px-4 py-2.5 border text-xs font-bold uppercase min-h-[42px] shrink-0"
                       [ngClass]="playerStore.roomBackdropsEnabled()
                         ? 'border-emerald-400 bg-emerald-950/60 text-emerald-200 hover:bg-emerald-900/60'
                         : 'border-amber-500/70 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50'">
@@ -94,13 +94,13 @@ import { clearAllSavedData } from '../utils/storage.utils';
           </div>
 
           <div class="substrata-panel border p-5 md:col-span-2 space-y-4">
-            <h2 class="text-base text-emerald-300 font-bold border-b border-emerald-800/50 pb-2">
+            <h2 class="sx-title sx-divider text-sm sm:text-base text-emerald-300">
               COMBAT AUDIO (PROCEDURAL SFX)
             </h2>
             <div class="flex flex-col sm:flex-row sm:items-center gap-4">
               <button (click)="toggleMute()"
                       data-testid="audio-mute-toggle"
-                      class="px-4 py-2.5 border text-xs font-bold uppercase min-h-[42px] shrink-0"
+                      class="sx-btn px-4 py-2.5 border text-xs font-bold uppercase min-h-[42px] shrink-0"
                       [ngClass]="playerStore.audioMuted()
                         ? 'border-rose-700 bg-rose-950/40 text-rose-300'
                         : 'border-cyan-600 bg-cyan-950/40 text-cyan-300'">
@@ -109,10 +109,10 @@ import { clearAllSavedData } from '../utils/storage.utils';
 
               <div class="flex-1 space-y-1">
                 <div class="flex justify-between text-xs">
-                  <label for="audio-volume-slider" class="text-cyan-300 uppercase font-bold">
+                  <label for="audio-volume-slider" class="sx-label font-bold text-cyan-300">
                     Master SFX Volume
                   </label>
-                  <span data-testid="audio-volume-value" class="text-white font-bold">
+                  <span data-testid="audio-volume-value" class="sx-readout text-white">
                     {{ volumePercent() }}%
                   </span>
                 </div>
@@ -130,14 +130,14 @@ import { clearAllSavedData } from '../utils/storage.utils';
               <button (click)="testAudio()"
                       data-testid="audio-test-button"
                       [disabled]="playerStore.audioMuted() || volumePercent() === 0"
-                      class="px-4 py-2.5 border border-cyan-700 text-cyan-200 hover:bg-cyan-950/50 disabled:opacity-40 text-xs font-bold uppercase min-h-[42px] shrink-0">
+                      class="sx-btn px-4 py-2.5 border border-cyan-700 bg-black/40 text-cyan-200 hover:bg-cyan-950/50 hover:border-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold uppercase min-h-[42px] shrink-0">
                 TEST SFX
               </button>
             </div>
           </div>
 
           <div class="substrata-panel border p-5 md:col-span-2 space-y-3">
-            <h2 class="text-base text-emerald-300 font-bold border-b border-emerald-800/50 pb-2">
+            <h2 class="sx-title sx-divider text-sm sm:text-base text-emerald-300">
               AUTO-SCRAP PROTOCOL
             </h2>
             <p class="text-xs text-emerald-200/80">
@@ -145,31 +145,31 @@ import { clearAllSavedData } from '../utils/storage.utils';
             </p>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <button (click)="setAutoScrap(0)"
-                      [ngClass]="playerStore.autoScrapTier() === 0 ? 'bg-emerald-500 text-black border-emerald-300' : 'bg-black/60 text-emerald-300 border-emerald-900/60'"
-                      class="border p-3 text-xs font-bold uppercase min-h-[42px]">
+                      [ngClass]="playerStore.autoScrapTier() === 0 ? 'bg-emerald-500 text-black border-emerald-300 shadow-[inset_0_-2px_0_rgba(0,0,0,0.25)]' : 'bg-black/60 text-emerald-300 border-emerald-900/60 hover:border-emerald-500'"
+                      class="sx-btn border p-3 text-xs font-bold uppercase min-h-[42px]">
                 OFF
               </button>
               <button (click)="setAutoScrap(1)"
-                      [ngClass]="playerStore.autoScrapTier() === 1 ? 'bg-emerald-500 text-black border-emerald-300' : 'bg-black/60 text-emerald-300 border-emerald-900/60'"
-                      class="border p-3 text-xs font-bold uppercase min-h-[42px]">
+                      [ngClass]="playerStore.autoScrapTier() === 1 ? 'bg-emerald-500 text-black border-emerald-300 shadow-[inset_0_-2px_0_rgba(0,0,0,0.25)]' : 'bg-black/60 text-emerald-300 border-emerald-900/60 hover:border-emerald-500'"
+                      class="sx-btn border p-3 text-xs font-bold uppercase min-h-[42px]">
                 TIER I (25%)
               </button>
               <button (click)="setAutoScrap(2)"
-                      [ngClass]="playerStore.autoScrapTier() === 2 ? 'bg-emerald-500 text-black border-emerald-300' : 'bg-black/60 text-emerald-300 border-emerald-900/60'"
-                      class="border p-3 text-xs font-bold uppercase min-h-[42px]">
+                      [ngClass]="playerStore.autoScrapTier() === 2 ? 'bg-emerald-500 text-black border-emerald-300 shadow-[inset_0_-2px_0_rgba(0,0,0,0.25)]' : 'bg-black/60 text-emerald-300 border-emerald-900/60 hover:border-emerald-500'"
+                      class="sx-btn border p-3 text-xs font-bold uppercase min-h-[42px]">
                 TIER II (50%)
               </button>
               <button (click)="setAutoScrap(3)"
-                      [ngClass]="playerStore.autoScrapTier() === 3 ? 'bg-emerald-500 text-black border-emerald-300' : 'bg-black/60 text-emerald-300 border-emerald-900/60'"
-                      class="border p-3 text-xs font-bold uppercase min-h-[42px]">
+                      [ngClass]="playerStore.autoScrapTier() === 3 ? 'bg-emerald-500 text-black border-emerald-300 shadow-[inset_0_-2px_0_rgba(0,0,0,0.25)]' : 'bg-black/60 text-emerald-300 border-emerald-900/60 hover:border-emerald-500'"
+                      class="sx-btn border p-3 text-xs font-bold uppercase min-h-[42px]">
                 TIER III (75%)
               </button>
             </div>
           </div>
 
           <!-- Save Data Reset -->
-          <div class="substrata-panel border border-rose-900/60 p-5 md:col-span-2 space-y-3">
-            <h2 class="text-base text-rose-400 font-bold border-b border-rose-900/50 pb-2">
+          <div class="substrata-panel sx-accent-rose border border-rose-900/60 p-5 md:col-span-2 space-y-3">
+            <h2 class="sx-title sx-divider text-sm sm:text-base text-rose-400">
               SAVE DATA MANAGEMENT
             </h2>
             <p class="text-xs text-gray-300">
@@ -178,17 +178,17 @@ import { clearAllSavedData } from '../utils/storage.utils';
 
             @if (!confirmReset()) {
               <button (click)="confirmReset.set(true)"
-                      class="px-4 py-2.5 border border-rose-700 text-rose-300 hover:bg-rose-950/50 text-xs font-bold uppercase min-h-[42px]">
+                      class="sx-btn px-4 py-2.5 border border-rose-700 bg-black/40 text-rose-300 hover:bg-rose-950/50 hover:border-rose-400 text-xs font-bold uppercase min-h-[42px]">
                 RESET SAVE DATA
               </button>
             } @else {
               <div class="flex flex-wrap items-center gap-3">
                 <button (click)="performReset()"
-                        class="px-4 py-2.5 bg-rose-600 text-white hover:bg-rose-500 text-xs font-bold uppercase min-h-[42px]">
+                        class="sx-btn px-4 py-2.5 border border-rose-400 bg-rose-600 text-white hover:bg-rose-500 text-xs font-bold uppercase min-h-[42px]">
                   CONFIRM FULL RESET
                 </button>
                 <button (click)="confirmReset.set(false)"
-                        class="px-4 py-2.5 border border-gray-600 text-gray-300 hover:bg-gray-800 text-xs font-bold uppercase min-h-[42px]">
+                        class="sx-btn px-4 py-2.5 border border-gray-600 text-gray-300 hover:bg-gray-800 text-xs font-bold uppercase min-h-[42px]">
                   CANCEL
                 </button>
               </div>

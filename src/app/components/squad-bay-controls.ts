@@ -34,15 +34,15 @@ interface BaySlotView {
                     [attr.aria-pressed]="bay.isActive"
                     [disabled]="!bay.shuriken"
                     (click)="selectBay(bay.shuriken)"
-                    class="min-h-[44px] min-w-0 px-1.5 py-1.5 border flex flex-col items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                    class="sx-btn min-h-[48px] min-w-0 px-1.5 py-1.5 border flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 disabled:cursor-not-allowed"
                     [ngClass]="bay.shuriken
                       ? bay.isActive
-                        ? 'bg-cyan-950/60 border-cyan-400 text-white'
-                        : 'bg-black/60 border-cyan-900/60 text-cyan-300 hover:border-cyan-500'
+                        ? 'bg-cyan-950/65 border-cyan-400 text-white shadow-[inset_0_-2px_0_rgb(34,211,238),inset_0_0_14px_rgba(34,211,238,0.22)]'
+                        : 'bg-black/60 border-cyan-900/60 text-cyan-300 hover:border-cyan-500 hover:bg-cyan-950/30'
                       : 'bg-black/30 border-gray-800 text-gray-500'">
-              <span class="text-xs font-bold truncate w-full text-center">BAY {{ bay.bayNumber }}</span>
+              <span class="text-xs font-bold tracking-wider truncate w-full text-center">BAY {{ bay.bayNumber }}</span>
               @if (bay.shuriken; as drone) {
-                <span class="text-[10px] font-bold uppercase truncate w-full text-center"
+                <span class="text-[10px] font-bold uppercase tracking-wide truncate w-full text-center"
                       [ngClass]="getRoleTextClass(drone.coordinationMode)">
                   {{ roleShortLabel[drone.coordinationMode] }}
                 </span>
@@ -65,19 +65,19 @@ interface BaySlotView {
       </div>
 
       @if (activeShuriken(); as active) {
-        <div class="text-xs font-bold text-cyan-300 uppercase border-t border-cyan-900/40 pt-2 truncate">
+        <div class="sx-title text-xs text-cyan-300 pt-2 truncate bg-[linear-gradient(90deg,rgba(34,211,238,0.35),transparent)] bg-[length:100%_1px] bg-top bg-no-repeat">
           {{ active.name }} // BAY {{ activeBayNumber() }}
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <!-- Semi-AI Slot -->
-          <div class="bg-black/50 border border-cyan-900/40 p-2.5 space-y-1">
-            <label for="semi-ai-select" class="block text-xs text-cyan-400 uppercase font-bold">
+          <div class="sx-well p-2.5 space-y-1.5">
+            <label for="semi-ai-select" class="sx-label block text-cyan-400/85">
               Semi-AI Module
             </label>
             <select id="semi-ai-select"
                     data-testid="semi-ai-select"
-                    class="w-full bg-black border border-cyan-900/60 text-cyan-200 px-3 py-2 text-sm font-bold outline-none focus:border-cyan-400 min-h-[42px]"
+                    class="cyber-native-select text-cyan-100"
                     [value]="active.semiAI?.id || ''"
                     (change)="onSemiAiChange(active.id, $event)">
               @for (opt of semiAiOptions(); track opt.value) {
@@ -89,16 +89,16 @@ interface BaySlotView {
           </div>
 
           <!-- Squad Link Control -->
-          <div class="bg-black/50 border border-cyan-900/40 p-2.5 space-y-2">
-            <div class="text-xs text-cyan-400 uppercase font-bold">Squad Link</div>
+          <div class="sx-well p-2.5 space-y-2">
+            <div class="sx-label text-cyan-400/85">Squad Link</div>
             <div class="grid grid-cols-3 gap-1.5">
               <button type="button"
                       data-testid="link-solo"
                       [attr.aria-pressed]="active.coordinationMode === 'SOLO'"
                       (click)="setRole(active.id, 'SOLO')"
-                      class="min-h-[40px] border text-xs font-bold uppercase transition-colors"
+                      class="sx-btn min-h-[40px] border text-xs font-bold uppercase"
                       [ngClass]="active.coordinationMode === 'SOLO'
-                        ? 'bg-cyan-950/60 border-cyan-400 text-cyan-200'
+                        ? 'bg-cyan-950/60 border-cyan-400 text-cyan-200 shadow-[inset_0_0_14px_rgba(34,211,238,0.25)]'
                         : 'bg-black border-cyan-900/50 text-cyan-500 hover:border-cyan-600'">
                 SOLO
               </button>
@@ -107,9 +107,9 @@ interface BaySlotView {
                       [attr.aria-pressed]="active.coordinationMode === 'MASTER'"
                       [disabled]="!active.semiAI"
                       (click)="setRole(active.id, 'MASTER')"
-                      class="min-h-[40px] border text-xs font-bold uppercase transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      class="sx-btn min-h-[40px] border text-xs font-bold uppercase disabled:opacity-40 disabled:cursor-not-allowed"
                       [ngClass]="active.coordinationMode === 'MASTER'
-                        ? 'bg-amber-950/60 border-amber-400 text-amber-200'
+                        ? 'bg-amber-950/60 border-amber-400 text-amber-200 shadow-[inset_0_0_14px_rgba(251,191,36,0.25)]'
                         : 'bg-black border-amber-900/50 text-amber-500 hover:border-amber-600'">
                 MASTER
               </button>
@@ -118,9 +118,9 @@ interface BaySlotView {
                       [attr.aria-pressed]="active.coordinationMode === 'SLAVE'"
                       [disabled]="eligibleMasters().length === 0"
                       (click)="setRole(active.id, 'SLAVE')"
-                      class="min-h-[40px] border text-xs font-bold uppercase transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      class="sx-btn min-h-[40px] border text-xs font-bold uppercase disabled:opacity-40 disabled:cursor-not-allowed"
                       [ngClass]="active.coordinationMode === 'SLAVE'
-                        ? 'bg-purple-950/60 border-purple-400 text-purple-200'
+                        ? 'bg-purple-950/60 border-purple-400 text-purple-200 shadow-[inset_0_0_14px_rgba(192,132,252,0.25)]'
                         : 'bg-black border-purple-900/50 text-purple-400 hover:border-purple-600'">
                 SLAVE
               </button>
@@ -128,12 +128,12 @@ interface BaySlotView {
 
             @if (active.coordinationMode === 'SLAVE' && eligibleMasters().length > 1) {
               <div class="space-y-1">
-                <label for="master-select" class="block text-[11px] text-purple-300 uppercase font-bold">
+                <label for="master-select" class="sx-label block text-purple-300">
                   Linked Master
                 </label>
                 <select id="master-select"
                         data-testid="master-select"
-                        class="w-full bg-black border border-purple-900/60 text-purple-200 px-3 py-2 text-xs font-bold outline-none focus:border-purple-400 min-h-[38px]"
+                        class="cyber-native-select text-xs text-purple-200 border-purple-900/60 hover:border-purple-600 focus:border-purple-400 min-h-[38px]"
                         [value]="active.masterId || ''"
                         (change)="onMasterSelect(active.id, $event)">
                   @for (master of eligibleMasters(); track master.id) {
@@ -145,7 +145,7 @@ interface BaySlotView {
               </div>
             }
 
-            <div data-testid="link-status" class="text-xs text-gray-300">
+            <div data-testid="link-status" class="text-xs text-gray-300/90 tracking-wide border-l-2 border-cyan-700/60 pl-2">
               {{ linkStatusText() }}
             </div>
             @if (!active.semiAI) {
