@@ -130,6 +130,36 @@ export class CollisionResolverService {
                   hitFlash: 0.15
                 };
 
+                const shieldAbsorbed = defender.stats.shields > 0;
+                const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
+                const impactVel = originalEntities[attackerIdx].velocity;
+
+                this.store.emitCombatEvent({
+                  type: 'HIT',
+                  x: defender.position.x,
+                  y: defender.position.y,
+                  z: defender.z,
+                  vx: impactVel.x,
+                  vy: impactVel.y,
+                  damageType: attacker.stats.damageType,
+                  totalDamage: damageResult.totalDamage,
+                  isCrit: false,
+                  isKineticRam: attacker.activeGambit?.actionId === 'act_kinetic_ram',
+                  shieldAbsorbed,
+                  shieldBroke,
+                  targetType: defender.type
+                });
+                if (shieldBroke) {
+                  this.store.emitCombatEvent({
+                    type: 'SHIELD_BREAK',
+                    entityId: defender.id,
+                    x: defender.position.x,
+                    y: defender.position.y,
+                    z: defender.z,
+                    radius: defender.radius
+                  });
+                }
+
                 this.store.addLog(
                   `[COMBAT] ${attacker.name} glancing blow on ${defender.name} for ${damageResult.totalDamage} DMG.`
                 );
@@ -240,6 +270,35 @@ export class CollisionResolverService {
                 rotation: newRotation,
                 hitFlash: 0.15
               };
+
+              const shieldAbsorbed = target.stats.shields > 0;
+              const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
+
+              this.store.emitCombatEvent({
+                type: 'HIT',
+                x: target.position.x,
+                y: target.position.y,
+                z: target.z,
+                vx: preImpactVelocity.x,
+                vy: preImpactVelocity.y,
+                damageType: attacker.stats.damageType,
+                totalDamage: damageResult.totalDamage,
+                isCrit: isCriticalHit,
+                isKineticRam: attacker.activeGambit?.actionId === 'act_kinetic_ram',
+                shieldAbsorbed,
+                shieldBroke,
+                targetType: target.type
+              });
+              if (shieldBroke) {
+                this.store.emitCombatEvent({
+                  type: 'SHIELD_BREAK',
+                  entityId: target.id,
+                  x: target.position.x,
+                  y: target.position.y,
+                  z: target.z,
+                  radius: target.radius
+                });
+              }
 
               const critLabel = isCriticalHit ? '[CRITICAL] ' : '';
               this.store.addLog(

@@ -14,3 +14,8 @@ export interface PlayerStats {
   successfulRuns: number;
   failedRuns: number;
 }
+
+export interface AudioSettings {
+  muted: boolean;
+  volume: number;
+}

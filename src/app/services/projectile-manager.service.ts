@@ -104,6 +104,35 @@ export class ProjectileManagerService {
               state: shouldReengage ? 'PURSUING' : target.state
             };
 
+            const shieldAbsorbed = target.stats.shields > 0;
+            const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
+
+            this.store.emitCombatEvent({
+              type: 'HIT',
+              x: target.position.x,
+              y: target.position.y,
+              z: target.z,
+              vx: projectile.velocity.x,
+              vy: projectile.velocity.y,
+              damageType: projectile.damageType,
+              totalDamage: damageResult.totalDamage,
+              isCrit: false,
+              isKineticRam: false,
+              shieldAbsorbed,
+              shieldBroke,
+              targetType: target.type
+            });
+            if (shieldBroke) {
+              this.store.emitCombatEvent({
+                type: 'SHIELD_BREAK',
+                entityId: target.id,
+                x: target.position.x,
+                y: target.position.y,
+                z: target.z,
+                radius: target.radius
+              });
+            }
+
             this.store.addLog(
               `[COMBAT] ${tagPrefix}Projectile hit ${target.name} for ${damageResult.totalDamage} DMG (${projectile.damageType}).`
             );
@@ -148,6 +177,14 @@ export class ProjectileManagerService {
       }
 
       if (target.stats.shields > 0) {
+        this.store.emitCombatEvent({
+          type: 'SHIELD_BREAK',
+          entityId: target.id,
+          x: target.position.x,
+          y: target.position.y,
+          z: target.z,
+          radius: target.radius
+        });
         this.store.addLog(`[COMBAT] ${target.name} SHIELD_COLLAPSE. Pulse neutralized.`);
         return {
           ...target,
@@ -184,6 +221,12 @@ export class ProjectileManagerService {
       maxRadius: radius,
       timer: 0,
       duration: 0.3
+    });
+    this.store.emitCombatEvent({
+      type: 'EMP_PULSE',
+      x: source.position.x,
+      y: source.position.y,
+      maxRadius: radius
     });
 
     return updatedEntities;

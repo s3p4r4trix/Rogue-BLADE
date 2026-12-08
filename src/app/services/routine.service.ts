@@ -131,6 +131,15 @@ export class RoutineService {
         gambitEvalTimer: 0
       };
 
+      this.store.emitCombatEvent({
+        type: 'GAMBIT_TRIGGERED',
+        entityId: entity.id,
+        x: entity.position.x,
+        y: entity.position.y,
+        z: entity.z,
+        actionId,
+        label: gambit.action.name.replace(/^Execute:\s*/i, '').toUpperCase()
+      });
       this.store.addLog(`[GAMBIT] ${entity.name} triggered ${gambit.action.name}.`);
       return this.executeActionBehavior(actionId, activatedEntity, context, true);
     }

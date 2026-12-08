@@ -130,6 +130,8 @@ export class CombatEngineService {
         obstacles,
         projectiles: initialProjectiles,
         pulses: this.store.pulses(),
+        combatEvents: this.store.combatEvents(),
+        eventSeq: this.store.eventSeq(),
         deltaTime,
         timeElapsed: this.store.timeElapsed(),
         overdriveStartSeconds: this.store.overdriveStartSeconds(),
@@ -241,6 +243,14 @@ export class CombatEngineService {
 
     if (newlySpawnedProjectiles.length > 0) {
       this.store.setProjectiles([...initialProjectiles, ...newlySpawnedProjectiles]);
+      for (const spawned of newlySpawnedProjectiles) {
+        this.store.emitCombatEvent({
+          type: 'PROJECTILE_FIRED',
+          x: spawned.position.x,
+          y: spawned.position.y,
+          damageType: spawned.damageType
+        });
+      }
     }
 
     // ─── Phase 2: Immutable AoE Pulse Resolution ───
@@ -286,9 +296,22 @@ export class CombatEngineService {
       afterExtractions
     );
 
+    const priorAliveIds = new Set(
+      entities.filter((candidate) => candidate.stats.hp > 0).map((candidate) => candidate.id)
+    );
     for (const entity of afterMasterTransitions) {
-      if (entity.type === 'ENEMY' && entity.stats.hp <= 0) {
-        this.store.addLog(`[COMBAT] ${entity.name} neutralized.`);
+      if (entity.stats.hp <= 0 && priorAliveIds.has(entity.id)) {
+        this.store.emitCombatEvent({
+          type: 'UNIT_DESTROYED',
+          entityId: entity.id,
+          entityType: entity.type,
+          x: entity.position.x,
+          y: entity.position.y,
+          z: entity.z
+        });
+        if (entity.type === 'ENEMY') {
+          this.store.addLog(`[COMBAT] ${entity.name} neutralized.`);
+        }
       }
     }
 
@@ -335,6 +358,11 @@ export class CombatEngineService {
 
         this.store.setWaveState({ currentWave: nextWave, waveTransitionTimer: 0 });
         this.store.setEntities([...nextEntities, ...spawnedEnemies]);
+        this.store.emitCombatEvent({
+          type: 'WAVE_STARTED',
+          wave: nextWave,
+          totalWaves
+        });
         this.store.addLog(`[SYSTEM] Wave ${nextWave}/${totalWaves} hostiles inbound.`);
         return;
       }
@@ -354,6 +382,11 @@ export class CombatEngineService {
           waveTransitionTimer: COMBAT_CONFIG.SWARM.WAVE_TRANSITION_DURATION
         });
         this.store.setEntities(nextEntities);
+        this.store.emitCombatEvent({
+          type: 'WAVE_CLEARED',
+          clearedWave: currentWave,
+          totalWaves
+        });
         this.store.addLog(
           `[SYSTEM] Wave ${currentWave}/${totalWaves} cleared. Next wave in ${COMBAT_CONFIG.SWARM.WAVE_TRANSITION_DURATION.toFixed(1)}s.`
         );
@@ -362,6 +395,11 @@ export class CombatEngineService {
 
       this.store.setWaveState({ wavesCleared: nextWavesCleared });
       this.store.setEntities(nextEntities);
+      this.store.emitCombatEvent({
+        type: 'WAVE_CLEARED',
+        clearedWave: currentWave,
+        totalWaves
+      });
       this.store.setFinished(true);
       this.store.addLog('CRITICAL: TARGET_ENTITY_NEUTRALIZED. EXTRACTION_PROTOCOL_INITIATED.');
       return;

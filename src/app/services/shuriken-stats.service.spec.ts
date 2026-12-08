@@ -129,11 +129,11 @@ describe('ShurikenStatsService & DamageMath', () => {
       potentialLoot: { polymerMin: 10, polymerMax: 20, scrapMin: 10, scrapMax: 20, creditsBonus: 50 }
     };
 
-    // EMP_WARDEN base: 150 HP, 300 Shields. Tier III: 2.4x. 10 runs -> runScale 1.2.
+    // EMP_WARDEN base: 150 HP, 300 Shields. Tier III: 1.85x. 10 runs -> runScale 1.2.
     const enemy = service.createEnemyCombatEntity(mission, 10, { x: 400, y: 100 });
     expect(enemy.archetype).toBe('EMP_WARDEN');
-    expect(enemy.stats.maxHp).toBe(Math.floor(150 * 2.4 * 1.2));
-    expect(enemy.stats.maxShields).toBe(Math.floor(300 * 2.4 * 1.2));
+    expect(enemy.stats.maxHp).toBe(Math.floor(150 * 1.85 * 1.2));
+    expect(enemy.stats.maxShields).toBe(Math.floor(300 * 1.85 * 1.2));
     expect(enemy.stats.fireCooldownSeconds).toBe(0.7);
     expect(enemy.stats.leadAimRatio).toBe(0.55);
   });

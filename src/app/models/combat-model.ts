@@ -1,5 +1,6 @@
 import { GambitActionId, GambitRoutine } from './gambit-model';
 import { SquadRole } from './hardware-model';
+import type { UnitVisualProfile } from './visual-rig-model';
 
 export type { SquadRole };
 
@@ -186,6 +187,7 @@ export interface CombatEntity {
   radius: number;
   color: string;
   hitFlash: number;
+  visual?: UnitVisualProfile;
   empGroundingTimer?: number;
   rebootSurgeTimer?: number;
   stuckTimer?: number;
@@ -222,6 +224,76 @@ export interface PulseEffect {
 }
 
 /**
+ * Decoupled, typed combat telemetry event emitted by pure simulation services and consumed
+ * independently by ArenaVfxService and CombatAudioService via monotonic sequence cursors.
+ */
+export type CombatEventPayload =
+  | {
+      type: 'HIT';
+      x: number;
+      y: number;
+      z: number;
+      vx: number;
+      vy: number;
+      damageType: DamageType;
+      totalDamage: number;
+      isCrit: boolean;
+      isKineticRam: boolean;
+      shieldAbsorbed: boolean;
+      shieldBroke: boolean;
+      targetType: 'PLAYER' | 'ENEMY';
+    }
+  | {
+      type: 'SHIELD_BREAK';
+      entityId: string;
+      x: number;
+      y: number;
+      z: number;
+      radius: number;
+    }
+  | {
+      type: 'PROJECTILE_FIRED';
+      x: number;
+      y: number;
+      damageType: DamageType;
+    }
+  | {
+      type: 'EMP_PULSE';
+      x: number;
+      y: number;
+      maxRadius: number;
+    }
+  | {
+      type: 'GAMBIT_TRIGGERED';
+      entityId: string;
+      x: number;
+      y: number;
+      z: number;
+      actionId: GambitActionId;
+      label: string;
+    }
+  | {
+      type: 'WAVE_CLEARED';
+      clearedWave: number;
+      totalWaves: number;
+    }
+  | {
+      type: 'WAVE_STARTED';
+      wave: number;
+      totalWaves: number;
+    }
+  | {
+      type: 'UNIT_DESTROYED';
+      entityId: string;
+      entityType: 'PLAYER' | 'ENEMY';
+      x: number;
+      y: number;
+      z: number;
+    };
+
+export type CombatEvent = CombatEventPayload & { seq: number };
+
+/**
  * State definition for the CombatStore and simulation context.
  */
 export interface CombatState {
@@ -229,6 +301,8 @@ export interface CombatState {
   obstacles: AABB[];
   projectiles: Projectile[];
   pulses: PulseEffect[];
+  combatEvents: CombatEvent[];
+  eventSeq: number;
   deltaTime: number;
   timeElapsed: number;
   overdriveStartSeconds: number;

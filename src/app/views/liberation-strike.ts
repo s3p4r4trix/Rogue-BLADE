@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { MissionContract } from '../models/mission-model';
+import { CombatAudioService } from '../services/combat-audio.service';
 import { MissionStore } from '../services/mission.store';
 import { PlayerStore } from '../services/player.store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
@@ -65,7 +66,7 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
                     </span>
                   </div>
                   <div class="text-xs text-gray-300">
-                    Valid Gambits: {{ status.validRoutines }} | Mass: {{ status.weight }} / {{ maxWeight }}
+                    Valid Gambits: {{ status.validRoutines }} | Mass: {{ status.weight }} kg
                   </div>
                   <div class="flex gap-2">
                     <button (click)="configureShuriken(status.shuriken.id)"
@@ -88,7 +89,7 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
                 {{
                   isLaunchReady()
                     ? 'Squad verified for autonomous deployment.'
-                    : 'Assign >= 1 valid Gambit and valid hardware weight <= 999.'
+                    : 'Assign >= 1 valid Gambit and valid hardware build.'
                 }}
               </p>
               <button (click)="deploySwarm()"
@@ -186,6 +187,7 @@ export class LiberationStrike {
   readonly workshopStore = inject(WorkshopStore);
   private readonly statsService = inject(ShurikenStatsService);
   private readonly playerStore = inject(PlayerStore);
+  private readonly combatAudio = inject(CombatAudioService);
   private readonly router = inject(Router);
 
   protected readonly maxWeight = COMBAT_CONFIG.PHYSICS.MAX_DEPLOYABLE_WEIGHT;
@@ -250,6 +252,7 @@ export class LiberationStrike {
   deploySwarm(): void {
     const chosenContract = this.selectedContract();
     if (this.isLaunchReady() && chosenContract) {
+      this.combatAudio.unlock();
       this.missionStore.startStrike(chosenContract);
       this.router.navigate(['/strike-report']);
     }

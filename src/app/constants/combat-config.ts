@@ -30,8 +30,8 @@ export const COMBAT_CONFIG = {
   AI_TIMINGS: {
     SEARCH_SCAN_TIME: 2,
     SEARCH_TOTAL_TIME: 3,
-    RETREAT_DURATION: 1.0,
-    EXTENDED_RETREAT_DURATION: 1.4,
+    RETREAT_DURATION: 0.75,
+    EXTENDED_RETREAT_DURATION: 1.05,
     FIRE_RATE: 2.0
   },
 
@@ -40,8 +40,8 @@ export const COMBAT_CONFIG = {
     RADAR_RANGE: 400,
     MELEE_RANGE_BASE: 30,
     MELEE_RANGE_BUFFER: 15,
-    RETREAT_DISTANCE: 150,
-    EXTENDED_RETREAT_DISTANCE: 220,
+    RETREAT_DISTANCE: 120,
+    EXTENDED_RETREAT_DISTANCE: 175,
     STRIKE_HIT_THRESHOLD: 10,
     DEFAULT_ORBIT_RADIUS: 130,
     FLANK_OFFSET_DISTANCE: 100,
@@ -212,9 +212,9 @@ export const COMBAT_CONFIG = {
   /** Tier scaling configuration for enemy archetypes (core_mechanics.md Section 6.3). */
   TIER_SCALING: {
     'Tier I (Low)': { hpMult: 1.0, shieldMult: 1.0, fireRateSeconds: 2.0, leadAimRatio: 0.25 },
-    'Tier II (Moderate)': { hpMult: 1.6, shieldMult: 1.6, fireRateSeconds: 1.3, leadAimRatio: 0.4 },
-    'Tier III (High)': { hpMult: 2.4, shieldMult: 2.4, fireRateSeconds: 0.7, leadAimRatio: 0.55 },
-    'Tier IV (Extreme)': { hpMult: 3.2, shieldMult: 3.2, fireRateSeconds: 0.5, leadAimRatio: 0.7 }
+    'Tier II (Moderate)': { hpMult: 1.4, shieldMult: 1.4, fireRateSeconds: 1.3, leadAimRatio: 0.4 },
+    'Tier III (High)': { hpMult: 1.85, shieldMult: 1.85, fireRateSeconds: 0.7, leadAimRatio: 0.55 },
+    'Tier IV (Extreme)': { hpMult: 2.3, shieldMult: 2.3, fireRateSeconds: 0.5, leadAimRatio: 0.7 }
   } as Record<MissionDifficulty, TierScalingConfig>,
 
   RUN_SCALE_STEP: 0.02,

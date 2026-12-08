@@ -4,6 +4,8 @@ import { Router, RouterLink } from '@angular/router';
 import { CombatArenaComponent } from '../components/combat-arena';
 import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
 import { StrikeSettlement } from '../models/combat-model';
+import { CameraMode } from '../models/visual-rig-model';
+import { CombatAudioService } from '../services/combat-audio.service';
 import { CombatStore } from '../services/combat-store';
 import { MissionStore } from '../services/mission.store';
 import { StrikeRewardService } from '../services/strike-reward.service';
@@ -58,6 +60,11 @@ import { getBayNumber } from '../utils/squad-link.utils';
                     class="px-3 py-2 text-xs font-bold uppercase border border-purple-700 text-purple-300 hover:bg-purple-900/30 min-h-[40px]"
                     [ngClass]="showOverlays() ? 'bg-purple-900/40' : ''">
               OVERLAYS: {{ showOverlays() ? 'ON' : 'OFF' }}
+            </button>
+            <button (click)="toggleCameraMode()"
+                    data-testid="camera-mode-toggle"
+                    class="px-3 py-2 text-xs font-bold uppercase border border-amber-700 text-amber-300 hover:bg-amber-900/30 min-h-[40px]">
+              CAM: {{ cameraMode() }}
             </button>
             @if (!combatStore.isFinished()) {
               <button (click)="abandon()"
@@ -158,6 +165,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
               [mission]="mission()"
               [shurikens]="shurikens()"
               [showTacticalOverlays]="showOverlays()"
+              [cameraMode]="cameraMode()"
               (missionComplete)="onMissionComplete($event)" />
           </div>
           <div class="lg:col-span-5">
@@ -174,12 +182,14 @@ export class StrikeReport implements OnInit {
   private readonly missionStore = inject(MissionStore);
   private readonly workshopStore = inject(WorkshopStore);
   private readonly rewardService = inject(StrikeRewardService);
+  private readonly combatAudio = inject(CombatAudioService);
   readonly combatStore = inject(CombatStore);
 
   protected readonly roleShortLabel = SQUAD_ROLE_SHORT_LABEL;
   readonly mission = this.missionStore.activeStrikeMission;
   readonly shurikens = this.workshopStore.availableShurikens;
   readonly showOverlays = signal<boolean>(false);
+  readonly cameraMode = signal<CameraMode>('ISO');
   readonly settlement = signal<StrikeSettlement | null>(null);
 
   private isSettled = false;
@@ -191,15 +201,23 @@ export class StrikeReport implements OnInit {
   }
 
   togglePause(): void {
+    this.combatAudio.unlock();
     this.combatStore.setPaused(!this.combatStore.isPaused());
   }
 
   toggleSpeed(): void {
+    this.combatAudio.unlock();
     this.combatStore.setSimulationSpeed(this.combatStore.simulationSpeed() === 1 ? 2 : 1);
   }
 
   toggleOverlays(): void {
+    this.combatAudio.unlock();
     this.showOverlays.update((v) => !v);
+  }
+
+  toggleCameraMode(): void {
+    this.combatAudio.unlock();
+    this.cameraMode.update((mode) => (mode === 'ISO' ? 'TOP' : 'ISO'));
   }
 
   onMissionComplete(completionEvent: { success: boolean }): void {

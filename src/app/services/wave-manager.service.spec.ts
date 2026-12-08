@@ -86,9 +86,9 @@ describe('WaveManagerService', () => {
     expect(twoDupes[0].name).toMatch(/#1$/);
     expect(twoDupes[1].name).toMatch(/#2$/);
 
-    // Tier II hpMult=1.6, runScale = min(1.5, 1.0 + 5*0.02) = 1.1
+    // Tier II hpMult=1.4, runScale = min(1.5, 1.0 + 5*0.02) = 1.1
     const baseHp = ENEMY_TEMPLATES['SCYTHE_DRONE'].stats.maxHp;
-    expect(twoDupes[0].stats.maxHp).toBe(Math.floor(baseHp * 1.6 * 1.1));
+    expect(twoDupes[0].stats.maxHp).toBe(Math.floor(baseHp * 1.4 * 1.1));
 
     const threeMixed = service.spawnWaveEntities(
       createMission({ difficulty: 'Tier III (High)' }),

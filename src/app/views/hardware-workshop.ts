@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { DroneDiagnosticsPanel } from '../components/drone-diagnostics-panel';
+import { DroneTurntableComponent } from '../components/drone-turntable';
 import { SquadBayControls } from '../components/squad-bay-controls';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { CyberOption, Shuriken } from '../models/hardware-model';
@@ -19,7 +20,7 @@ import { WorkshopStore } from '../services/workshop.store';
 @Component({
   selector: 'app-hardware-workshop',
   standalone: true,
-  imports: [CommonModule, RouterLink, DroneDiagnosticsPanel, SquadBayControls],
+  imports: [CommonModule, RouterLink, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls],
   template: `
     <div class="min-h-screen text-blue-300 p-4 sm:p-6 font-mono">
       <div class="max-w-7xl mx-auto space-y-6">
@@ -72,6 +73,9 @@ import { WorkshopStore } from '../services/workshop.store';
                 Unlocked Components: <span class="font-bold text-white">{{ unlockedCount() }}</span>
               </div>
             </div>
+
+            <!-- Live 3D Turntable Preview -->
+            <app-drone-turntable [shuriken]="shuriken" />
 
             <!-- Hardware Loadout Grid -->
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

@@ -5,6 +5,36 @@ import { CombatEntity, DamageType, EnemyArchetype, SquadRole, Vector2D } from '.
 import { GambitRoutine } from '../models/gambit-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
+import { UnitVisualProfile } from '../models/visual-rig-model';
+import { SQUAD_RENDER_CONFIG } from '../utils/squad-display.utils';
+
+/**
+ * Maps a Workshop Shuriken loadout to the pure 3D UnitVisualProfile consumed by both
+ * ThreeArenaRendererService and DroneTurntableComponent so visuals stay identical.
+ */
+export function buildShurikenVisualProfile(
+  shuriken: Shuriken,
+  roleOverride?: SquadRole
+): UnitVisualProfile {
+  const effectiveRole = roleOverride ?? shuriken.coordinationMode ?? 'SOLO';
+  const roleColor =
+    effectiveRole === 'MASTER'
+      ? SQUAD_RENDER_CONFIG.masterColor
+      : effectiveRole === 'SLAVE'
+        ? SQUAD_RENDER_CONFIG.slaveColor
+        : SQUAD_RENDER_CONFIG.soloColor;
+
+  return {
+    entityType: 'PLAYER',
+    formShape: shuriken.formDesign?.shape ?? 'shuriken',
+    hullTier: shuriken.hull?.tier ?? 1,
+    damageType: shuriken.blade?.damageType ?? 'SLASHING',
+    squadRole: effectiveRole,
+    hasShieldCap: (shuriken.hull?.shieldCapacity ?? 0) + (shuriken.shield?.shieldCapacity ?? 0) > 0,
+    radius: 12,
+    baseColor: roleColor
+  };
+}
 
 /**
  * Aggregated combat and telemetry stats computed from a Shuriken's hardware build.
@@ -298,6 +328,7 @@ export class ShurikenStatsService {
       postHitExtendedRetreat: false,
       radius: 12,
       color: '#06b6d4',
+      visual: buildShurikenVisualProfile(shuriken, effectiveRole),
       stateTimer: 0,
       retaliationTimer: 0,
       hitFlash: 0
@@ -368,6 +399,14 @@ export class ShurikenStatsService {
       gambits: [],
       radius: template.radius,
       color: template.color,
+      visual: {
+        entityType: 'ENEMY',
+        archetype,
+        damageType: template.stats.damageType,
+        hasShieldCap: scaledMaxShields > 0,
+        radius: template.radius,
+        baseColor: template.color
+      },
       stateTimer: 0,
       retaliationTimer: 0,
       hitFlash: 0

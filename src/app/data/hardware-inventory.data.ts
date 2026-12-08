@@ -105,7 +105,7 @@ export const AVAILABLE_TRIGGERS: Trigger[] = [
 
 /** 8 Combat Actions (7 Solo + Milestone 2 Squad Action) */
 export const AVAILABLE_ACTIONS: Action[] = [
-  { id: 'act_hit_and_run', type: 'action', value: 'Hit and run', name: 'Execute: Hit & Run', energyCost: 8, description: 'Pursue at 1.25x speed and extend post-strike retreat (220u / 1.4s).' },
+  { id: 'act_hit_and_run', type: 'action', value: 'Hit and run', name: 'Execute: Hit & Run', energyCost: 8, description: 'Pursue at 1.25x speed and extend post-strike retreat (175u / 1.05s).' },
   { id: 'act_kinetic_ram', type: 'action', value: 'Kinetic ram', name: 'Execute: Kinetic Ram', energyCost: 30, description: 'Charge directly at 1.35x speed for maximum Kinetic momentum.' },
   { id: 'act_flank_maneuver', type: 'action', value: 'Flank maneuver', name: 'Execute: Flank Maneuver', energyCost: 15, description: 'Reposition behind the target facing vector at 1.15x speed.' },
   { id: 'act_take_cover', type: 'action', value: 'Take cover', name: 'Execute: Take Cover', energyCost: 10, description: 'Move to the nearest obstacle corner that breaks target LOS.' },

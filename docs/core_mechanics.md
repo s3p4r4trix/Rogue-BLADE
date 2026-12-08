@@ -240,9 +240,9 @@ Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCY
 
 *   **Tier Multipliers (`TIER_SCALING`):**
     *   **Tier I (Low):** `hpMult = 1.0`, `shieldMult = 1.0`, `fireRateSeconds = 2.0`, `leadAimRatio = 0.25` (25%)
-    *   **Tier II (Moderate):** `hpMult = 1.6`, `shieldMult = 1.6`, `fireRateSeconds = 1.3`, `leadAimRatio = 0.40` (40%)
-    *   **Tier III (High):** `hpMult = 2.4`, `shieldMult = 2.4`, `fireRateSeconds = 0.7`, `leadAimRatio = 0.55` (55%)
-    *   **Tier IV (Extreme):** `hpMult = 3.2`, `shieldMult = 3.2`, `fireRateSeconds = 0.5`, `leadAimRatio = 0.70` (70%)
+    *   **Tier II (Moderate):** `hpMult = 1.4`, `shieldMult = 1.4`, `fireRateSeconds = 1.3`, `leadAimRatio = 0.40` (40%)
+    *   **Tier III (High):** `hpMult = 1.85`, `shieldMult = 1.85`, `fireRateSeconds = 0.7`, `leadAimRatio = 0.55` (55%)
+    *   **Tier IV (Extreme):** `hpMult = 2.3`, `shieldMult = 2.3`, `fireRateSeconds = 0.5`, `leadAimRatio = 0.70` (70%)
 *   **Run Progression Scale:** `runScale = min(1.5, 1.0 + (successfulRuns * 0.02))`
 *   **Final Enemy Vitals:**
     *   `finalMaxHp = floor(template.stats.maxHp * tier.hpMult * runScale)`
@@ -329,7 +329,7 @@ Actions override Base AI steering or grant defensive status effects upon activat
 
 | Action ID | Designation | Energy Cost | Duration | Cooldown | Tactical Behavior |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| `act_hit_and_run` | Execute: Hit & Run | 8 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit retreat (`220u` / `1.4s`). |
+| `act_hit_and_run` | Execute: Hit & Run | 8 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit retreat (`175u` / `1.05s`). |
 | `act_kinetic_ram` | Execute: Kinetic Ram | 30 | 1.8s | 4.0s | Charges directly at target at `1.35x` maxSpeed and enters `STRIKING` when in melee range. |
 | `act_flank_maneuver` | Execute: Flank Maneuver | 15 | 1.5s | 3.5s | Steers at `1.15x` maxSpeed to a point `100u` behind target's facing vector (clamped to arena). |
 | `act_take_cover` | Execute: Take Cover | 10 | 2.0s | 4.0s | Finds nearest AABB obstacle and moves at `1.10x` maxSpeed to an offset corner breaking target LOS; holds position (`desiredVelocity = {0, 0}`) once within `COVER_ARRIVAL_RADIUS = 12` to prevent overshoot oscillation. |
@@ -339,28 +339,27 @@ Actions override Base AI steering or grant defensive status effects upon activat
 | `act_focus_master_target` | Execute: Focus Fire | 0 | 1.5s | 2.0s | Valid only for `SLAVE` when linked `MASTER` has an active target. Performs `iffAccuracy` roll (`0.5s` glitch + nearest-enemy fallback on failure) and pursues at `1.15x` maxSpeed. Skips to next Gambit slot on `SOLO`/`MASTER` or if Master has no lock. |
 
 
-8\. 2D Combat Arena: Spatial Mechanics & Math
----------------------------------------------
+8\. 3D Isometric Combat Arena: Spatial Mechanics & Math
+-------------------------------------------------------
 
-This section defines the math and logic for the real-time 2D combat arena prototype, which renders the battle from a 3/4 top-down perspective.
+This section defines the math, coordinate projection, and spatial logic for the real-time combat arena, rendered as a lazy-loaded Three.js 3/4 isometric diorama on top of the pure 2D/Z simulation plane (`800x800`).
 
-### 8.1 Camera & 3/4 Perspective
+### 8.1 Camera & 3D Isometric Diorama Mapping
 
-The arena uses a simulated 3/4 (isometric-lite) perspective. The camera looks down at an angle, so vertical dimensions appear compressed.
+The simulation runs in continuous arena coordinates `(x, y) ∈ [0, 800] × [0, 800]` with elevation `z >= 0`. The Three.js renderer maps simulation coordinates 1:1 into a centered right-handed world (`WORLD_HALF_SIZE = 400`):
 
-*   **Perspective Scale Y:** PERSPECTIVE\_SCALE\_Y = 0.7    
-*   **Visual Effect:** All vertical radii (for ellipses) are multiplied by this factor. Circles become ellipses to simulate the angled view. Floor grids remain rectangular.
+*   **World Transform:** `worldX = sim.x - 400`, `worldY = sim.z`, `worldZ = sim.y - 400` (floor plane at `worldY = 0`, obstacles extruded vertically to `zHeight`).
+*   **Orthographic Camera Modes (`CAM: ISO / TOP`):**
+    *   **`ISO` (Default):** Oblique 3/4 isometric preset at `(155, 540, 540)` looking at `(0, 0, 0)` with `ISO_FRUSTUM_HALF_SIZE = 525` (~15° yaw, ~45° pitch), filling `375x812` mobile viewports while showing full extruded monolith depth.
+    *   **`TOP`:** Strict tactical overhead preset at `(0, 860, 2.0)` looking at `(0, 0, 0)` with `TOP_FRUSTUM_HALF_SIZE = 450`.
+    *   Camera toggles interpolate smoothly via exponential damping (`TRANSITION_LERP_SPEED = 9.0`).
 
-### 8.2 Depth Sorting (Y-Sort with Z-Axis Elevation)
+### 8.2 Unit Visual Rigs & Depth Rendering
 
-Entities must be rendered in the correct visual order. Entities "further back" (higher up the screen) draw first. Elevation (Z-axis) also affects draw order: an elevated entity appears to float above ground-level entities.
+Hardware depth buffering replaces manual 2D Y-sorting. Every unit uses a standardized hybrid `UnitVisualRig` (`root`, `spinGroup`, `coreMesh`, `shieldMesh`, `trailAnchor`, `roleRingMesh`, `chaosRingMesh`, `shadowMesh`):
 
-*   **Sort Key:** sortValue = entity.y - (entity.z \* PERSPECTIVE\_SCALE\_Y)
-*   **Logic:** Entities with a lower sortValue are drawn first (they are further back). Entities with a higher sortValue are drawn last (they are in front).
-*   **Z-Axis Rendering:**
-    *   **Shadow:** Drawn at the entity's ground position (x, y) as a semi-transparent ellipse.
-        
-    *   **Sprite:** Drawn at (x, y - z \* PERSPECTIVE\_SCALE\_Y) to simulate elevation offset.
+*   **Ground Shadow:** Anchored dynamically at `worldY = 0.6` directly beneath `(worldX, worldZ)` while the chassis hovers at `worldY = elevation + hoverBob`.
+*   **Kinetic Animation:** Player spinning chassis rotate proportionally to `PLAYER_BASE_SPIN_RAD_PER_SEC + speed * PLAYER_SPEED_SPIN_FACTOR`, lean along velocity up to `MAX_VELOCITY_TILT_RAD = 0.36`, droop downward during `REBOOTING`/`STUNNED`, and ghost to `WITHDRAWN_OPACITY = 0.28` upon extraction.
         
 
 ### 8.3 AI Movement Behaviors
@@ -382,7 +381,7 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
 
 **Center-Biased Patrol (Idle Navigation):** When no target is known, the unit sweeps a deterministic 5-point star around the arena center `(ARENA_SIZE / 2, ARENA_SIZE / 2)` at `PATROL_SWEEP_RADIUS = 190` (`PATROL_WAYPOINT_SLOTS = 5`, `PATROL_STEP_SLOTS = 2`, step angle `4π/5`). Initial slot derives from `getEntityPhaseIndex(entity.id, 5)`. Upon arriving within `PATROL_ARRIVAL_RADIUS = 20`, the unit advances by `handedness * PATROL_STEP_SLOTS`, skipping any slot inside an obstacle plus entity radius padding.
 
-**Curved Boom-and-Zoom Orbit (Post-Strike `ORBITING`):** Guides a continuous tangential fly-by away from the target at full `topSpeed` until `dist >= 150` (`220` extended) or `stateTimer >= 1.0s` (`1.4s` extended):
+**Curved Boom-and-Zoom Orbit (Post-Strike `ORBITING`):** Guides a continuous tangential fly-by away from the target at full `topSpeed` until `dist >= 120` (`175` extended) or `stateTimer >= 0.75s` (`1.05s` extended):
 *   `progress = clamp(nextStateTimer / retreatDuration, 0, 1)`.
 *   `outwardWeight = lerp(ORBIT_OUTWARD_START, ORBIT_OUTWARD_END, progress)` where `ORBIT_OUTWARD_START = 0.80`, `ORBIT_OUTWARD_END = 0.15`, and `ORBIT_TANGENT_WEIGHT = 0.85`.
 *   `orbitDir = normalize(outwardDir * outwardWeight + tangentDir * 0.85)`.
@@ -439,7 +438,7 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
 Drones must reach a minimum velocity before a strike attempt is valid. This prevents low-energy "humping" where a drone sticks to a target.
 *   **Minimum Strike Speed:** `MIN_STRIKE_SPEED = 0.4` (40% of `topSpeed`)
 *   **Gate Check:** `canStrike = currentSpeed >= (topSpeed * MIN_STRIKE_SPEED)`
-*   **Post-Strike Deflection:** Immediately after registering a hit, drones execute a tangential fly-by rather than bouncing backward. The speed used for the fly-by is derived from the drone's pre-impact velocity immediately prior to collision (`POST_STRIKE_FRICTION_MULT = 0.8`, floored at `MIN_STRIKE_SPEED`), ensuring kinetic momentum is preserved as the drone "slices" through the target. The drone's state shifts to `ORBITING` until it reaches `150` units (`220` units when `act_hit_and_run` sets `postHitExtendedRetreat`) or `1.0s` (`1.4s` extended) has elapsed.
+*   **Post-Strike Deflection:** Immediately after registering a hit, drones execute a tangential fly-by rather than bouncing backward. The speed used for the fly-by is derived from the drone's pre-impact velocity immediately prior to collision (`POST_STRIKE_FRICTION_MULT = 0.8`, floored at `MIN_STRIKE_SPEED`), ensuring kinetic momentum is preserved as the drone "slices" through the target. The drone's state shifts to `ORBITING` until it reaches `120` units (`175` units when `act_hit_and_run` sets `postHitExtendedRetreat`) or `0.75s` (`1.05s` extended) has elapsed.
 *   **Strike Cooldown:** After a successful hit, `strikeCooldown = 1.0` seconds before the next strike.
 *   **Glancing Blow Fallback:** If a collision occurs while Strike conditions are not met, the engine defaults to a Glancing Blow (Section 5.3) to ensure continuous pressure.
 

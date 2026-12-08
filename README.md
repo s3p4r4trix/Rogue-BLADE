@@ -11,7 +11,7 @@ A strategic cyberpunk auto-battler with roguelite elements. Build, upgrade, and 
 The gameplay is divided into two strict phases:
 
 1. **The Workshop (Active):** A UI-heavy management phase. Build, repair, and program your Shuriken swarm. Use the **Gambit System**—a visual drag-and-drop logic interface—to define complex AI behaviors (IF/THEN routines) that allow your drones to react to battlefield conditions autonomously.
-2. **The Liberation Strike (Passive):** A 2D auto-battler simulation. Watch your programmed swarms fight through procedurally generated sectors. Success depends on the synergy between your hardware choices (Engines, Sensors, Blades) and the logic routines you've flashed onto their internal processors.
+2. **The Liberation Strike (Passive):** A 3D isometric auto-battler simulation. Watch your programmed swarms fight through multi-wave encounters. Success depends on the synergy between your hardware choices (Engines, Sensors, Blades) and the logic routines you've flashed onto their internal processors.
 
 # 🛠️ Tech Stack
 
@@ -20,7 +20,7 @@ The gameplay is divided into two strict phases:
 * **Language:** TypeScript (Strict Mode)
 * **Styling:** Tailwind CSS & SCSS
 * **UI Interactions:** `@angular/cdk/drag-drop` (for the Gambit Compiler)
-* **Combat Engine:** HTML5 Canvas API (60 FPS simulation loop)
+* **3D Combat Engine & Audio:** Lazy-loaded [Three.js](https://threejs.org/) orthographic 3/4 diorama + procedural WebAudio SFX
 * **Testing:** [Vitest](https://vitest.dev/)
 
 # 🚀 Getting Started
@@ -68,10 +68,10 @@ To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use th
 
 # ✅ Live Features
 
-* **Hardware Workshop & Rogue OS Squad Controls:** Assemble Smart-Shuriken loadouts across 1–5 Drone Bays with a shared bay switcher, Semi-AI module slot, `SOLO` / `MASTER` / `SLAVE` squad link controls, and live stat/weight previews.
+* **Hardware Workshop & Live 3D Turntable:** Assemble Smart-Shuriken loadouts across 1–5 Drone Bays with a shared bay switcher, Semi-AI module slot, `SOLO` / `MASTER` / `SLAVE` squad link controls, live stat/weight previews, and an interactive Three.js 3D turntable that updates immediately on Form, Hull, Blade, Shield, or Role swaps.
 * **Routine Compiler (Gambit UI):** Program priority-ordered IF/THEN AI overrides per Drone Bay using drag-and-drop slots with sensor-gated Triggers and energy-budgeted Actions.
 * **Genesis Chamber:** Reverse-engineer Zenith tech into Workshop blueprints (23 hardware components, Drone Bays 2–5, and Semi-AI modules), with a dedicated Squad Expansion queue (`Active Bays: X / 5`).
-* **2D Combat Arena:** Pure passive auto-battler deploying up to 5 role-colored squad drones with Master/Slave tethers, Chaos flicker, Withdrawn ghosts, `WAVE X/Y` and `SQUAD x/y` HUD chips, emergency withdrawal, Base AI fluid curved boom-and-zoom arcs, Gambit overrides, deterministic 16-direction Context Steering (obstacle carving and squad separation), Zenith archetype AI (`Scythe`, `Guardian`, `Phalanx`, `EMP Warden`) with tier-scaled predictive lead-aim, ranged projectiles, EMP AoE pulses, `1x`/`2x` speed, and tactical overlays.
+* **3D Isometric Combat Arena & Procedural WebAudio:** Lazy-loaded Three.js 3/4 isometric diorama (`CAM: ISO / TOP` toggle) with flat-shaded procedural `UnitVisualRig` models for all 5 Form Designs and 4 Zenith archetypes, role-colored velocity ribbon trails, directional hit sparks, shattering shield domes, 3D EMP torus waves, wave transition banners, micro-screenshake, Master/Slave energy tethers, Chaos jitter rings, Withdrawn ghosts, brief projected Gambit pops, deterministic 16-direction Context Steering, Zenith archetype AI with tier-scaled predictive lead-aim, and procedural WebAudio SFX with mute/volume controls in Settings.
 * **Liberation Strike & Squad Telemetry:** Tiered multi-wave combat contracts (`Tier I`–`IV`, `1–3 WAVES` badges, pre-flight role chips), compact mobile-first `Squad Vitals` and `Hostile Targets` telemetry, and per-drone `Squad Outcome` settlement reports.
 * **Local Persistence:** Versioned `localStorage` save state (`rogueBlade_saveVersion`) with automatic in-place migration.
 

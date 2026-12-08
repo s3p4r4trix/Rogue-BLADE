@@ -36,22 +36,22 @@ import { ComputedShurikenStats } from '../services/shuriken-stats.service';
           </div>
           <div class="flex justify-between">
             <span class="text-gray-400">Hull HP</span>
-            <span class="font-bold text-white">{{ stats().maxHp }}</span>
+            <span class="font-bold text-white">{{ stats().maxHp }} HP</span>
           </div>
           <div class="flex justify-between">
             <span class="text-gray-400">Shields</span>
             <span class="font-bold text-cyan-300">
-              {{ stats().maxShields }} ({{ stats().shieldRegenRate }}/s)
+              {{ stats().maxShields }} SH (+{{ stats().shieldRegenRate }} SH/s)
             </span>
           </div>
           <div class="flex justify-between">
             <span class="text-gray-400">Armor</span>
-            <span class="font-bold text-white">{{ stats().armorValue }}</span>
+            <span class="font-bold text-white">-{{ stats().armorValue }} DMG</span>
           </div>
           <div class="flex justify-between">
             <span class="text-gray-400">Evasion / Stealth</span>
             <span class="font-bold text-white">
-              {{ (stats().evasionRate * 100).toFixed(0) }}% / {{ stats().stealthValue }}
+              {{ (stats().evasionRate * 100).toFixed(0) }}% / {{ stats().stealthValue }} STL
             </span>
           </div>
         </div>
@@ -66,20 +66,27 @@ import { ComputedShurikenStats } from '../services/shuriken-stats.service';
             <span class="font-bold text-white">{{ stats().topSpeed }} u/s</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-gray-400">Acceleration</span>
-            <span class="font-bold text-white">{{ stats().acceleration }} u/s²</span>
+            <span class="text-gray-400">Effective Accel</span>
+            <span class="font-bold text-white">{{ effectiveAcceleration() }} u/s²</span>
           </div>
           <div class="flex justify-between">
             <span class="text-gray-400">Total Mass</span>
             <span class="font-bold"
                   [ngClass]="stats().weight > maxWeight ? 'text-red-400' : 'text-green-400'">
-              {{ stats().weight }} / {{ maxWeight }}
+              {{ stats().weight }} kg
+            </span>
+          </div>
+          <div class="flex justify-between text-[11px]">
+            <span class="text-gray-500">Thrust Efficiency</span>
+            <span class="font-mono"
+                  [ngClass]="thrustEfficiencyPercent() <= 0 ? 'text-red-400' : 'text-blue-300'">
+              {{ thrustEfficiencyPercent() }}%
             </span>
           </div>
           <div class="w-full h-1.5 bg-gray-900 overflow-hidden">
             <div class="h-full transition-all duration-200"
                  [ngClass]="stats().weight > maxWeight ? 'bg-red-500' : 'bg-blue-500'"
-                 [style.width.%]="weightPercent()"></div>
+                 [style.width.%]="thrustEfficiencyPercent()"></div>
           </div>
         </div>
 
@@ -91,7 +98,7 @@ import { ComputedShurikenStats } from '../services/shuriken-stats.service';
           <div class="flex justify-between">
             <span class="text-gray-400">Strike DMG</span>
             <span class="font-bold text-orange-300">
-              {{ stats().baseDamage }} ({{ stats().damageType }})
+              {{ stats().baseDamage }} DMG ({{ stats().damageType }})
             </span>
           </div>
           <div class="flex justify-between">
@@ -105,10 +112,10 @@ import { ComputedShurikenStats } from '../services/shuriken-stats.service';
             <span class="font-bold text-cyan-300">{{ stats().maxEnergy }} EU</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-gray-400">Net Energy (Regen/Drain)</span>
+            <span class="text-gray-400">Net Energy</span>
             <span class="font-bold"
                   [ngClass]="netEnergyPerSec() >= 0 ? 'text-green-400' : 'text-yellow-400'">
-              +{{ stats().energyRegen }} / -{{ stats().energyDrain }} ({{ netEnergyPerSec() >= 0 ? '+' : '' }}{{ netEnergyPerSec() }}/s)
+              +{{ stats().energyRegen }} / -{{ stats().energyDrain }} EU/s ({{ netEnergyPerSec() >= 0 ? '+' : '' }}{{ netEnergyPerSec() }} EU/s)
             </span>
           </div>
           @if (stats().bladeEnergyCost > 0) {
@@ -156,8 +163,27 @@ export class DroneDiagnosticsPanel {
   readonly shuriken = input.required<Shuriken>();
   protected readonly maxWeight = COMBAT_CONFIG.PHYSICS.MAX_DEPLOYABLE_WEIGHT;
 
-  weightPercent(): number {
-    return Math.min(100, (this.stats().weight / this.maxWeight) * 100);
+  /**
+   * Computes remaining thrust efficiency from core_mechanics.md Sec 4.1:
+   * weightFactor = max(0, 1 - baseWeight / 1000).
+   */
+  thrustEfficiencyPercent(): number {
+    const factor = Math.max(
+      0,
+      1 - this.stats().weight / COMBAT_CONFIG.PHYSICS.WEIGHT_SCALE_DIVISOR
+    );
+    return Math.round(factor * 100);
+  }
+
+  /**
+   * Computes actual in-combat acceleration after mass penalty (core_mechanics.md Sec 4.1).
+   */
+  effectiveAcceleration(): number {
+    const factor = Math.max(
+      0,
+      1 - this.stats().weight / COMBAT_CONFIG.PHYSICS.WEIGHT_SCALE_DIVISOR
+    );
+    return Math.round(this.stats().acceleration * factor);
   }
 
   netEnergyPerSec(): number {

@@ -9,7 +9,7 @@ import { SensorService } from './sensor.service';
 
 describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
   let service: RoutineService;
-  let mockStore: { addLog: ReturnType<typeof vi.fn> };
+  let mockStore: { addLog: ReturnType<typeof vi.fn>; emitCombatEvent: ReturnType<typeof vi.fn> };
 
   const findTrigger = (id: GambitTriggerId) => AVAILABLE_TRIGGERS.find((t) => t.id === id)!;
   const findAction = (id: GambitActionId) => AVAILABLE_ACTIONS.find((a) => a.id === id)!;
@@ -69,6 +69,8 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
     obstacles: [],
     projectiles: [],
     pulses: [],
+    combatEvents: [],
+    eventSeq: 0,
     deltaTime: 0.1,
     timeElapsed: 1.0,
     overdriveStartSeconds: 60,
@@ -87,7 +89,7 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
   });
 
   beforeEach(() => {
-    mockStore = { addLog: vi.fn() };
+    mockStore = { addLog: vi.fn(), emitCombatEvent: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         RoutineService,

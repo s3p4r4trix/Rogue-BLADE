@@ -11,24 +11,19 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ---
 
-## Milestone 2: Squad & Swarm Coordination
+## Milestone 2.5: FPV Drone Agility & Strike Feel Pass (Wave 6.5)
 
-### Locked M2 Decisions
-- **Hardware Sharing & Drone Bays:** Keep `unlockedComponentIds` blueprint-shared across all 1–5 drones in M2 (defer instanced item counts to M3). Unlock Drone Bays 2–5 sequentially in Genesis Chamber (Credits + Polymer + Scrap + decode timer), auto-initializing each new drone with the starter kit.
-- **Semi-AI `iffAccuracy` (Command & Lock Reliability):** No friendly fire. Rolling above `iffAccuracy` (`70%` Feral, `95%` Guardian) causes a `0.5s` target-lock hesitation or fallback to nearest valid enemy instead of the Master's Focus Fire target.
-- **Multi-Enemy Encounters:** Refactor `CombatStore` from singular `enemyEntity` to `enemyEntities[]` with Tiered Sequential Waves (Tier I: 1 wave of 1–2 hostiles; Tier II+: 2–3 waves of mixed Zenith squads).
-- **Squad-Only Emergency Withdrawal:** Automatic `< 20%` HP `FLEEING` -> `WITHDRAWN` triggers only while `>= 2` active player drones remain; the last active drone fights to `0 HP` under player Gambits. Withdrawn drones exit safely at the arena edge; defeat occurs at `0` active drones.
-- **Smart Movement & Archetype AI (Wave 5.5):** Use deterministic `16`-direction **Context Steering** (Interest vs. Danger maps) + Archetype Utility AI — no neural networks. Base AI owns fluid movement (curved boom-and-zoom arcs, obstacle carving, squad separation, center-biased patrol); Gambits keep strict ownership of reactive tactics (dodge, cover, flank, shield flare, focus fire). Zenith hostiles use distinct archetype movement roles (`Scythe` kite/strafe, `Guardian` cover-lane strafe, `Phalanx` frontline screen, `EMP Warden` pulse-range weave) with tier-scaled predictive lead-aim (`25%` / `40%` / `55%` / `70%`).
-- **Isometric 3D Renderer (Wave 6):** Replace Canvas 2D cleanly with lazy-loaded **Three.js** (`OrthographicCamera`, fixed 3/4 isometric diorama + optional `CAM: ISO/TOP` toggle, flat-shaded low-poly + rim lighting + additive glow halos, no heavy mobile bloom). Use a hybrid `UnitVisualRig` (`root`, `spinGroup`, `coreMesh`, `shieldMesh`, `trailAnchor`) starting with procedural meshes in code so Blender `.glb` models can swap in later without animation rewrites.
+### Locked Wave 6.5 Decisions
+- **FPV Thrust-Vectoring Physics:** Raise base player engine speeds and acceleration so starter `Drifter` outpaces kiting `Scythe` drones and scales cleanly up to `Screamer`. Add a `2.2x` braking/turn-snap acceleration multiplier when steering opposes or cuts across current velocity, scaled by `weightFactor` (`~0.25s` direction snap on light `Shuriken`/`Dagger`; weighty kinetic drift preserved on heavy `Sphere`/`Neutronium`). Enemies stay unchanged unless TTK sweep flags an issue.
+- **Gambit Speed-Cap Bug Fix:** Fix `MovementPhysicsService.applyKinematics` so active Gambit `speedMult` (`1.25x` Hit & Run, `1.35x` Kinetic Ram, `1.15x` Flank/Intercept/Focus Fire) raises the velocity clamp instead of capping every non-`FLEEING` state to `1.0x maxSpeed`.
+- **High-G Whip-Turn Choreography:** Tighten post-strike deflection into snappy high-G whip-turn arcs (`~0.45s` standard / `~0.65s` Hit & Run) so drones swoop, slash, snap around, and re-engage cleanly.
+- **Full FPV Strike Juice (Zero Floating Damage Numbers):** Add aggressive `~35°` FPV dive-pitch and turn-banking roll on rigs, speed-reactive thicker luminous trails during strikes/Gambits, a glowing 3D slash-arc impact mesh across struck targets, subtle enemy hit-recoil impulse, and brief `35ms` micro hit-stop on crits/Kinetic Ram.
 
-### Wave 6: Isometric 3D Visuals, Combat Juice & Fun Pass
-- [ ] Replace Canvas 2D with lazy-loaded Three.js (`ThreeArenaRendererService`, `UnitMeshFactoryService`, `ArenaVfxService`): dark metallic grid floor, extruded cover monoliths with glowing trim, fixed 3/4 isometric camera (`CAM: ISO/TOP` toggle), directional + rim lights, and graceful no-op when WebGL is absent in unit tests.
-- [ ] Build animated procedural low-poly `UnitVisualRig` models for all 5 Form Designs (`Shuriken`, `Disc`, `Dagger`, `Sphere`, `Ion-Edge` tinted by Hull/Blade/Role) and 4 Zenith archetypes (`Scythe`, `Guardian`, `Phalanx`, `EMP Warden`), with speed-scaled spin, velocity pitch/bank lean, hover bobbing, and `REBOOTING`/`STUNNED` power-down droop.
-- [ ] Add 3D combat impact juice: role-colored velocity ribbon trails, directional hit sparks, translucent shattering shield domes, expanding 3D EMP torus waves, wave transition banners, and micro-screenshake on heavy crits / Kinetic Ram / EMP Pulse.
-- [ ] Replace always-on floating state text above units with clean 3D visual cues (amber Master/Slave energy tethers, magenta Chaos jitter ring, ghosted `WITHDRAWN` exit, brief Gambit trigger callout pops) so 5v3 combat stays readable at `375x812`.
-- [ ] Add a compact live 3D Turntable Preview (`DroneTurntableComponent`) in `HardwareWorkshop` reusing `UnitMeshFactoryService` so swapping Form, Hull, Blade, Shield, or Role updates the 3D model immediately.
-- [ ] Add procedural WebAudio SFX (`6–8` core sounds: slash, kinetic thud, shield deflect/break, laser shot, EMP pulse, wave clear) with mute/volume controls in Settings.
-- [ ] Run a playtest & fun pass across Bays 1–5 and Tiers I–IV; tune TTK, wave pacing, and economy numbers in `docs/core_mechanics.md` if builds feel samey or fights drag.
+### Wave 6.5 Checklist
+- [ ] Document FPV thrust-vectoring physics, active Gambit velocity clamping, and whip-turn orbit timings in `docs/core_mechanics.md` first (SSoT).
+- [ ] Update player engine stats (`hardware-inventory.data.ts`), `COMBAT_CONFIG`, `MovementPhysicsService` (turn-snap boost + active Gambit speed cap fix), and `BaseAIService` (tight high-G whip-turn orbit).
+- [ ] Add FPV 3D visual feedback in `UnitMeshFactoryService`, `ArenaVfxService`, and `CombatArenaComponent` (35° banking/dive-pitch, thicker strike/Gambit trails, 3D slash-arc hit mesh, enemy hit-recoil, and `35ms` crit/Kinetic Ram micro hit-stop).
+- [ ] Run Bays 1–5 / Tiers I–IV TTK playtest sweep to verify crisp pacing and distinct lightweight vs. heavy build feel; verify via `npm run check`, `npm run build`, and live `/verify`.
 
 ---
 

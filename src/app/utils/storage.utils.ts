@@ -14,6 +14,7 @@ export const SAVE_KEYS = {
   stats: 'rogueBlade_stats',
   theme: 'rogueBlade_theme',
   autoScrapTier: 'rogueBlade_autoScrapTier',
+  audioSettings: 'rogueBlade_audioSettings',
   projects: 'rogueBlade_projects',
   activeResearch: 'rogueBlade_activeResearch'
 } as const;

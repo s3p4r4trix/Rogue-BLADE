@@ -9,8 +9,30 @@ import {
   withState
 } from '@ngrx/signals';
 import { ensureSaveSchemaVersion } from '../data/hardware-inventory.data';
-import { PlayerProfile, PlayerResources, PlayerStats } from '../models/player-model';
+import { AudioSettings, PlayerProfile, PlayerResources, PlayerStats } from '../models/player-model';
 import { SAVE_KEYS, safeGetItem, safeSetItem } from '../utils/storage.utils';
+
+const DEFAULT_AUDIO_SETTINGS: AudioSettings = { muted: false, volume: 0.6 };
+
+function loadAudioSettings(): AudioSettings {
+  const saved = safeGetItem(SAVE_KEYS.audioSettings);
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved) as Partial<AudioSettings>;
+      const volume =
+        typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+          ? Math.min(1, Math.max(0, parsed.volume))
+          : DEFAULT_AUDIO_SETTINGS.volume;
+      return {
+        muted: Boolean(parsed.muted),
+        volume
+      };
+    } catch {
+      return { ...DEFAULT_AUDIO_SETTINGS };
+    }
+  }
+  return { ...DEFAULT_AUDIO_SETTINGS };
+}
 
 function loadResources(): PlayerResources {
   ensureSaveSchemaVersion();
@@ -44,6 +66,8 @@ export interface PlayerState {
   stats: PlayerStats;
   theme: 'zenith' | 'ripperdoc' | 'neuromancer';
   autoScrapTier: number;
+  audioMuted: boolean;
+  audioVolume: number;
 }
 
 function createInitialPlayerState(): PlayerState {
@@ -52,13 +76,16 @@ function createInitialPlayerState(): PlayerState {
     savedTheme === 'zenith' || savedTheme === 'ripperdoc' || savedTheme === 'neuromancer'
       ? savedTheme
       : 'neuromancer';
+  const audio = loadAudioSettings();
 
   return {
     resources: loadResources(),
     profile: { username: 'Guest_774', email: 'guest.774@zenith-net.local' },
     stats: loadStats(),
     theme: validTheme,
-    autoScrapTier: parseInt(safeGetItem(SAVE_KEYS.autoScrapTier) || '0', 10) || 0
+    autoScrapTier: parseInt(safeGetItem(SAVE_KEYS.autoScrapTier) || '0', 10) || 0,
+    audioMuted: audio.muted,
+    audioVolume: audio.volume
   };
 }
 
@@ -100,6 +127,15 @@ export const PlayerStore = signalStore(
       patchState(store, { autoScrapTier: tier });
     },
 
+    setAudioMuted(audioMuted: boolean): void {
+      patchState(store, { audioMuted });
+    },
+
+    setAudioVolume(volume: number): void {
+      const clamped = Math.min(1, Math.max(0, Math.round(volume * 100) / 100));
+      patchState(store, { audioVolume: clamped });
+    },
+
     incrementSuccessfulRuns(): void {
       patchState(store, (state) => ({
         stats: { ...state.stats, successfulRuns: state.stats.successfulRuns + 1 }
@@ -117,7 +153,9 @@ export const PlayerStore = signalStore(
       patchState(store, {
         resources: { credits: 0, polymer: 0, scrap: 0 },
         stats: { totalPlayTime: 0, successfulRuns: 0, failedRuns: 0 },
-        autoScrapTier: 0
+        autoScrapTier: 0,
+        audioMuted: DEFAULT_AUDIO_SETTINGS.muted,
+        audioVolume: DEFAULT_AUDIO_SETTINGS.volume
       });
     }
   })),
@@ -143,6 +181,16 @@ export const PlayerStore = signalStore(
 
       effect(() => {
         safeSetItem(SAVE_KEYS.autoScrapTier, store.autoScrapTier().toString());
+      });
+
+      effect(() => {
+        safeSetItem(
+          SAVE_KEYS.audioSettings,
+          JSON.stringify({
+            muted: store.audioMuted(),
+            volume: store.audioVolume()
+          })
+        );
       });
 
       if (isPlatformBrowser(platformId)) {

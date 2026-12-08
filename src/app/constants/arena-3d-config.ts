@@ -1,0 +1,140 @@
+import { COMBAT_CONFIG } from './combat-config';
+import { DamageType, EnemyArchetype, SquadRole } from '../models/combat-model';
+
+/**
+ * Centralized tunable configuration for the Wave 6 Three.js 3/4 Isometric Diorama,
+ * procedural UnitVisualRig animations, and pooled 3D combat VFX.
+ * Avoids hardcoded magic numbers across renderer, mesh factory, and VFX services.
+ */
+export const ARENA_3D_CONFIG = {
+  /** Arena half-extent used to center 800x800 simulation space around world origin (0, 0, 0). */
+  WORLD_HALF_SIZE: COMBAT_CONFIG.ARENA_SIZE / 2,
+
+  /** Background & floor palette tuned for cyberpunk neon contrast without heavy bloom. */
+  SCENE: {
+    BACKGROUND_HEX: 0x050711,
+    FLOOR_HEX: 0x0b1120,
+    FLOOR_GRID_PRIMARY_HEX: 0x1e3a5f,
+    FLOOR_GRID_SECONDARY_HEX: 0x111d32,
+    FLOOR_GRID_DIVISIONS: 16,
+    BORDER_GLOW_HEX: 0x22d3ee,
+    OBSTACLE_BODY_HEX: 0x1e293b,
+    OBSTACLE_TOP_HEX: 0x334155,
+    OBSTACLE_TRIM_HEX: 0x22d3ee,
+    OBSTACLE_TRIM_OPACITY: 0.72,
+    MAX_DEVICE_PIXEL_RATIO: 2
+  },
+
+  /** Orthographic camera framing presets (oblique ~15deg yaw ISO vs strict top-down TOP). */
+  CAMERA: {
+    ISO_POSITION: { x: 155, y: 540, z: 540 },
+    ISO_FRUSTUM_HALF_SIZE: 525,
+    TOP_POSITION: { x: 0, y: 860, z: 2.0 },
+    TOP_FRUSTUM_HALF_SIZE: 450,
+    NEAR_PLANE: 1,
+    FAR_PLANE: 2400,
+    TRANSITION_LERP_SPEED: 9.0
+  },
+
+  /** Three-point diorama lighting (key + hemisphere fill + cool cyan rim). */
+  LIGHTING: {
+    AMBIENT_HEX: 0x475569,
+    AMBIENT_INTENSITY: 1.0,
+    HEMI_SKY_HEX: 0x7dd3fc,
+    HEMI_GROUND_HEX: 0x0f172a,
+    HEMI_INTENSITY: 0.85,
+    KEY_HEX: 0xf8fafc,
+    KEY_INTENSITY: 1.35,
+    KEY_POSITION: { x: 260, y: 520, z: 320 },
+    RIM_HEX: 0x22d3ee,
+    RIM_INTENSITY: 1.15,
+    RIM_POSITION: { x: -340, y: 240, z: -280 }
+  },
+
+  /** Procedural rig animation parameters. */
+  ANIMATION: {
+    RIG_VISUAL_SCALE: 1.45,
+    PLAYER_BASE_SPIN_RAD_PER_SEC: 2.8,
+    PLAYER_SPEED_SPIN_FACTOR: 0.032,
+    ENEMY_BASE_SPIN_RAD_PER_SEC: 0.8,
+    HOVER_BOB_AMPLITUDE: 3.5,
+    HOVER_BOB_FREQUENCY: 3.6,
+    MAX_VELOCITY_TILT_RAD: 0.36,
+    VELOCITY_TILT_SPEED_REF: 320,
+    POWER_DOWN_DROOP_Y: 14,
+    POWER_DOWN_PITCH_RAD: 0.42,
+    ENEMY_DEFAULT_ELEVATION: 14,
+    WRECK_ELEVATION: 2,
+    WITHDRAWN_OPACITY: 0.28,
+    CHAOS_FLICKER_HZ: 10,
+    SHIELD_PULSE_SPEED: 4.5,
+    HIT_FLASH_EMISSIVE_HEX: 0xffffff,
+    HIT_FLASH_EMISSIVE_INTENSITY: 1.8
+  },
+
+  /** Visual tint palettes mapped from domain models. */
+  PALETTE: {
+    ROLES: {
+      SOLO: 0x06b6d4,
+      MASTER: 0xf59e0b,
+      SLAVE: 0xa78bfa
+    } as Record<SquadRole, number>,
+
+    DAMAGE_ACCENTS: {
+      SLASHING: 0x38bdf8,
+      KINETIC: 0xf59e0b,
+      ENERGY: 0xf43f5e,
+      EMP: 0x22d3ee
+    } as Record<DamageType, number>,
+
+    HULL_TINTS: {
+      1: { hex: 0x64748b, metalness: 0.35, roughness: 0.65 },
+      2: { hex: 0x94a3b8, metalness: 0.65, roughness: 0.38 },
+      3: { hex: 0xe2e8f0, metalness: 0.85, roughness: 0.22 }
+    } as Record<number, { hex: number; metalness: number; roughness: number }>,
+
+    ARCHETYPES: {
+      SCYTHE_DRONE: { body: 0xbe123c, accent: 0xfb7185, core: 0xfda4af },
+      GUARDIAN_UNIT: { body: 0x991b1b, accent: 0xef4444, core: 0xfca5a5 },
+      PHALANX_TANK: { body: 0x7f1d1d, accent: 0xdc2626, core: 0xf97316 },
+      EMP_WARDEN: { body: 0x581c87, accent: 0xa855f7, core: 0x22d3ee }
+    } as Record<EnemyArchetype, { body: number; accent: number; core: number }>,
+
+    SHIELD_HEX: 0x38bdf8,
+    IMMUNITY_HEX: 0x67e8f9,
+    CHAOS_HEX: 0xf0abfc,
+    TETHER_HEX: 0xf59e0b,
+    WRECK_HEX: 0x475569,
+    PROJECTILE_ENERGY_HEX: 0xfacc15,
+    PROJECTILE_KINETIC_HEX: 0xf8fafc,
+    PROJECTILE_SLASHING_HEX: 0x38bdf8
+  },
+
+  /** Workshop live turntable settings. */
+  TURNTABLE: {
+    CAMERA_POSITION: { x: 44, y: 34, z: 54 },
+    CAMERA_LOOK_AT: { x: 0, y: 2, z: 0 },
+    FRUSTUM_HALF_SIZE: 30,
+    AUTO_ROTATE_RAD_PER_SEC: 0.75,
+    DRAG_SENSITIVITY: 0.012
+  },
+
+  /** Pooled VFX budgets and screen-shake tuning (used in Stage 6B). */
+  VFX: {
+    TRAIL_POINTS: 14,
+    TRAIL_WIDTH_PLAYER: 6.5,
+    TRAIL_WIDTH_ENEMY: 5.0,
+    TRAIL_MIN_SPEED: 45,
+    SPARK_POOL_SIZE: 96,
+    SPARK_LIFETIME: 0.28,
+    SHIELD_SHATTER_DURATION: 0.42,
+    SHAKE_DECAY_RATE: 11,
+    SHAKE_CRIT_IMPULSE: 9,
+    SHAKE_RAM_IMPULSE: 12,
+    SHAKE_EMP_IMPULSE: 14,
+    SHAKE_KILL_IMPULSE: 7,
+    MAX_SHAKE_OFFSET: 18,
+    GAMBIT_POP_DURATION: 0.95,
+    MAX_GAMBIT_POPS: 4
+  }
+} as const;

@@ -1,13 +1,25 @@
 import { computed } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { AABB, CombatEntity, CombatState, Projectile, PulseEffect } from '../models/combat-model';
+import {
+  AABB,
+  CombatEntity,
+  CombatEvent,
+  CombatEventPayload,
+  CombatState,
+  Projectile,
+  PulseEffect
+} from '../models/combat-model';
+
+const MAX_COMBAT_EVENTS = 48;
 
 const initialState: CombatState = {
   entities: [],
   obstacles: [],
   projectiles: [],
   pulses: [],
+  combatEvents: [],
+  eventSeq: 0,
   deltaTime: 0,
   timeElapsed: 0,
   overdriveStartSeconds: 60,
@@ -141,6 +153,18 @@ export const CombatStore = signalStore(
     /** Sets simulation playback speed (`1x` or `2x`). */
     setSimulationSpeed(simulationSpeed: 1 | 2): void {
       patchState(store, { simulationSpeed });
+    },
+
+    /** Appends a typed combat event with a monotonic sequence id capped to a bounded ring buffer. */
+    emitCombatEvent(event: CombatEventPayload): void {
+      patchState(store, (state) => {
+        const nextSeq = state.eventSeq + 1;
+        const stamped: CombatEvent = { ...event, seq: nextSeq };
+        return {
+          eventSeq: nextSeq,
+          combatEvents: [...state.combatEvents.slice(-(MAX_COMBAT_EVENTS - 1)), stamped]
+        };
+      });
     },
 
     /** Appends a timestamped log line capped at the most recent 50 entries. */

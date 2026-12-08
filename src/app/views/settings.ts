@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { CombatAudioService } from '../services/combat-audio.service';
 import { MissionStore } from '../services/mission.store';
 import { PlayerStore } from '../services/player.store';
 import { ResearchService } from '../services/research.service';
@@ -90,6 +91,49 @@ import { clearAllSavedData } from '../utils/storage.utils';
             </div>
           </div>
 
+          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 md:col-span-2 neuro-panel space-y-4">
+            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
+              COMBAT AUDIO (PROCEDURAL SFX)
+            </h2>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+              <button (click)="toggleMute()"
+                      data-testid="audio-mute-toggle"
+                      class="px-4 py-2.5 border text-xs font-bold uppercase min-h-[42px] shrink-0"
+                      [ngClass]="playerStore.audioMuted()
+                        ? 'border-red-700 bg-red-950/40 text-red-300'
+                        : 'border-cyan-600 bg-cyan-950/40 text-cyan-300'">
+                {{ playerStore.audioMuted() ? 'AUDIO: MUTED' : 'AUDIO: ON' }}
+              </button>
+
+              <div class="flex-1 space-y-1">
+                <div class="flex justify-between text-xs">
+                  <label for="audio-volume-slider" class="text-blue-400 uppercase font-bold">
+                    Master SFX Volume
+                  </label>
+                  <span data-testid="audio-volume-value" class="text-white font-bold">
+                    {{ volumePercent() }}%
+                  </span>
+                </div>
+                <input id="audio-volume-slider"
+                       data-testid="audio-volume-slider"
+                       type="range"
+                       min="0"
+                       max="100"
+                       step="5"
+                       [value]="volumePercent()"
+                       (input)="onVolumeChange($event)"
+                       class="w-full accent-cyan-400 cursor-pointer">
+              </div>
+
+              <button (click)="testAudio()"
+                      data-testid="audio-test-button"
+                      [disabled]="playerStore.audioMuted() || volumePercent() === 0"
+                      class="px-4 py-2.5 border border-blue-700 text-blue-200 hover:bg-blue-900/40 disabled:opacity-40 text-xs font-bold uppercase min-h-[42px] shrink-0">
+                TEST SFX
+              </button>
+            </div>
+          </div>
+
           <div class="bg-[#030014]/95 border border-blue-900/50 p-5 md:col-span-2 neuro-panel space-y-3">
             <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
               AUTO-SCRAP PROTOCOL
@@ -166,9 +210,31 @@ export class Settings {
   private readonly workshopStore = inject(WorkshopStore);
   private readonly researchService = inject(ResearchService);
   private readonly missionStore = inject(MissionStore);
+  private readonly combatAudio = inject(CombatAudioService);
 
   readonly confirmReset = signal(false);
   readonly resetCompleteMessage = signal<string | null>(null);
+
+  volumePercent(): number {
+    return Math.round(this.playerStore.audioVolume() * 100);
+  }
+
+  toggleMute(): void {
+    this.combatAudio.unlock();
+    this.playerStore.setAudioMuted(!this.playerStore.audioMuted());
+  }
+
+  onVolumeChange(event: Event): void {
+    const raw = parseInt((event.target as HTMLInputElement).value, 10);
+    if (!Number.isNaN(raw)) {
+      this.playerStore.setAudioVolume(raw / 100);
+    }
+  }
+
+  testAudio(): void {
+    this.combatAudio.unlock();
+    this.combatAudio.playSfx('waveClear', 1.0, Date.now() + 1000);
+  }
 
   goBack(): void {
     this.router.navigate(['/hub']);

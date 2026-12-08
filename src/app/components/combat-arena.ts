@@ -1,3 +1,4 @@
+import { CommonModule } from '@angular/common';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -9,19 +10,31 @@ import {
   inject,
   input,
   output,
+  signal,
   untracked,
   viewChild
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { AABB, CombatEntity } from '../models/combat-model';
+import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
+import { AABB, CombatEntity, CombatEvent } from '../models/combat-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
-import { ArenaRendererService } from '../services/arena-renderer.service';
+import { CameraMode } from '../models/visual-rig-model';
+import { CombatAudioService } from '../services/combat-audio.service';
 import { CombatEngineService } from '../services/combat-engine.service';
 import { CombatStore } from '../services/combat-store';
 import { PlayerStore } from '../services/player.store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
+import { ThreeArenaRendererService } from '../services/three-arena-renderer.service';
 import { WorkshopStore } from '../services/workshop.store';
+
+interface GambitPop {
+  id: number;
+  label: string;
+  xPct: number;
+  yPct: number;
+  remaining: number;
+  duration: number;
+}
 
 @Component({
   selector: 'app-combat-arena',
@@ -34,7 +47,9 @@ import { WorkshopStore } from '../services/workshop.store';
           <h2 class="text-cyan-400 font-bold text-sm sm:text-base tracking-wider uppercase truncate">
             {{ mission()?.targetName || 'Tactical Arena' }}
           </h2>
-          <p class="text-xs text-cyan-600 font-mono">800x800 // 3/4 VIEW</p>
+          <p class="text-xs text-cyan-600 font-mono">
+            800x800 // 3D {{ cameraMode() }} VIEW
+          </p>
         </div>
         <div class="px-2.5 py-1 bg-cyan-900/30 border border-cyan-500/50 rounded-full flex items-center gap-2 shrink-0">
           <span class="w-2 h-2 bg-cyan-400 rounded-full animate-pulse"></span>
@@ -44,20 +59,45 @@ import { WorkshopStore } from '../services/workshop.store';
         </div>
       </div>
 
-      <div class="relative w-full aspect-square bg-[#05050a] rounded-lg overflow-hidden border border-white/10">
-        <canvas #combatCanvas width="800" height="800" class="block w-full h-full"></canvas>
+      <div #viewportContainer
+           class="relative w-full aspect-square bg-[#050711] rounded-lg overflow-hidden border border-white/10">
+        <canvas #combatCanvas
+                data-testid="arena-3d-canvas"
+                width="800"
+                height="800"
+                class="block w-full h-full"></canvas>
+
         <div data-testid="arena-wave-counter"
-             class="pointer-events-none absolute top-2 left-2 text-xs font-mono bg-black/70 border border-red-500/50 text-red-300 px-2 py-0.5">
+             class="pointer-events-none absolute top-2 left-2 text-xs font-mono bg-black/75 border border-red-500/50 text-red-300 px-2 py-0.5">
           WAVE {{ store.currentWave() }}/{{ store.totalWaves() }}{{ store.waveTransitionTimer() > 0 ? ' // CLEAR' : '' }}
         </div>
         <div data-testid="arena-squad-counter"
-             class="pointer-events-none absolute top-2 right-2 text-xs font-mono bg-black/70 border border-cyan-500/50 text-cyan-300 px-2 py-0.5">
+             class="pointer-events-none absolute top-2 right-2 text-xs font-mono bg-black/75 border border-cyan-500/50 text-cyan-300 px-2 py-0.5">
           SQUAD {{ store.activePlayerEntities().length }}/{{ totalPlayerCount() }}
         </div>
-        <div class="absolute inset-0 pointer-events-none opacity-[0.04]"
-             [style.background-image]="'radial-gradient(circle, #22d3ee 1px, transparent 1px)'"
-             [style.background-size]="'40px 28px'">
-        </div>
+
+        <!-- Wave Transition Banner -->
+        @if (waveBannerText(); as banner) {
+          <div data-testid="arena-wave-banner"
+               class="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 flex justify-center">
+            <div class="bg-black/85 border border-cyan-400/80 px-4 py-2 text-center shadow-lg">
+              <div class="text-xs sm:text-sm font-mono font-black tracking-widest uppercase text-cyan-300">
+                {{ banner }}
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- Brief Projected Gambit Trigger Pops -->
+        @for (pop of gambitPops(); track pop.id) {
+          <div data-testid="gambit-pop"
+               class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 bg-black/80 border border-cyan-400/70 text-[10px] font-mono font-bold text-cyan-200 uppercase whitespace-nowrap"
+               [style.left.%]="pop.xPct"
+               [style.top.%]="pop.yPct"
+               [style.opacity]="pop.remaining / pop.duration">
+            {{ pop.label }}
+          </div>
+        }
       </div>
     </div>
   `,
@@ -67,7 +107,8 @@ import { WorkshopStore } from '../services/workshop.store';
 export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   readonly store = inject(CombatStore);
   private readonly engine = inject(CombatEngineService);
-  private readonly renderer = inject(ArenaRendererService);
+  private readonly renderer = inject(ThreeArenaRendererService);
+  private readonly audio = inject(CombatAudioService);
   private readonly statsService = inject(ShurikenStatsService);
   private readonly workshopStore = inject(WorkshopStore);
   private readonly playerStore = inject(PlayerStore);
@@ -75,18 +116,38 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   mission = input<MissionContract | null>(null);
   shurikens = input<Shuriken[]>([]);
   showTacticalOverlays = input<boolean>(false);
+  cameraMode = input<CameraMode>('ISO');
   missionComplete = output<{ success: boolean }>();
 
   readonly totalPlayerCount = computed(
     () => this.store.entities().filter((entity) => entity.type === 'PLAYER').length
   );
 
+  readonly gambitPops = signal<GambitPop[]>([]);
+  private readonly inboundBannerTimer = signal<number>(0);
+
+  readonly waveBannerText = computed(() => {
+    const transition = this.store.waveTransitionTimer();
+    const wave = this.store.currentWave();
+    const total = this.store.totalWaves();
+    if (transition > 0 && wave < total) {
+      return `WAVE ${wave} CLEARED // WAVE ${wave + 1} INBOUND`;
+    }
+    if (this.inboundBannerTimer() > 0 && wave > 1) {
+      return `WAVE ${wave}/${total} HOSTILES ENGAGED`;
+    }
+    return null;
+  });
+
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('combatCanvas');
-  private ctx: CanvasRenderingContext2D | null = null;
+  private readonly viewportContainer = viewChild<ElementRef<HTMLElement>>('viewportContainer');
+  private resizeObserver: ResizeObserver | null = null;
   private animationFrameId: number | null = null;
   private lastTimestamp = 0;
   private initializedMissionId: string | null = null;
   private hasEmittedCompletion = false;
+  private isDestroyed = false;
+  private lastHudEventSeq = 0;
 
   constructor() {
     effect(() => {
@@ -106,19 +167,51 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     const canvasEl = this.canvas()?.nativeElement;
-    if (canvasEl) {
-      this.ctx = canvasEl.getContext('2d');
-      this.animationFrameId = requestAnimationFrame((timestamp) => this.gameLoop(timestamp));
-    }
+    if (!canvasEl) return;
+
+    void this.renderer.init(canvasEl, this.cameraMode()).then((ready) => {
+      if (this.isDestroyed) {
+        this.renderer.dispose();
+        return;
+      }
+      if (ready) {
+        this.syncViewportSize();
+        this.observeResize();
+      }
+    });
+
+    this.animationFrameId = requestAnimationFrame((timestamp) => this.gameLoop(timestamp));
   }
 
   ngOnDestroy(): void {
+    this.isDestroyed = true;
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId);
+    }
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.renderer.dispose();
+  }
+
+  private observeResize(): void {
+    const container = this.viewportContainer()?.nativeElement;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    this.resizeObserver = new ResizeObserver(() => this.syncViewportSize());
+    this.resizeObserver.observe(container);
+  }
+
+  private syncViewportSize(): void {
+    const container = this.viewportContainer()?.nativeElement;
+    if (!container) return;
+    const width = Math.floor(container.clientWidth);
+    const height = Math.floor(container.clientHeight);
+    if (width > 0 && height > 0) {
+      this.renderer.resize(width, height);
     }
   }
 
   private gameLoop(timestamp: number): void {
+    if (this.isDestroyed) return;
     if (!this.lastTimestamp) this.lastTimestamp = timestamp;
 
     // Clamp deltaTime so tab-switching never causes huge physics jumps
@@ -132,19 +225,73 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
       this.checkMissionStatus();
     }
 
-    if (this.ctx) {
-      this.renderer.drawFrame(this.ctx, {
-        entities: this.store.entities(),
-        obstacles: this.store.obstacles(),
-        projectiles: this.store.projectiles(),
-        pulses: this.store.pulses(),
-        showTacticalOverlays: this.showTacticalOverlays(),
-        timeElapsed: this.store.timeElapsed()
-      });
-    }
+    const events = this.store.combatEvents();
+    this.renderer.renderFrame({
+      entities: this.store.entities(),
+      obstacles: this.store.obstacles(),
+      projectiles: this.store.projectiles(),
+      pulses: this.store.pulses(),
+      combatEvents: events,
+      showTacticalOverlays: this.showTacticalOverlays(),
+      cameraMode: this.cameraMode(),
+      timeElapsed: this.store.timeElapsed(),
+      deltaTime
+    });
+
+    this.updateProjectedHud(events, deltaTime);
+    this.audio.processEvents(events);
 
     if (!this.store.isFinished()) {
       this.animationFrameId = requestAnimationFrame((next) => this.gameLoop(next));
+    }
+  }
+
+  private updateProjectedHud(events: CombatEvent[], deltaTime: number): void {
+    if (events.length === 0) {
+      this.lastHudEventSeq = 0;
+    } else if (events[events.length - 1].seq < this.lastHudEventSeq) {
+      this.lastHudEventSeq = 0;
+    }
+
+    const newPops: GambitPop[] = [];
+    for (const event of events) {
+      if (event.seq <= this.lastHudEventSeq) continue;
+      this.lastHudEventSeq = event.seq;
+
+      if (event.type === 'GAMBIT_TRIGGERED') {
+        const projected = this.renderer.projectSimToViewport(event.x, event.y, event.z + 24);
+        const xPct = Math.min(86, Math.max(14, projected ? projected.x : (event.x / 800) * 100));
+        const yPct = Math.min(84, Math.max(14, projected ? projected.y : (event.y / 800) * 100));
+        newPops.push({
+          id: event.seq,
+          label: event.label,
+          xPct,
+          yPct,
+          remaining: ARENA_3D_CONFIG.VFX.GAMBIT_POP_DURATION,
+          duration: ARENA_3D_CONFIG.VFX.GAMBIT_POP_DURATION
+        });
+      } else if (event.type === 'WAVE_STARTED') {
+        this.inboundBannerTimer.set(1.1);
+      }
+    }
+
+    if (this.inboundBannerTimer() > 0) {
+      this.inboundBannerTimer.set(Math.max(0, this.inboundBannerTimer() - deltaTime));
+    }
+
+    const existing = this.gambitPops();
+    if (existing.length > 0 || newPops.length > 0) {
+      const updated = [
+        ...existing
+          .map((pop) => ({
+            ...pop,
+            yPct: Math.max(8, pop.yPct - deltaTime * 8),
+            remaining: pop.remaining - deltaTime
+          }))
+          .filter((pop) => pop.remaining > 0),
+        ...newPops
+      ].slice(-ARENA_3D_CONFIG.VFX.MAX_GAMBIT_POPS);
+      this.gambitPops.set(updated);
     }
   }
 
@@ -159,6 +306,10 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
 
   private initializeCombatState(shurikens: Shuriken[], mission: MissionContract): void {
     this.hasEmittedCompletion = false;
+    this.lastHudEventSeq = 0;
+    this.gambitPops.set([]);
+    this.inboundBannerTimer.set(0);
+    this.audio.resetSession();
 
     const obstacles: AABB[] = [
       { id: 'wall-1', x: 300, y: 300, width: 200, height: 60, zHeight: 50 },
