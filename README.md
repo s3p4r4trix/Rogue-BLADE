@@ -63,8 +63,10 @@ To build the project run:
 This will compile your project and store the build artifacts in the `dist/` directory.
 
 ### Running unit tests
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-`npx vitest run`
+Unit tests run on [Vitest](https://vitest.dev/) through the Angular unit-test builder (`@angular/build:unit-test`), so components with signal inputs compile the same way as in the app:
+`ng test --watch=false`
+
+`npm run check` runs the roadmap lint, all specs, and the production build.
 
 # ✅ Live Features
 

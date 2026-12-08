@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
 import { DroneDiagnosticsPanel } from '../components/drone-diagnostics-panel';
 import { DroneTurntableComponent } from '../components/drone-turntable';
-import { ResearchProjectCard } from '../components/research-project-card';
 import { SquadBayControls } from '../components/squad-bay-controls';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { CombatStore } from '../services/combat-store';
@@ -209,10 +208,6 @@ describe('Milestone 2.6 Substrata UI regressions', () => {
       imports: [GenesisChamber],
       providers: [provideRouter([])]
     })
-      .overrideComponent(GenesisChamber, {
-        remove: { imports: [ResearchProjectCard] },
-        add: { schemas: [NO_ERRORS_SCHEMA] }
-      })
       .compileComponents();
 
     const fixture = TestBed.createComponent(GenesisChamber);

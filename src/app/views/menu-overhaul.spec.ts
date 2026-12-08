@@ -1,9 +1,8 @@
-import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../app';
-import { ResearchProjectCard } from '../components/research-project-card';
 import { ResearchService } from '../services/research.service';
 import { WorkshopStore } from '../services/workshop.store';
 import { GenesisChamber } from './genesis-chamber';
@@ -56,17 +55,10 @@ describe('Research filter tabs', () => {
    */
   it('moves a completed project from Available to Done', async () => {
     TestBed.resetTestingModule();
-    // The row component uses signal inputs, which this JIT-only vitest setup cannot bind, so rows
-    // render as inert elements and are counted rather than inspected.
     await TestBed.configureTestingModule({
       imports: [GenesisChamber],
       providers: [provideRouter([])],
-    })
-      .overrideComponent(GenesisChamber, {
-        remove: { imports: [ResearchProjectCard] },
-        add: { schemas: [NO_ERRORS_SCHEMA] },
-      })
-      .compileComponents();
+    }).compileComponents();
     const research = TestBed.inject(ResearchService);
     research.resetProjects();
     const firstAvailable = research.projects().find((project) => research.arePrerequisitesMet(project))!;

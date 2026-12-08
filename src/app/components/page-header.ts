@@ -25,9 +25,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PageHeader {
-  // Optional with empty defaults: every caller passes static strings, and required inputs set
-  // from static attributes trip NG0950 under the JIT TestBed compiler used by the view specs.
-  readonly title = input('');
-  readonly eyebrow = input('');
-  readonly summary = input('');
+  readonly title = input.required<string>();
+  readonly eyebrow = input.required<string>();
+  readonly summary = input.required<string>();
 }
