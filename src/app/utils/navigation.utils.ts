@@ -32,6 +32,81 @@ export function resolveEntitySpeedCap(entity: CombatEntity): number {
 }
 
 /**
+ * Resolves 2-pass Circle-vs-AABB obstacle collisions and arena boundary clamping with perpendicular
+ * bounce damping (core_mechanics.md Section 8.4) so high-speed movement and enemy hit-recoil never
+ * clip into or tunnel through solid monoliths.
+ */
+export function resolveCircleObstacles(
+  position: Vector2D,
+  velocity: Vector2D,
+  radius: number,
+  z: number,
+  obstacles: AABB[]
+): { position: Vector2D; velocity: Vector2D } {
+  let posX = position.x;
+  let posY = position.y;
+  let velX = velocity.x;
+  let velY = velocity.y;
+
+  const passes = COMBAT_CONFIG.PHYSICS.OBSTACLE_COLLISION_PASSES;
+  const damping = COMBAT_CONFIG.PHYSICS.OBSTACLE_BOUNCE_DAMPING;
+
+  for (let pass = 0; pass < passes; pass++) {
+    for (const obstacle of obstacles) {
+      if (z >= (obstacle.zHeight ?? 0)) continue;
+
+      const closestX = VectorMath.clamp(posX, obstacle.x, obstacle.x + obstacle.width);
+      const closestY = VectorMath.clamp(posY, obstacle.y, obstacle.y + obstacle.height);
+      const dx = posX - closestX;
+      const dy = posY - closestY;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq > 0 && distSq < radius * radius) {
+        const dist = Math.sqrt(distSq);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        posX = closestX + nx * radius;
+        posY = closestY + ny * radius;
+
+        const normalSpeed = velX * nx + velY * ny;
+        if (normalSpeed < 0) {
+          velX -= (1 + damping) * normalSpeed * nx;
+          velY -= (1 + damping) * normalSpeed * ny;
+        }
+      } else if (distSq === 0) {
+        const penLeft = posX - obstacle.x;
+        const penRight = obstacle.x + obstacle.width - posX;
+        const penTop = posY - obstacle.y;
+        const penBottom = obstacle.y + obstacle.height - posY;
+        const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+
+        if (minPen === penLeft) {
+          posX = obstacle.x - radius;
+          if (velX > 0) velX *= -damping;
+        } else if (minPen === penRight) {
+          posX = obstacle.x + obstacle.width + radius;
+          if (velX < 0) velX *= -damping;
+        } else if (minPen === penTop) {
+          posY = obstacle.y - radius;
+          if (velY > 0) velY *= -damping;
+        } else {
+          posY = obstacle.y + obstacle.height + radius;
+          if (velY < 0) velY *= -damping;
+        }
+      }
+    }
+
+    posX = VectorMath.clamp(posX, radius, COMBAT_CONFIG.ARENA_SIZE - radius);
+    posY = VectorMath.clamp(posY, radius, COMBAT_CONFIG.ARENA_SIZE - radius);
+  }
+
+  return {
+    position: { x: posX, y: posY },
+    velocity: { x: velX, y: velY }
+  };
+}
+
+/**
  * Evaluates all 4 corners of a blocking AABB and returns the shortest-total-path
  * safe waypoint that has clear line-of-sight from the entity.
  */

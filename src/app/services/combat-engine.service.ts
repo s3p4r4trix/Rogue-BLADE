@@ -201,12 +201,13 @@ export class CombatEngineService {
               entities
             );
 
-      // Step E: Kinematic integration, top-speed clamping, and arena bounds
+      // Step E: Kinematic integration, top-speed clamping, AABB obstacle collisions, and arena bounds
       const finalEntity = this.movementPhysicsService.applyKinematics(
         processedEntity,
         desiredVelocity,
         finalVelocity,
-        deltaTime
+        deltaTime,
+        obstacles
       );
 
       const timerManagedByHandler =
@@ -236,6 +237,7 @@ export class CombatEngineService {
           ? finalEntity.stateTimer
           : finalEntity.stateTimer + deltaTime,
         retaliationTimer: (finalEntity.retaliationTimer || 0) + deltaTime,
+        strikeCooldown: Math.max(0, (finalEntity.strikeCooldown || 0) - deltaTime),
         hitFlash: Math.max(0, (finalEntity.hitFlash || 0) - deltaTime),
         empGroundingTimer: Math.max(0, (finalEntity.empGroundingTimer || 0) - deltaTime)
       };
@@ -270,10 +272,45 @@ export class CombatEngineService {
 
     this.projectileManagerService.updateVisualPulses(deltaTime);
 
+    // Promote high-speed PURSUING player drones whose kinematic step entered meleeRange before
+    // physical contact resolution so uncapped Gambit bursts never tunnel into Glancing Blows.
+    const strikeReadyEntities = processedEntities.map((entity) => {
+      if (
+        entity.type !== 'PLAYER' ||
+        entity.state !== 'PURSUING' ||
+        entity.stats.hp <= 0 ||
+        (entity.strikeCooldown || 0) > 0 ||
+        !entity.targetId
+      ) {
+        return entity;
+      }
+
+      const target = processedEntities.find(
+        (candidate) =>
+          candidate.id === entity.targetId &&
+          candidate.type === 'ENEMY' &&
+          candidate.stats.hp > 0 &&
+          candidate.state !== 'WITHDRAWN'
+      );
+      if (!target) return entity;
+
+      const meleeRange = entity.radius + target.radius + COMBAT_CONFIG.RANGES.MELEE_RANGE_BUFFER;
+      const minStrikeSpeed = entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
+      if (
+        VectorMath.length(entity.velocity) >= minStrikeSpeed &&
+        VectorMath.dist(entity.position, target.position) <= meleeRange &&
+        this.sensorService.checkLineOfSight(entity, target.position, obstacles)
+      ) {
+        return { ...entity, state: 'STRIKING' as const, stateTimer: 0 };
+      }
+      return entity;
+    });
+
     // ─── Phase 3: Physical Contact & Glancing Blows ───
     const resolvedCollisions = this.collisionResolverService.resolvePhysicalCollisions(
-      processedEntities,
-      entities
+      strikeReadyEntities,
+      entities,
+      obstacles
     );
 
     // ─── Phase 4: High-Velocity Strikes ───

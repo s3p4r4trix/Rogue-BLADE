@@ -255,7 +255,12 @@ export class BaseAIService {
     let nextStateTimer = entity.stateTimer;
     const meleeRange = entity.radius + target.radius + COMBAT_CONFIG.RANGES.MELEE_RANGE_BUFFER;
 
-    if (dist <= meleeRange && currentSpeed >= minStrikeSpeed && hasLOS) {
+    if (
+      dist <= meleeRange &&
+      currentSpeed >= minStrikeSpeed &&
+      hasLOS &&
+      (entity.strikeCooldown || 0) <= 0
+    ) {
       nextState = 'STRIKING';
       nextStateTimer = 0;
     } else if (
@@ -263,12 +268,34 @@ export class BaseAIService {
       dist <= meleeRange &&
       currentSpeed < minStrikeSpeed
     ) {
-      // Force retreat if stuck in melee range without strike momentum
-      nextState = 'ORBITING';
-      nextStateTimer = 0;
+      // Force outward/tangential retreat immediately when close without strike momentum
+      // so the drone never steers straight into the target on a low-speed ORBITING handoff.
+      const cfg = COMBAT_CONFIG.BASE_AI_MOVEMENT;
+      const handedness = getEntityHandedness(entity.id);
+      const outwardDir =
+        dist > 1e-6
+          ? VectorMath.normalize(VectorMath.sub(entity.position, target.position))
+          : { x: handedness, y: 0 };
+      const tangentDir = { x: -outwardDir.y * handedness, y: outwardDir.x * handedness };
+      const retreatDir = VectorMath.normalize(
+        VectorMath.add(
+          VectorMath.mul(outwardDir, cfg.ORBIT_OUTWARD_START),
+          VectorMath.mul(tangentDir, cfg.ORBIT_TANGENT_WEIGHT)
+        )
+      );
+
+      return {
+        entity: { ...entity, state: 'ORBITING', stateTimer: 0 },
+        desiredVelocity: VectorMath.mul(retreatDir, entity.stats.maxSpeed)
+      };
     }
 
-    const directDir = VectorMath.normalize(VectorMath.sub(target.position, entity.position));
+    const directDir =
+      dist > 1e-6
+        ? VectorMath.normalize(VectorMath.sub(target.position, entity.position))
+        : currentSpeed > 1e-3
+          ? VectorMath.div(entity.velocity, currentSpeed)
+          : { x: getEntityHandedness(entity.id), y: 0 };
     let desiredDir = directDir;
 
     if (entity.type === 'PLAYER' && hasLOS && dist > 1) {

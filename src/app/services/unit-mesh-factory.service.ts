@@ -60,6 +60,7 @@ export function resolveEntityVisualProfile(entity: CombatEntity): UnitVisualProf
 interface RigFpvMotionState {
   prevVx: number;
   prevVy: number;
+  prevTimeElapsed: number;
   pitchRad: number;
   bankRad: number;
   initialized: boolean;
@@ -239,7 +240,7 @@ export class UnitMeshFactoryService {
       this.fpvMotionState.delete(rig);
       rig.spinGroup.rotation.x = anim.POWER_DOWN_PITCH_RAD;
       rig.spinGroup.rotation.z = Math.sin(timeElapsed * 18) * (entity.state === 'STUNNED' ? 0.12 : 0.03);
-    } else {
+    } else if (deltaTime > 0) {
       // Aggressive FPV dive-pitch into travel vector + lateral turn-banking roll (core_mechanics.md Sec 8.2)
       const isPlayer = entity.type === 'PLAYER';
       const isBoostedStrike =
@@ -258,6 +259,7 @@ export class UnitMeshFactoryService {
         motion = {
           prevVx: entity.velocity.x,
           prevVy: entity.velocity.y,
+          prevTimeElapsed: timeElapsed,
           pitchRad: targetPitch,
           bankRad: 0,
           initialized: false
@@ -265,23 +267,36 @@ export class UnitMeshFactoryService {
         this.fpvMotionState.set(rig, motion);
       }
 
-      const safeDt = Math.max(0.001, Math.min(0.1, deltaTime || 0.016));
+      const safeDt = Math.max(0.001, Math.min(0.1, deltaTime));
       const fx = speed > 1 ? entity.velocity.x / speed : 0;
       const fz = speed > 1 ? entity.velocity.y / speed : 0;
 
       let targetBank = 0;
-      if (motion.initialized && isPlayer && speed > 1) {
-        const accelX = (entity.velocity.x - motion.prevVx) / safeDt;
-        const accelZ = (entity.velocity.y - motion.prevVy) / safeDt;
-        // Right vector on XZ plane (f x up) = (-fz, fx); positive lateral accel banks right wing down
-        const lateralAccel = accelX * -fz + accelZ * fx;
-        targetBank = Math.max(
-          -anim.MAX_TURN_BANK_RAD,
-          Math.min(
-            anim.MAX_TURN_BANK_RAD,
-            (lateralAccel / anim.TURN_BANK_ACCEL_REF) * anim.MAX_TURN_BANK_RAD
-          )
-        );
+      if (motion.initialized && timeElapsed < motion.prevTimeElapsed) {
+        // Encounter clock reset: clear previous velocity history so spawn does not spike bank
+        motion.prevVx = entity.velocity.x;
+        motion.prevVy = entity.velocity.y;
+        motion.prevTimeElapsed = timeElapsed;
+      } else if (motion.initialized && isPlayer && speed > 1) {
+        const simDt = timeElapsed - motion.prevTimeElapsed;
+        if (simDt > 1e-6) {
+          // Finite-difference over elapsed simulation time so 1X and 2X speeds bank identically
+          const clampedSimDt = Math.max(0.001, Math.min(0.2, simDt));
+          const accelX = (entity.velocity.x - motion.prevVx) / clampedSimDt;
+          const accelZ = (entity.velocity.y - motion.prevVy) / clampedSimDt;
+          // Right vector on XZ plane (f x up) = (-fz, fx); positive lateral accel banks right wing down
+          const lateralAccel = accelX * -fz + accelZ * fx;
+          targetBank = Math.max(
+            -anim.MAX_TURN_BANK_RAD,
+            Math.min(
+              anim.MAX_TURN_BANK_RAD,
+              (lateralAccel / anim.TURN_BANK_ACCEL_REF) * anim.MAX_TURN_BANK_RAD
+            )
+          );
+        } else {
+          // Simulation clock held steady (e.g. hit-stop): preserve current bank angle
+          targetBank = motion.bankRad;
+        }
       }
 
       if (!motion.initialized) {
@@ -296,13 +311,14 @@ export class UnitMeshFactoryService {
 
       motion.prevVx = entity.velocity.x;
       motion.prevVy = entity.velocity.y;
+      motion.prevTimeElapsed = timeElapsed;
 
       rig.spinGroup.rotation.x = fz * motion.pitchRad + fx * motion.bankRad;
       rig.spinGroup.rotation.z = -fx * motion.pitchRad + fz * motion.bankRad;
 
       if (isPlayer && formShape !== 'dagger') {
         const spinRate = anim.PLAYER_BASE_SPIN_RAD_PER_SEC + speed * anim.PLAYER_SPEED_SPIN_FACTOR;
-        rig.spinGroup.rotation.y += spinRate * deltaTime;
+        rig.spinGroup.rotation.y += spinRate * safeDt;
       } else {
         // Align nose along entity.rotation (simulation +X = 0 rad, +Y = +PI/2 rad -> Three -rotation)
         rig.spinGroup.rotation.y = -entity.rotation;

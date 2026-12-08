@@ -73,6 +73,7 @@ export class ArenaVfxService {
   private readonly slashArcs: SlashArcEffect[] = [];
 
   private lastProcessedSeq = 0;
+  private lastProcessedEvent: CombatEvent | null = null;
   private shakeIntensity = 0;
 
   /**
@@ -126,6 +127,7 @@ export class ArenaVfxService {
    */
   public resetSession(): void {
     this.lastProcessedSeq = 0;
+    this.lastProcessedEvent = null;
     this.shakeIntensity = 0;
 
     for (const spark of this.sparks) {
@@ -134,6 +136,7 @@ export class ArenaVfxService {
 
     for (const record of this.trails.values()) {
       record.points.length = 0;
+      record.geometry.setDrawRange(0, 0);
       record.mesh.visible = false;
     }
 
@@ -163,18 +166,33 @@ export class ArenaVfxService {
     deltaTime: number,
     timeElapsed: number
   ): VfxShakeOffset {
-    const dt = Math.min(0.1, Math.max(0.001, deltaTime || 0.016));
-
-    // Handle CombatStore.reset() which restarts seq at 1
+    // Handle CombatStore.reset() which clears combatEvents to [] or restarts seq at 1
     if (events.length === 0) {
-      this.lastProcessedSeq = 0;
-    } else if (events[events.length - 1].seq < this.lastProcessedSeq) {
-      this.resetSession();
+      if (this.lastProcessedSeq > 0) {
+        this.resetSession();
+      }
+    } else {
+      const latestEvent = events[events.length - 1];
+      if (
+        latestEvent.seq < this.lastProcessedSeq ||
+        (latestEvent.seq === this.lastProcessedSeq &&
+          this.lastProcessedEvent !== null &&
+          latestEvent !== this.lastProcessedEvent)
+      ) {
+        this.resetSession();
+      }
     }
+
+    if (deltaTime <= 0) {
+      return { offsetX: 0, offsetZ: 0 };
+    }
+
+    const dt = Math.min(0.1, Math.max(0.001, deltaTime));
 
     for (const event of events) {
       if (event.seq <= this.lastProcessedSeq) continue;
       this.lastProcessedSeq = event.seq;
+      this.lastProcessedEvent = event;
       this.handleCombatEvent(event);
     }
 
@@ -255,6 +273,7 @@ export class ArenaVfxService {
     this.THREE = null;
     this.vfxGroup = null;
     this.lastProcessedSeq = 0;
+    this.lastProcessedEvent = null;
     this.shakeIntensity = 0;
   }
 
@@ -480,6 +499,7 @@ export class ArenaVfxService {
       }
 
       if (record.points.length < 2) {
+        record.geometry.setDrawRange(0, 0);
         record.mesh.visible = false;
         continue;
       }

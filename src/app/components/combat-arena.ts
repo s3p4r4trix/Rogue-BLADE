@@ -148,6 +148,7 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   private hasEmittedCompletion = false;
   private isDestroyed = false;
   private lastHudEventSeq = 0;
+  private lastHitStopEventSeq = 0;
   private hitStopRemaining = 0;
   private hitStopCooldown = 0;
 
@@ -219,16 +220,21 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     // Clamp deltaTime so tab-switching never causes huge physics jumps
     const deltaTime = Math.min(0.05, Math.max(0.001, (timestamp - this.lastTimestamp) / 1000));
     this.lastTimestamp = timestamp;
+    const isPaused = this.store.isPaused();
 
-    this.hitStopCooldown = Math.max(0, this.hitStopCooldown - deltaTime);
-    if (this.hitStopRemaining > 0) {
-      this.hitStopRemaining = Math.max(0, this.hitStopRemaining - deltaTime);
-    } else {
-      const steps = this.store.simulationSpeed();
-      for (let step = 0; step < steps; step++) {
-        if (this.store.isFinished()) break;
-        this.engine.updateTick(deltaTime);
-        this.checkMissionStatus();
+    if (!isPaused) {
+      this.hitStopCooldown = Math.max(0, this.hitStopCooldown - deltaTime);
+      if (this.hitStopRemaining > 0) {
+        this.hitStopRemaining = Math.max(0, this.hitStopRemaining - deltaTime);
+      } else {
+        const steps = this.store.simulationSpeed();
+        for (let step = 0; step < steps; step++) {
+          if (this.store.isFinished() || this.hitStopRemaining > 0) break;
+          this.engine.updateTick(deltaTime);
+          this.checkMissionStatus();
+          this.armHitStopFromEvents(this.store.combatEvents());
+          if (this.hitStopRemaining > 0) break;
+        }
       }
     }
 
@@ -242,14 +248,46 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
       showTacticalOverlays: this.showTacticalOverlays(),
       cameraMode: this.cameraMode(),
       timeElapsed: this.store.timeElapsed(),
-      deltaTime
+      deltaTime: isPaused ? 0 : deltaTime,
+      isPaused
     });
 
-    this.updateProjectedHud(events, deltaTime);
-    this.audio.processEvents(events);
+    if (!isPaused) {
+      this.updateProjectedHud(events, deltaTime);
+      this.audio.processEvents(events);
+    }
 
     if (!this.store.isFinished()) {
       this.animationFrameId = requestAnimationFrame((next) => this.gameLoop(next));
+    }
+  }
+
+  /**
+   * Inspects newly emitted CombatEvents immediately after each simulation step so critical hits
+   * and full Kinetic Ram strikes engage micro hit-stop before a 2X second step can advance.
+   */
+  private armHitStopFromEvents(events: CombatEvent[]): void {
+    if (events.length === 0) {
+      this.lastHitStopEventSeq = 0;
+      return;
+    }
+    if (events[events.length - 1].seq < this.lastHitStopEventSeq) {
+      this.lastHitStopEventSeq = 0;
+    }
+
+    for (const event of events) {
+      if (event.seq <= this.lastHitStopEventSeq) continue;
+      this.lastHitStopEventSeq = event.seq;
+
+      if (
+        event.type === 'HIT' &&
+        (event.isCrit || event.isKineticRam) &&
+        !this.store.isFinished() &&
+        this.hitStopCooldown <= 0
+      ) {
+        this.hitStopRemaining = ARENA_3D_CONFIG.VFX.HIT_STOP_DURATION_SECONDS;
+        this.hitStopCooldown = ARENA_3D_CONFIG.VFX.HIT_STOP_COOLDOWN_SECONDS;
+      }
     }
   }
 
@@ -279,14 +317,6 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
         });
       } else if (event.type === 'WAVE_STARTED') {
         this.inboundBannerTimer.set(1.1);
-      } else if (
-        event.type === 'HIT' &&
-        (event.isCrit || event.isKineticRam) &&
-        !this.store.isFinished() &&
-        this.hitStopCooldown <= 0
-      ) {
-        this.hitStopRemaining = ARENA_3D_CONFIG.VFX.HIT_STOP_DURATION_SECONDS;
-        this.hitStopCooldown = ARENA_3D_CONFIG.VFX.HIT_STOP_COOLDOWN_SECONDS;
       }
     }
 
@@ -322,10 +352,12 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   private initializeCombatState(shurikens: Shuriken[], mission: MissionContract): void {
     this.hasEmittedCompletion = false;
     this.lastHudEventSeq = 0;
+    this.lastHitStopEventSeq = 0;
     this.hitStopRemaining = 0;
     this.hitStopCooldown = 0;
     this.gambitPops.set([]);
     this.inboundBannerTimer.set(0);
+    this.renderer.resetSession();
     this.audio.resetSession();
 
     const obstacles: AABB[] = [

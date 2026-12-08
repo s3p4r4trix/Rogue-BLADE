@@ -109,7 +109,7 @@ export const AVAILABLE_ACTIONS: Action[] = [
   { id: 'act_kinetic_ram', type: 'action', value: 'Kinetic ram', name: 'Execute: Kinetic Ram', energyCost: 30, description: 'Charge directly at 1.35x speed for maximum Kinetic momentum.' },
   { id: 'act_flank_maneuver', type: 'action', value: 'Flank maneuver', name: 'Execute: Flank Maneuver', energyCost: 15, description: 'Reposition behind the target facing vector at 1.15x speed.' },
   { id: 'act_take_cover', type: 'action', value: 'Take cover', name: 'Execute: Take Cover', energyCost: 10, description: 'Move to the nearest obstacle corner that breaks target LOS.' },
-  { id: 'act_evasive_orbit', type: 'action', value: 'Evasive orbit', name: 'Execute: Evasive Orbit', energyCost: 8, description: 'Weave around the target at 130u with +25% evasion bonus.' },
+  { id: 'act_evasive_orbit', type: 'action', value: 'Evasive orbit', name: 'Execute: Evasive Orbit', energyCost: 8, description: 'Weave around the target at 1.15x speed and 130u with +25% evasion bonus.' },
   { id: 'act_intercept_target', type: 'action', value: 'Intercept target', name: 'Execute: Intercept', energyCost: 6, description: 'Move toward the target predicted trajectory at 1.15x speed.' },
   { id: 'act_shield_flare', type: 'action', value: 'Shield flare', name: 'Execute: Shield Flare', energyCost: 40, description: 'Overload defenses for 1.5s full damage and EMP immunity.' },
   { id: 'act_focus_master_target', type: 'action', value: 'Focus master target', name: 'Execute: Focus Fire', energyCost: 0, description: 'Engage the Swarm Master active target at 1.15x speed (IFF roll; SLAVE only).' }

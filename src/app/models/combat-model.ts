@@ -181,6 +181,8 @@ export interface CombatEntity {
   // State machine helpers
   stateTimer: number;
   retaliationTimer: number;
+  strikeCooldown?: number;
+  recoilTimer?: number;
   waypoint?: Vector2D;
 
   // Visual / Status

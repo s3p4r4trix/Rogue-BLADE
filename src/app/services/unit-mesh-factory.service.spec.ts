@@ -185,4 +185,41 @@ describe('UnitMeshFactoryService', () => {
 
     rig.dispose();
   });
+
+  it('keeps lateral turn-banking consistent across 1X/2X speeds and freezes tilt/spin when deltaTime <= 0', () => {
+    const baseEntity = makePlayerEntity({ velocity: { x: 300, y: 0 } });
+    const rig1x = factory.createUnitRig(THREE, baseEntity.visual!);
+    const rig2x = factory.createUnitRig(THREE, baseEntity.visual!);
+    const renderDt = 0.016;
+    const trueLateralAccel = 450;
+
+    factory.animateUnitRig(rig1x, baseEntity, renderDt, 0.1);
+    factory.animateUnitRig(rig2x, baseEntity, renderDt, 0.1);
+
+    // 1X advances 1 physics tick (0.016s); 2X advances 2 physics ticks (0.032s) in one render frame
+    const vel1x = { x: 300, y: trueLateralAccel * renderDt };
+    const vel2x = { x: 300, y: trueLateralAccel * renderDt * 2 };
+    factory.animateUnitRig(rig1x, makePlayerEntity({ velocity: vel1x }), renderDt, 0.116);
+    factory.animateUnitRig(rig2x, makePlayerEntity({ velocity: vel2x }), renderDt, 0.132);
+
+    // Extract pure lateral bankRad via dot((rotX, rotZ), forwardUnit) to isolate roll from pitch
+    const extractBank = (rig: typeof rig1x, vel: { x: number; y: number }): number => {
+      const len = Math.hypot(vel.x, vel.y);
+      return (rig.spinGroup.rotation.x * vel.x + rig.spinGroup.rotation.z * vel.y) / len;
+    };
+    expect(extractBank(rig2x, vel2x) / extractBank(rig1x, vel1x)).toBeCloseTo(1.0, 2);
+
+    // deltaTime <= 0 leaves bank and rotor spin completely unchanged
+    const bankBefore = rig1x.spinGroup.rotation.x;
+    const spinBefore = rig1x.spinGroup.rotation.y;
+    factory.animateUnitRig(rig1x, baseEntity, 0, 0.116);
+    expect(rig1x.spinGroup.rotation.x).toBeCloseTo(bankBefore, 6);
+    expect(rig1x.spinGroup.rotation.y).toBeCloseTo(spinBefore, 6);
+
+    factory.animateUnitRig(rig1x, baseEntity, -0.5, 0.116);
+    expect(rig1x.spinGroup.rotation.y).toBeCloseTo(spinBefore, 6);
+
+    rig1x.dispose();
+    rig2x.dispose();
+  });
 });

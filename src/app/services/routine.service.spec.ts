@@ -498,4 +498,68 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
     expect(tick.entity.activeGambit?.actionId).toBe('act_take_cover');
     expect(tick.desiredVelocity).toEqual({ x: 0, y: 0 });
   });
+
+  /**
+   * WHY: Offensive pursuit Gambits must defer without burning energy or cooldown while ORBITING,
+   * yield cleanly after a strike enters ORBITING, and respect MIN_STRIKE_SPEED + strikeCooldown.
+   */
+  it('defers offensive Gambits during ORBITING without wasting energy/cooldown and enforces strike gates', () => {
+    const enemy = createEntity({ id: 'enemy-1', type: 'ENEMY', position: { x: 400, y: 400 }, rotation: Math.PI / 2 });
+
+    // 1. Triggering act_kinetic_ram mid-ORBITING must skip without deducting 30 EU or setting 4.0s CD
+    const orbitingDrone = createEntity({
+      id: 'player-orbit',
+      position: { x: 350, y: 400 },
+      state: 'ORBITING',
+      stateTimer: 0.2,
+      gambitEvalTimer: 1.0,
+      stats: { ...createEntity().stats, energy: 100 },
+      gambits: [
+        { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction('act_kinetic_ram') }
+      ]
+    });
+    const deferred = service.executeGambitTick(
+      orbitingDrone,
+      createContext(enemy, { entities: [orbitingDrone, enemy] })
+    );
+    expect(deferred.entity.stats.energy).toBe(100);
+    expect(deferred.entity.gambitCooldowns?.['act_kinetic_ram'] ?? 0).toBe(0);
+    expect(deferred.entity.activeGambit ?? null).toBeNull();
+    expect(deferred.desiredVelocity).toBeNull();
+
+    // 2. Active act_intercept_target must yield to ORBITING after a hit instead of frame-stacking STRIKING
+    const committedIntercept = createEntity({
+      id: 'player-intercept',
+      position: { x: 380, y: 400 },
+      velocity: { x: 340, y: 0 },
+      state: 'ORBITING',
+      activeGambit: { actionId: 'act_intercept_target', remainingDuration: 1.0 },
+      gambits: [
+        { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction('act_intercept_target') }
+      ]
+    });
+    const yielded = service.executeGambitTick(
+      committedIntercept,
+      createContext(enemy, { entities: [committedIntercept, enemy] })
+    );
+    expect(yielded.entity.activeGambit).toBeNull();
+    expect(yielded.desiredVelocity).toBeNull();
+
+    // 3. act_flank_maneuver at speed=0 must stay PURSUING (respecting MIN_STRIKE_SPEED)
+    const stationaryFlanker = createEntity({
+      id: 'player-flank',
+      position: { x: 400, y: 300 }, // exact flank point 100u behind enemy facing +Y
+      velocity: { x: 0, y: 0 },
+      state: 'PURSUING',
+      gambitEvalTimer: 1.0,
+      gambits: [
+        { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction('act_flank_maneuver') }
+      ]
+    });
+    const flankTick = service.executeGambitTick(
+      stationaryFlanker,
+      createContext(enemy, { entities: [stationaryFlanker, enemy] })
+    );
+    expect(flankTick.entity.state).toBe('PURSUING');
+  });
 });

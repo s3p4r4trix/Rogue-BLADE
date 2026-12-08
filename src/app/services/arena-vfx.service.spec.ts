@@ -143,4 +143,83 @@ describe('ArenaVfxService', () => {
     rig.dispose();
     expect(group.children.length).toBe(0);
   });
+
+  it('clears active VFX and trails on CombatStore.reset() (events=[] or seq=1 restart) and freezes on deltaTime<=0', () => {
+    const vfx = new ArenaVfxService();
+    const factory = new UnitMeshFactoryService();
+    const group = new THREE.Group();
+    vfx.attach(THREE, group);
+
+    const droneM1 = makeEntity('shuriken-01', 100, 100, 300, 0);
+    const rig = factory.createUnitRig(THREE, {
+      entityType: 'PLAYER',
+      formShape: 'shuriken',
+      hullTier: 1,
+      damageType: 'KINETIC',
+      squadRole: 'SOLO',
+      hasShieldCap: true,
+      radius: 12,
+      baseColor: '#06b6d4'
+    });
+    const rigs = new Map<string, UnitVisualRig>([['shuriken-01', rig]]);
+
+    const hitEvt: CombatEvent = {
+      seq: 1,
+      type: 'HIT',
+      x: 100,
+      y: 100,
+      z: 25,
+      vx: 300,
+      vy: 0,
+      damageType: 'KINETIC',
+      totalDamage: 65,
+      isCrit: true,
+      isKineticRam: true,
+      isMelee: true,
+      shieldAbsorbed: false,
+      shieldBroke: false,
+      targetType: 'ENEMY'
+    };
+
+    factory.animateUnitRig(rig, droneM1, 0.016, 0.5);
+    vfx.update([droneM1], rigs, [hitEvt], 0.016, 0.5);
+    expect(vfx.getDiagnostics().activeSlashArcs).toBe(1);
+
+    // Paused frames (deltaTime = 0) freeze active slash-arcs without expiring them
+    for (let i = 0; i < 20; i++) {
+      vfx.update([droneM1], rigs, [hitEvt], 0, 0.5);
+    }
+    expect(vfx.getDiagnostics().activeSlashArcs).toBe(1);
+
+    // CombatStore.reset() clears events to [] -> wipes slashArcs, sparks, shake, and trail drawRange
+    const droneM2 = makeEntity('shuriken-01', 400, 720, 0, -300);
+    factory.animateUnitRig(rig, droneM2, 0.016, 0);
+    vfx.update([droneM2], rigs, [], 0.016, 0);
+    const diagAfterReset = vfx.getDiagnostics();
+    expect(diagAfterReset.activeSlashArcs).toBe(0);
+    expect(diagAfterReset.activeSparks).toBe(0);
+    expect(diagAfterReset.shakeIntensity).toBe(0);
+
+    const trailMesh = group.children.find(
+      (c) => c instanceof THREE.Mesh && c.name === 'vfx-trail'
+    ) as THREE.Mesh;
+    expect(trailMesh.geometry.drawRange.count).toBe(0);
+
+    // Fresh encounter restarting directly at seq=1 processes the new event cleanly
+    const freshHit: CombatEvent = { ...hitEvt, seq: 1, x: 500, y: 500 };
+    vfx.update([droneM2], rigs, [freshHit], 0.016, 0.016);
+    expect(vfx.getDiagnostics().activeSlashArcs).toBe(1);
+
+    // Back-to-back single-event reset (seq=1 -> new object seq=1) also resets and spawns
+    for (let i = 0; i < 20; i++) {
+      vfx.update([droneM2], rigs, [freshHit], 0.05, 0.1 + i * 0.05);
+    }
+    expect(vfx.getDiagnostics().activeSlashArcs).toBe(0);
+    const nextEncounterHit: CombatEvent = { ...hitEvt, seq: 1, x: 250, y: 250 };
+    vfx.update([droneM2], rigs, [nextEncounterHit], 0.016, 0.016);
+    expect(vfx.getDiagnostics().activeSlashArcs).toBe(1);
+
+    vfx.dispose();
+    rig.dispose();
+  });
 });

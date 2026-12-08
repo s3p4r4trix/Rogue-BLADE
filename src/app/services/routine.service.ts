@@ -9,6 +9,18 @@ import { SensorService } from './sensor.service';
 import { SwarmCoordinatorService } from './swarm-coordinator.service';
 
 /**
+ * Attack-pursuit Gambit actions that yield to BaseAI post-strike ORBITING so drones complete
+ * their whip-turn fly-by arc instead of cancelling mid-orbit or frame-stacking melee hits.
+ */
+const ORBIT_YIELDING_ACTIONS: ReadonlySet<GambitActionId> = new Set<GambitActionId>([
+  'act_hit_and_run',
+  'act_kinetic_ram',
+  'act_flank_maneuver',
+  'act_intercept_target',
+  'act_focus_master_target'
+]);
+
+/**
  * Evaluates priority-ordered Gambit IF-THEN routines and computes steering/status overrides.
  * Enforces effectiveReactionTime evaluation cadence, upfront energy spend, commit durations, and cooldowns.
  */
@@ -85,6 +97,12 @@ export class RoutineService {
       const actionId = gambit.action.id as GambitActionId;
       const actionConfig = COMBAT_CONFIG.GAMBIT_ACTIONS[actionId];
       if (!actionConfig) continue;
+
+      // Defer offensive pursuit Gambits while completing a post-strike whip-turn orbit so
+      // energy and cooldown are never burned on an action that immediately yields to BaseAI.
+      if (entity.state === 'ORBITING' && ORBIT_YIELDING_ACTIONS.has(actionId)) {
+        continue;
+      }
 
       if (actionId === 'act_focus_master_target') {
         const master =
@@ -248,6 +266,12 @@ export class RoutineService {
       };
     }
 
+    // Yield offensive pursuit Gambits once a hit transitions the drone into post-strike ORBITING
+    // so the whip-turn arc completes cleanly without frame-stacking melee strikes.
+    if (entity.state === 'ORBITING' && ORBIT_YIELDING_ACTIONS.has(actionId)) {
+      return { entity: { ...entity, activeGambit: null }, desiredVelocity: null };
+    }
+
     if (actionId === 'act_focus_master_target') {
       return this.executeFocusMasterTarget(entity, context, config.speedMult, isActivation);
     }
@@ -261,10 +285,6 @@ export class RoutineService {
 
     switch (actionId) {
       case 'act_hit_and_run': {
-        // Yield to post-hit tangential retreat so the drone finishes its fly-by arc cleanly
-        if (entity.state === 'ORBITING') {
-          return { entity: { ...entity, activeGambit: null }, desiredVelocity: null };
-        }
         return this.executeAggressivePursuit(
           { ...entity, postHitExtendedRetreat: true },
           target,
@@ -275,9 +295,6 @@ export class RoutineService {
       }
 
       case 'act_kinetic_ram': {
-        if (entity.state === 'ORBITING') {
-          return { entity: { ...entity, activeGambit: null }, desiredVelocity: null };
-        }
         return this.executeAggressivePursuit(entity, target, context, config.speedMult, true);
       }
 
@@ -292,11 +309,16 @@ export class RoutineService {
         const distToFlank = VectorMath.dist(entity.position, clampedFlankPoint);
         const destination = distToFlank <= 20 ? target.position : clampedFlankPoint;
         const direction = VectorMath.normalize(VectorMath.sub(destination, entity.position));
+        const minStrikeSpeed = entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
+        const canStrikeFlank =
+          distToFlank <= 20 &&
+          (entity.strikeCooldown || 0) <= 0 &&
+          VectorMath.length(entity.velocity) >= minStrikeSpeed;
 
         return {
           entity: {
             ...entity,
-            state: distToFlank <= 20 ? 'STRIKING' : 'PURSUING'
+            state: canStrikeFlank ? 'STRIKING' : 'PURSUING'
           },
           desiredVelocity: VectorMath.mul(direction, entity.stats.maxSpeed * config.speedMult)
         };
@@ -355,6 +377,7 @@ export class RoutineService {
         const shouldStrike =
           distance <= meleeRange &&
           hasLOS &&
+          (entity.strikeCooldown || 0) <= 0 &&
           VectorMath.length(entity.velocity) >=
             entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
 
@@ -472,6 +495,7 @@ export class RoutineService {
     const canStrike =
       dist <= meleeRange &&
       hasLOS &&
+      (entity.strikeCooldown || 0) <= 0 &&
       (forceStrikeOnRange || currentSpeed >= minStrikeSpeed);
 
     return {

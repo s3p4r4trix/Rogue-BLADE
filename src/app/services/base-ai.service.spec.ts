@@ -427,6 +427,35 @@ describe('BaseAIService', () => {
         createContext({ currentTarget: target })
       );
       expect(extDone.entity.state).toBe('PURSUING');
+
+      // Zero-distance overlap on ORBITING -> PURSUING handoff never emits a (0,0) halt frame
+      const overlapOrbit = createMockEntity({
+        id: 'p-overlap',
+        state: 'ORBITING',
+        stateTimer: 0.44,
+        position: { x: 400, y: 200 },
+        velocity: { x: 180, y: 0 }
+      });
+      const overlapRes = service.calculateDefaultBehavior(
+        overlapOrbit,
+        createContext({ currentTarget: target, deltaTime: 0.05 })
+      );
+      expect(Math.hypot(overlapRes.desiredVelocity.x, overlapRes.desiredVelocity.y)).toBeGreaterThan(0);
+
+      // Low-speed close-range orbit expiry re-enters ORBITING steering away from target (not into it)
+      const slowCloseOrbit = createMockEntity({
+        id: 'p-slow-close',
+        state: 'ORBITING',
+        stateTimer: 0.44,
+        position: { x: 375, y: 200 }, // 25u <= meleeRange
+        velocity: { x: 30, y: 0 } // < 40% of 200 = 80
+      });
+      const slowCloseRes = service.calculateDefaultBehavior(
+        slowCloseOrbit,
+        createContext({ currentTarget: target, deltaTime: 0.05 })
+      );
+      expect(slowCloseRes.entity.state).toBe('ORBITING');
+      expect(slowCloseRes.desiredVelocity.x).toBeLessThanOrEqual(0);
     });
 
     /**

@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { CombatEntity, Vector2D } from '../models/combat-model';
+import { AABB, CombatEntity, Vector2D } from '../models/combat-model';
 import { resolveIncomingDamage } from '../utils/damage-math.utils';
+import { resolveCircleObstacles } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
 
@@ -49,7 +50,8 @@ export class CollisionResolverService {
    */
   public resolvePhysicalCollisions(
     entities: CombatEntity[],
-    originalEntities: CombatEntity[]
+    originalEntities: CombatEntity[],
+    obstacles: AABB[] = []
   ): CombatEntity[] {
     const resolvedCollisions = [...entities];
 
@@ -74,15 +76,30 @@ export class CollisionResolverService {
           const pushVector = VectorMath.mul(normalVector, overlap / 2);
 
           const impulseStrength = 30;
+          const sep1 = resolveCircleObstacles(
+            VectorMath.add(entity1.position, pushVector),
+            VectorMath.add(entity1.velocity, VectorMath.mul(normalVector, impulseStrength)),
+            entity1.radius,
+            entity1.z,
+            obstacles
+          );
+          const sep2 = resolveCircleObstacles(
+            VectorMath.sub(entity2.position, pushVector),
+            VectorMath.sub(entity2.velocity, VectorMath.mul(normalVector, impulseStrength)),
+            entity2.radius,
+            entity2.z,
+            obstacles
+          );
+
           resolvedCollisions[i] = {
             ...entity1,
-            position: VectorMath.add(entity1.position, pushVector),
-            velocity: VectorMath.add(entity1.velocity, VectorMath.mul(normalVector, impulseStrength))
+            position: sep1.position,
+            velocity: sep1.velocity
           };
           resolvedCollisions[j] = {
             ...entity2,
-            position: VectorMath.sub(entity2.position, pushVector),
-            velocity: VectorMath.sub(entity2.velocity, VectorMath.mul(normalVector, impulseStrength))
+            position: sep2.position,
+            velocity: sep2.velocity
           };
 
           if (
@@ -95,75 +112,83 @@ export class CollisionResolverService {
             const defender = resolvedCollisions[defenderIdx];
 
             if (attacker.type === 'PLAYER' && attacker.state !== 'STRIKING') {
-              const bladeImpact = this.applyBladeEnergyCost(attacker, attacker.stats.baseDamage);
-              const damageResult = resolveIncomingDamage(
-                defender,
-                bladeImpact.grossDamage * this.store.overdriveDamageMult(),
-                attacker.stats.damageType
-              );
+              let nextEnergy = attacker.stats.energy;
+              let nextStrikeCooldown = attacker.strikeCooldown || 0;
 
-              if (damageResult.blockedByImmunity) {
-                this.store.addLog(
-                  `[COMBAT] ${defender.name} Shield Flare blocked glancing blow from ${attacker.name}.`
+              if (nextStrikeCooldown <= 0) {
+                const bladeImpact = this.applyBladeEnergyCost(attacker, attacker.stats.baseDamage);
+                nextEnergy = bladeImpact.nextEnergy;
+                nextStrikeCooldown = COMBAT_CONFIG.AI_TIMINGS.STRIKE_COOLDOWN;
+
+                const damageResult = resolveIncomingDamage(
+                  defender,
+                  bladeImpact.grossDamage * this.store.overdriveDamageMult(),
+                  attacker.stats.damageType
                 );
-              } else if (damageResult.evaded) {
-                this.store.addLog(
-                  `[COMBAT] ${attacker.name} glancing blow [EVADED] by ${defender.name}.`
-                );
-              } else {
-                const newRotation =
-                  defender.type === 'ENEMY'
-                    ? Math.atan2(
-                        attacker.position.y - defender.position.y,
-                        attacker.position.x - defender.position.x
-                      )
-                    : defender.rotation;
 
-                resolvedCollisions[defenderIdx] = {
-                  ...defender,
-                  stats: {
-                    ...defender.stats,
-                    hp: damageResult.remainingHp,
-                    shields: damageResult.remainingShields
-                  },
-                  rotation: newRotation,
-                  hitFlash: 0.15
-                };
+                if (damageResult.blockedByImmunity) {
+                  this.store.addLog(
+                    `[COMBAT] ${defender.name} Shield Flare blocked glancing blow from ${attacker.name}.`
+                  );
+                } else if (damageResult.evaded) {
+                  this.store.addLog(
+                    `[COMBAT] ${attacker.name} glancing blow [EVADED] by ${defender.name}.`
+                  );
+                } else {
+                  const newRotation =
+                    defender.type === 'ENEMY'
+                      ? Math.atan2(
+                          attacker.position.y - defender.position.y,
+                          attacker.position.x - defender.position.x
+                        )
+                      : defender.rotation;
 
-                const shieldAbsorbed = defender.stats.shields > 0;
-                const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
-                const impactVel = originalEntities[attackerIdx].velocity;
+                  resolvedCollisions[defenderIdx] = {
+                    ...defender,
+                    stats: {
+                      ...defender.stats,
+                      hp: damageResult.remainingHp,
+                      shields: damageResult.remainingShields
+                    },
+                    rotation: newRotation,
+                    hitFlash: 0.15
+                  };
 
-                this.store.emitCombatEvent({
-                  type: 'HIT',
-                  x: defender.position.x,
-                  y: defender.position.y,
-                  z: defender.z,
-                  vx: impactVel.x,
-                  vy: impactVel.y,
-                  damageType: attacker.stats.damageType,
-                  totalDamage: damageResult.totalDamage,
-                  isCrit: false,
-                  isKineticRam: attacker.activeGambit?.actionId === 'act_kinetic_ram',
-                  isMelee: true,
-                  shieldAbsorbed,
-                  shieldBroke,
-                  targetType: defender.type
-                });
-                if (shieldBroke) {
+                  const shieldAbsorbed = defender.stats.shields > 0;
+                  const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
+                  const impactVel = originalEntities[attackerIdx].velocity;
+
                   this.store.emitCombatEvent({
-                    type: 'SHIELD_BREAK',
-                    entityId: defender.id,
+                    type: 'HIT',
                     x: defender.position.x,
                     y: defender.position.y,
                     z: defender.z,
-                    radius: defender.radius
+                    vx: impactVel.x,
+                    vy: impactVel.y,
+                    damageType: attacker.stats.damageType,
+                    totalDamage: damageResult.totalDamage,
+                    isCrit: false,
+                    isKineticRam: false,
+                    isMelee: true,
+                    shieldAbsorbed,
+                    shieldBroke,
+                    targetType: defender.type
                   });
-                }
+                  if (shieldBroke) {
+                    this.store.emitCombatEvent({
+                      type: 'SHIELD_BREAK',
+                      entityId: defender.id,
+                      x: defender.position.x,
+                      y: defender.position.y,
+                      z: defender.z,
+                      radius: defender.radius
+                    });
+                  }
 
-                this.store.addLog(
-                  `[COMBAT] ${attacker.name} glancing blow on ${defender.name} for ${damageResult.totalDamage} DMG.`
-                );
+                  this.store.addLog(
+                    `[COMBAT] ${attacker.name} glancing blow on ${defender.name} for ${damageResult.totalDamage} DMG.`
+                  );
+                }
               }
 
               // Force tangential Orbit retreat to prevent sticky overlap
@@ -176,9 +201,10 @@ export class CollisionResolverService {
 
               resolvedCollisions[attackerIdx] = {
                 ...attacker,
-                stats: { ...attacker.stats, energy: bladeImpact.nextEnergy },
+                stats: { ...attacker.stats, energy: nextEnergy },
                 state: 'ORBITING',
                 stateTimer: 0,
+                strikeCooldown: nextStrikeCooldown,
                 velocity: deflectedVelocity
               };
             }
@@ -207,6 +233,7 @@ export class CollisionResolverService {
         attacker.type === 'PLAYER' &&
         attacker.state === 'STRIKING' &&
         attacker.stats.hp > 0 &&
+        (attacker.strikeCooldown || 0) <= 0 &&
         attacker.targetId
       ) {
         const targetIdx = resolvedEntities.findIndex(
@@ -288,6 +315,10 @@ export class CollisionResolverService {
               resolvedEntities[targetIdx] = {
                 ...target,
                 velocity: nextTargetVelocity,
+                recoilTimer:
+                  target.type === 'ENEMY'
+                    ? COMBAT_CONFIG.PHYSICS.ENEMY_HIT_RECOIL_DURATION
+                    : target.recoilTimer,
                 stats: {
                   ...target.stats,
                   hp: damageResult.remainingHp,
@@ -344,7 +375,8 @@ export class CollisionResolverService {
               stats: { ...attacker.stats, energy: bladeImpact.nextEnergy },
               velocity: deflectedVelocity,
               state: 'ORBITING',
-              stateTimer: 0
+              stateTimer: 0,
+              strikeCooldown: COMBAT_CONFIG.AI_TIMINGS.STRIKE_COOLDOWN
             };
           }
         }

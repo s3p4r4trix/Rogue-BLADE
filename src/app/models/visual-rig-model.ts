@@ -71,4 +71,5 @@ export interface ArenaRenderFrame {
   cameraMode: CameraMode;
   timeElapsed: number;
   deltaTime: number;
+  isPaused?: boolean;
 }

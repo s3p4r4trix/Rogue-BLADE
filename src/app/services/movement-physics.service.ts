@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { CombatEntity, AABB, Vector2D } from '../models/combat-model';
-import { resolveEntitySpeedCap } from '../utils/navigation.utils';
+import { resolveCircleObstacles, resolveEntitySpeedCap } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 
@@ -134,12 +134,14 @@ export class MovementPhysicsService {
     entity: CombatEntity,
     desiredVelocity: Vector2D,
     finalVelocity: Vector2D,
-    deltaTime: number
+    deltaTime: number,
+    obstacles: AABB[] = []
   ): CombatEntity {
     if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') {
       return {
         ...entity,
-        velocity: { x: 0, y: 0 }
+        velocity: { x: 0, y: 0 },
+        recoilTimer: 0
       };
     }
 
@@ -184,33 +186,49 @@ export class MovementPhysicsService {
       acceleratedVelocity = { x: 0, y: 0 };
     }
 
-    // Enforce terminal velocity cap honoring emergency FLEEING (1.20x) and active Gambit speedMult
-    const speedCap = resolveEntitySpeedCap(entity);
-    const finalClampedVelocity = VectorMath.limit(acceleratedVelocity, speedCap);
+    // Enforce terminal velocity cap honoring emergency FLEEING (1.20x), active Gambit speedMult,
+    // and active enemy hit-recoil overspeed windows so knockback displaces moving targets visibly.
+    const baseSpeedCap = resolveEntitySpeedCap(entity);
+    const hasRecoilOverspeed = (entity.recoilTimer ?? 0) > 0;
+    const speedCap = hasRecoilOverspeed
+      ? Math.max(baseSpeedCap, VectorMath.length(entity.velocity))
+      : baseSpeedCap;
+    const nextRecoilTimer = hasRecoilOverspeed
+      ? Math.max(0, (entity.recoilTimer ?? 0) - deltaTime)
+      : 0;
+    const clampedVelocity = VectorMath.limit(acceleratedVelocity, speedCap);
 
-    let newX = entity.position.x + finalClampedVelocity.x * deltaTime;
-    let newY = entity.position.y + finalClampedVelocity.y * deltaTime;
+    const integratedPosition: Vector2D = {
+      x: entity.position.x + clampedVelocity.x * deltaTime,
+      y: entity.position.y + clampedVelocity.y * deltaTime
+    };
 
-    // Clamp coordinates to prevent clipping past arena border walls, respecting radius boundaries
-    newX = Math.max(entity.radius, Math.min(COMBAT_CONFIG.ARENA_SIZE - entity.radius, newX));
-    newY = Math.max(entity.radius, Math.min(COMBAT_CONFIG.ARENA_SIZE - entity.radius, newY));
+    // Resolve 2-pass Circle-vs-AABB obstacle collisions and arena border walls (core_mechanics.md Sec 8.4)
+    const resolved = resolveCircleObstacles(
+      integratedPosition,
+      clampedVelocity,
+      entity.radius,
+      entity.z,
+      obstacles
+    );
 
     // Align rotation with velocity trajectory; preserve target-tracking rotation for SHOOTING enemies
     // so kiting/strafing hostiles keep their 120-degree FOV cone locked on the target.
     const nextRotation =
       entity.type === 'ENEMY' && entity.state === 'SHOOTING'
         ? entity.rotation
-        : finalClampedVelocity.x !== 0 || finalClampedVelocity.y !== 0
-          ? Math.atan2(finalClampedVelocity.y, finalClampedVelocity.x)
+        : resolved.velocity.x !== 0 || resolved.velocity.y !== 0
+          ? Math.atan2(resolved.velocity.y, resolved.velocity.x)
           : desiredVelocity.x !== 0 || desiredVelocity.y !== 0
             ? Math.atan2(desiredVelocity.y, desiredVelocity.x)
             : entity.rotation;
 
     return {
       ...entity,
-      position: { x: newX, y: newY },
-      velocity: finalClampedVelocity,
-      rotation: nextRotation
+      position: resolved.position,
+      velocity: resolved.velocity,
+      rotation: nextRotation,
+      recoilTimer: nextRecoilTimer
     };
   }
 }

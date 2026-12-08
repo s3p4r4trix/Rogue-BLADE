@@ -159,7 +159,7 @@ Every trigger evaluates to a boolean (`true` / `false`). Many triggers remain lo
 Actions dictate Gambit override behavior once a trigger is met. Energy is spent once upon activation for a fixed commit duration and cooldown:
 
 *   **act_hit_and_run** (Designation: `Execute: Hit & Run`, Energy: `8`)
-    *   `behavior`: Pursues at `1.25x` maxSpeed and extends post-impact retreat (`220u` / `1.4s`).
+    *   `behavior`: Pursues at `1.25x` maxSpeed and extends post-impact retreat (`155u` / `0.65s`).
 *   **act_kinetic_ram** (Designation: `Execute: Kinetic Ram`, Energy: `30`)
     *   `behavior`: Charges at `1.35x` maxSpeed directly into the target to maximize Kinetic momentum.
 *   **act_flank_maneuver** (Designation: `Execute: Flank Maneuver`, Energy: `15`)
@@ -259,7 +259,7 @@ These are the core spatial behaviors mapped to existing GDD actions:
 *   **Fighting & Post-Strike Deflection**: High-intensity engagement. Once a strike connects, drones execute a tangential fly-by rather than bouncing backward. The velocity vector is rotated outward (deflected by 45 to 90 degrees) and scaled by a friction multiplier (0.8) to simulate cutting through the target while retaining kinetic momentum. This forces an Orbiting reposition to build up momentum for the next pass.
     *   **Glancing Blows**: If a drone collides with an enemy without reaching strike velocity, it deals a low-damage "Glancing Blow" and deflects outward at reduced speed, preventing "sticky" movement while ensuring continuous damage output.
 *   **Steering & Obstacle Avoidance (Wall-Sliding)**: Navigation and Vision are strictly separated.Units project a dynamic set of feelers whose length scales with speed. When a feelerhits an AABB, vector projection allows the drone to slide elegantly parallel to theobstacle rather than bouncing off it.
-*   **Retreat & Regroup (Repositioning)**: Drone flies directly away from the target until it reaches a distance of at least 150px or 1.0 seconds have passed. This "Boom-and-Zoom" phase provides a long runway to build up maximum strike velocity before turning back for another pass.
+*   **Retreat & Regroup (Repositioning)**: Drone flies away on a tight high-G whip-turn arc until it reaches a distance of at least 105u or 0.45s have passed (155u / 0.65s with Hit & Run). This phase builds strike velocity before snapping back for another pass.
 *   **Flee (Emergency Withdrawal)**: Triggered when HP drops below 20% while `>= 2` active player drones remain; unit moves at `1.20x` speed to the arena edge (`WITHDRAWN`). The last active drone fights to `0 HP`.
 *   **Search (LOS Lost)**: When an enemy disappears behind cover, the drone/unit navigates to its last-seen position at full speed. Upon arrival (within 5 units), it performs a 2-second, 360-degree sensor sweep ("dog sniffing"). The `lastSeenPos` memory persists for 3.0 seconds total before the unit resets to its idle patrol routine.
 *   **Patrol (Idle Movement)**: When no target is known, unit moves between random waypoints.

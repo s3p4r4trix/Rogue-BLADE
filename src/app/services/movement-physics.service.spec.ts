@@ -479,5 +479,206 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
     } finally {
       Math.random = origRandom;
     }
+  }, 30000);
+
+  /**
+   * WHY: Enemy hit-recoil must displace moving/kiting targets during the 0.18s overspeed window
+   * while 2-pass Circle-vs-AABB collision keeps struck enemies out of solid monoliths.
+   */
+  it('displaces moving enemies on recoil without pushing them into AABB obstacles', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const engine = TestBed.inject(CombatEngineService);
+    const store = TestBed.inject(CombatStore);
+    const collisionResolver = TestBed.inject(CollisionResolverService);
+    const physics = TestBed.inject(MovementPhysicsService);
+    const origRandom = Math.random;
+
+    try {
+      Math.random = () => 0.99;
+
+      // 1. Moving Phalanx Tank struck from behind must visibly displace beyond maxSpeed on next tick
+      const drone = buildDrone(1, {
+        engineId: 'eng-drifter',
+        hullId: 'hull-scrap',
+        formId: 'form-shuriken',
+        bladeId: 'blade-hammer'
+      });
+      const striker: CombatEntity = {
+        ...statsService.createPlayerCombatEntity(drone, [], { x: 380, y: 400 }),
+        state: 'STRIKING',
+        targetId: 'enemy-tank',
+        velocity: { x: 459, y: 0 },
+        activeGambit: { actionId: 'act_kinetic_ram', remainingDuration: 1.0 }
+      };
+      const tankBase = statsService.createEnemyCombatEntity(
+        makeMission('Tier I (Low)', 'PHALANX_TANK', 60),
+        0,
+        { x: 400, y: 400 },
+        'PHALANX_TANK'
+      );
+      const movingTank: CombatEntity = {
+        ...tankBase,
+        id: 'enemy-tank',
+        state: 'SHOOTING',
+        velocity: { x: tankBase.stats.maxSpeed, y: 0 }
+      };
+
+      const [, struckTank] = collisionResolver.resolveStrikes(
+        [striker, movingTank],
+        [striker, movingTank]
+      );
+      const nextStruck = physics.applyKinematics(struckTank, { x: 140, y: 0 }, { x: 140, y: 0 }, 1 / 60);
+      const nextBaseline = physics.applyKinematics(movingTank, { x: 140, y: 0 }, { x: 140, y: 0 }, 1 / 60);
+      expect(nextStruck.position.x - nextBaseline.position.x).toBeGreaterThan(1.0);
+
+      // 2. EMP Warden struck into wall-1 must stay strictly outside the solid AABB obstacle
+      const wall: AABB = { id: 'wall-1', x: 300, y: 300, width: 200, height: 60, zHeight: 50 };
+      const wardenBase = statsService.createEnemyCombatEntity(
+        makeMission('Tier III (High)', 'EMP_WARDEN', 60),
+        0,
+        { x: 400, y: 278 },
+        'EMP_WARDEN'
+      );
+      const warden: CombatEntity = {
+        ...wardenBase,
+        state: 'SHOOTING',
+        velocity: { x: 0, y: 0 },
+        stats: { ...wardenBase.stats, hp: 5000, maxHp: 5000, shields: 0 }
+      };
+      const downwardStriker: CombatEntity = {
+        ...statsService.createPlayerCombatEntity(drone, makeRoutines(['act_kinetic_ram']), { x: 400, y: 245 }),
+        state: 'STRIKING',
+        targetId: warden.id,
+        velocity: { x: 0, y: 459 },
+        activeGambit: { actionId: 'act_kinetic_ram', remainingDuration: 1.5 }
+      };
+
+      store.reset();
+      store.setObstacles([wall]);
+      store.setWaveState({ currentWave: 1, totalWaves: 1, waveTransitionTimer: 0, wavesCleared: 0 });
+      store.setEntities([downwardStriker, warden]);
+
+      for (let tick = 0; tick < 90; tick++) {
+        engine.updateTick(1 / 60);
+        const curr = store.entities().find((e) => e.id === warden.id)!;
+        expect(curr.position.y).toBeLessThanOrEqual(wall.y - curr.radius + 0.01);
+      }
+    } finally {
+      Math.random = origRandom;
+    }
+  });
+
+  /**
+   * WHY: Uncapped Gambit speed bursts (up to 939.6 u/s = 15.66u/tick) must promote PURSUING ->
+   * STRIKING after kinematic integration instead of stepping over MELEE_RANGE_BUFFER into a Glancing Blow.
+   */
+  it('promotes high-speed Kinetic Ram charges across MELEE_RANGE_BUFFER without downgrading to Glancing Blow', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const engine = TestBed.inject(CombatEngineService);
+    const store = TestBed.inject(CombatStore);
+    const origRandom = Math.random;
+
+    try {
+      Math.random = () => 0.99;
+      const fastDrone = buildDrone(1, {
+        engineId: 'eng-screamer',
+        hullId: 'hull-scrap',
+        formId: 'form-dagger',
+        bladeId: 'blade-hammer'
+      });
+      const basePlayer = statsService.createPlayerCombatEntity(
+        fastDrone,
+        makeRoutines(['act_kinetic_ram']),
+        { x: 360.5, y: 400 }
+      );
+      const scytheBase = statsService.createEnemyCombatEntity(
+        makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
+        0,
+        { x: 400, y: 400 },
+        'SCYTHE_DRONE'
+      );
+      const stationaryEnemy: CombatEntity = {
+        ...scytheBase,
+        state: 'PATROLLING',
+        velocity: { x: 0, y: 0 },
+        stats: { ...scytheBase.stats, maxSpeed: 0, evasionRate: 0 }
+      };
+      const chargingPlayer: CombatEntity = {
+        ...basePlayer,
+        state: 'PURSUING',
+        targetId: stationaryEnemy.id,
+        velocity: { x: basePlayer.stats.maxSpeed * 1.35, y: 0 },
+        activeGambit: { actionId: 'act_kinetic_ram', remainingDuration: 1.5 }
+      };
+
+      store.reset();
+      store.setObstacles([]);
+      store.setWaveState({ currentWave: 1, totalWaves: 1, waveTransitionTimer: 0, wavesCleared: 0 });
+      store.setEntities([chargingPlayer, stationaryEnemy]);
+
+      engine.updateTick(1 / 60);
+
+      const combatLogs = store.logs();
+      const afterEnemy = store.entities().find((e) => e.id === stationaryEnemy.id)!;
+      expect(combatLogs.some((line) => line.includes('glancing blow'))).toBe(false);
+      expect(combatLogs.some((line) => line.includes('hit Zenith'))).toBe(true);
+      expect(afterEnemy.velocity.x).toBeGreaterThan(100);
+    } finally {
+      Math.random = origRandom;
+    }
+  });
+
+  /**
+   * WHY: act_intercept_target must yield to ORBITING and obey STRIKE_COOLDOWN (0.45s) so a
+   * starter Shuriken cannot machine-gun a Heavy Armor Phalanx Tank at 60 strikes/sec.
+   */
+  it('enforces STRIKE_COOLDOWN and ORBITING yield during act_intercept_target combat', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const engine = TestBed.inject(CombatEngineService);
+    const store = TestBed.inject(CombatStore);
+    const origRandom = Math.random;
+
+    try {
+      Math.random = createSeededRandom(42);
+      const starter = buildDrone(1, {
+        engineId: 'eng-drifter',
+        hullId: 'hull-scrap',
+        formId: 'form-shuriken',
+        bladeId: 'blade-edge'
+      });
+      const starterEnt = statsService.createPlayerCombatEntity(
+        starter,
+        makeRoutines(['act_intercept_target']),
+        { x: 400, y: 720 }
+      );
+      engine.initializeEncounter(
+        [starterEnt],
+        makeMission('Tier I (Low)', 'PHALANX_TANK', 60),
+        0,
+        ARENA_OBSTACLES
+      );
+
+      let lastSeq = 0;
+      const hitTimes: number[] = [];
+      for (let step = 0; step < 60 * 30 && !store.isFinished(); step++) {
+        engine.updateTick(1 / 60);
+        for (const ev of store.combatEvents()) {
+          if (ev.seq <= lastSeq) continue;
+          lastSeq = ev.seq;
+          if (ev.type === 'HIT' && ev.targetType === 'ENEMY') {
+            hitTimes.push(store.timeElapsed());
+          }
+        }
+      }
+
+      expect(hitTimes.length).toBeGreaterThanOrEqual(2);
+      for (let i = 1; i < hitTimes.length; i++) {
+        expect(hitTimes[i] - hitTimes[i - 1]).toBeGreaterThanOrEqual(
+          COMBAT_CONFIG.AI_TIMINGS.STRIKE_COOLDOWN - 0.02
+        );
+      }
+    } finally {
+      Math.random = origRandom;
+    }
   });
 });

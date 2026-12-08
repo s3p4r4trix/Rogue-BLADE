@@ -109,6 +109,16 @@ export class ThreeArenaRendererService {
   }
 
   /**
+   * Clears transient VFX bursts, trails, and camera shake between combat encounters without
+   * tearing down the WebGL context or static floor/monolith geometry.
+   */
+  public resetSession(): void {
+    this.vfxService.resetSession();
+    this.cameraShakeX = 0;
+    this.cameraShakeZ = 0;
+  }
+
+  /**
    * Applies transient camera shake offset in world units (driven by ArenaVfxService).
    */
   public setCameraShakeOffset(offsetX: number, offsetZ: number): void {
@@ -251,24 +261,27 @@ export class ThreeArenaRendererService {
     }
 
     const THREE = this.THREE;
-    const dt = Math.min(0.1, Math.max(0.001, frame.deltaTime || 0.016));
+    const cameraDt = Math.min(0.1, Math.max(0.001, frame.deltaTime || 0.016));
+    const visualDt = frame.isPaused || frame.deltaTime <= 0 ? 0 : cameraDt;
 
     this.syncObstacles(THREE, frame.obstacles);
-    this.syncEntities(THREE, frame.entities, dt, frame.timeElapsed);
+    this.syncEntities(THREE, frame.entities, visualDt, frame.timeElapsed);
     this.syncTethers(THREE, frame.entities);
     this.syncProjectiles(THREE, frame.projectiles);
     this.syncPulses(THREE, frame.pulses);
     this.syncTacticalOverlays(THREE, frame.entities, frame.obstacles, frame.showTacticalOverlays);
 
-    const shake = this.vfxService.update(
-      frame.entities,
-      this.entityRigs,
-      frame.combatEvents ?? [],
-      dt,
-      frame.timeElapsed
-    );
-    this.setCameraShakeOffset(shake.offsetX, shake.offsetZ);
-    this.updateCamera(frame.cameraMode, dt);
+    if (visualDt > 0) {
+      const shake = this.vfxService.update(
+        frame.entities,
+        this.entityRigs,
+        frame.combatEvents ?? [],
+        visualDt,
+        frame.timeElapsed
+      );
+      this.setCameraShakeOffset(shake.offsetX, shake.offsetZ);
+    }
+    this.updateCamera(frame.cameraMode, cameraDt);
 
     this.renderer.render(this.scene, this.camera);
   }
