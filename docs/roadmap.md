@@ -39,17 +39,32 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ## Milestone 2.7: Tactical Arena Overhaul (Obstacle Physics, Procedural Maps & Hindrances)
 
+### Locked M2.7 Decisions
+- **Physical Obstacle Parity (No Clipping):** Steering alone fails under high-momentum deflection and enemy recoil; Circle-vs-AABB resolution (`core_mechanics.md` §8.4) is mandatory so cover is physically real for both drones and enemies.
+- **Readable Geometry + Real Hindrances:** Plain blocks kill spatial depth and offer no tactical trade-offs. Seeded templates + compound props preserve clear pathing while Jammer Zones, Gravity Wells, and Destructible Cover create real Gambit/hardware counterplay.
+- **Soft Tactical Shroud (Never Hard Black FoW):** Because combat is 100% passive, hard black-out FoW hides why Gambits fail and cramps `375x812` viewports. Dimmed terrain (`~35%`) + live sensor pools + `lastSeenPos` ghosts make Radar/Terahertz/Stealth visceral without sacrificing *Observe & Learn*.
+
+### M2.7 Checklist
 - [ ] **Solid Obstacle Collision (`CollisionResolverService`):** Implement Circle-vs-AABB wall-sliding and dampened bounce (`core_mechanics.md` §8.4) for all tall cover so neither player drones nor enemies clip through obstacles.
 - [ ] **Seeded Procedural Arena Layouts:** Replace the 4 hardcoded plain blocks in `CombatArenaComponent` with seeded encounter templates (`Corridor`, `Crossfire`, `Chokepoint`, `Courtyard`) featuring guaranteed spawn-to-center pathing and compound beveled Three.js props (Zenith pylons, industrial crates, ruined pillars).
 - [ ] **Real Tactical Hindrances:** Add environmental hazard and cover mechanics to procedural maps (update `core_mechanics.md` prior to implementation):
   - **Static/EMP Jammer Zones:** Circular floor hazards that drain energy regen and reduce sensor range inside.
   - **Slowing Debris / Gravity Wells:** Viscosity zones cutting `topSpeed` by 40% and integrated into `SteeringService` avoidance.
   - **Destructible Cover:** HP-bearing cover props that shatter under heavy Kinetic strikes or sustained fire.
+- [ ] **Sensor-Linked Tactical Shroud (Soft Fog of War):** Keep arena terrain and cover dimly visible (~35% brightness) while hiding enemies outside active squad sensor locks (`effectiveRange` + LOS):
+  - Project live illuminated sensor pools per drone (visibly clipped by cover and shrunk inside EMP Jammer Zones).
+  - Render `Terahertz Array` detections behind solid cover as wireframe silhouettes.
+  - Display a `3.0s` pulsing ghost blip at `lastSeenPos` when a drone loses LOS and enters `SEARCHING`.
 
 ---
 
 ## Milestone 3: Full Roguelite & Sector Campaign
 
+### Locked M3 Decisions
+- **True Roguelike Hardcore Wipe (Zero Softlocks):** Losing 100% of run `Credits`, `Scrap`, equipped gear, and Overclock Mods on wipe preserves high stakes; keeping Bay 1's free Starter Kit, unlocked Drone Bays, and Blueprints ensures instant relaunch without dead-ends.
+- **Why Go Again (`Zenith Data` + Escalating Squad Curve):** Earned per kill/wave/elite, permanent `Zenith Data` turns even failed runs into long-term power (unlocking Bays, NPCs, Blueprints, and **Zenith Data Fabricator** discounts). Steep Drone #2–5 costs keep a 5-drone squad an earned peak-run milestone rather than an automatic default.
+
+### M3 Checklist
 - [ ] **Two-Tier Hardcore Roguelike Economy & Cost Curve:**
   - **Run-Bound (`Credits`, `Scrap`, Equipped Gear, Overclock Mods):** Lost 100% on total squad wipe. After a wipe, Bay 1 deploys a free Starter Kit; Drones #2–5 must be fabricated per run for unlocked bays on a high-stakes escalating cost curve (e.g., ~200 / 500 / 1000 / 2000 CR + Scrap).
   - **Permanent (`Zenith Data`, `Polymer`, Unlocked Drone Bays, Blueprints):** Earned from kills, elites, and waves; persist across wipes to fund permanent Genesis Chamber bays (1 drone capacity per bay), Blueprints, Workshop NPCs, and **Zenith Data Fabricator** discounts (up to 40% off in-run Drone #2–5 fabrication costs).
