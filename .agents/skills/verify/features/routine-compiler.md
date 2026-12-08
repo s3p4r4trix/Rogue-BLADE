@@ -1,20 +1,20 @@
-# Routine Compiler (Rogue OS)
+# Routine Compiler (Gambits)
 
-Routine Compiler lets a player switch between Drone Bays 1–5, adjust Semi-AI and `SOLO` / `MASTER` / `SLAVE` links, and build, reorder, clear, and delete priority-ordered `IF Condition -> THEN Action` Gambit slots within the equipped Processor's capacity and upload them to the active drone.
+The Gambits room (route `/routine`, eyebrow `Rogue OS`) lets a player pick a drone and build, reorder, clear, and remove priority-ordered `If -> Then` rules within the equipped Processor's capacity. Rules save automatically; there is no upload step.
 
 ## Sub-features
 
-- `routine-bay-switcher` shares the `BAY 1`–`BAY 5`, `Semi-AI Module`, and `SOLO` / `MASTER` / `SLAVE` controls above the Gambit stack.
-- `routine-edit-slot` changes `IF Condition` and `THEN Action` dropdowns and updates the System Reference inspector.
-- `routine-reorder-and-delete` moves slots up/down (`▲`/`▼`), clears (`CLR`), or removes (`DEL`) slots and re-numbers priorities (`P1`, `P2`, ...).
-- `routine-capacity-gate` disables `+ Allocate Priority Slot` when `routines.length === processorCapacity`.
-- `routine-upload` logs upload confirmation in `System Console` when `UPLOAD GAMBITS` is clicked.
+- `routine-bay-switcher` shows one tab per bay (`Bay 1`–`Bay 5`, drone name or `Locked`). AI module and squad role live only in the Workshop.
+- `routine-edit-slot` changes the `If` and `Then` dropdowns of a numbered rule. The selected condition and action descriptions show under each dropdown.
+- `routine-reorder-and-remove` moves rules up/down (buttons labeled `Move rule N up/down`), clears (`Clear`), or removes (`Remove`) rules and re-numbers priorities (`1`, `2`, ...).
+- `routine-capacity-gate` disables `+ Add rule` when `routines.length === processorCapacity` and explains how to get more slots.
+- `routine-sensor-warning` shows `Needs the X sensor...` on a rule whose condition requires a sensor the drone does not have.
 
 ## How to get to it (user POV)
 
-- Choose `> ROGUE OS` on `/hub`.
-- Choose `ROGUE OS` in the `/hardware` header.
-- Choose `Gambits` on a drone card in `/liberation`.
+- Click `Gambits` in the top-bar navigation (desktop) or the bottom tab bar (phone).
+- Click the `Gambits` room card on `/hub`, or `Open Gambits` on the hub's `Next step` banner when a drone has no rules.
+- Click `Edit gambits` under a drone in `/liberation`.
 
 ## Driving it with browser
 
@@ -22,14 +22,13 @@ Preconditions:
 
 - App is healthy at `http://127.0.0.1:4299/hub` with clean `localStorage` (`Abacus Chip` equipped, capacity `2`, 2 default routines).
 
-- **Open Routine Compiler.** Click `> ROGUE OS` on `/hub`. Heading `ROGUE-OS // GAMBIT COMPILER` appears with `P1`, `P2`, and `+ Allocate Priority Slot` disabled (`Active Cycles` / capacity reached `2 / 2`).
-- **Delete and re-allocate a slot.** Click `DEL` on `P2`. `+ Allocate Priority Slot` becomes enabled (`Active Cycles: 1 / 2`). Click `+ Allocate Priority Slot` to add `P2` back.
-- **Configure IF/THEN.** Select `Hull <= 30%` in `P2`'s `IF Condition` and `Evasive orbit` in `THEN Action`.
-- **Upload Gambits.** Click `UPLOAD GAMBITS`. `System Console` appends `> Compiling routines...` and `> Upload successful.`.
-- **Confirm persistence.** Reload `/routine` and confirm `P1` and `P2` retain their selected trigger/action values in `rogueBlade_routinesMap`.
+- **Open Gambits.** Click `Gambits` in the room navigation. Heading `Gambits` appears with rules `1` and `2`, `2 of 2 slots used`, and `+ Add rule` disabled.
+- **Remove and re-add a rule.** Click `Remove` on rule `2`. `+ Add rule` becomes enabled (`1 of 2 slots used`). Click `+ Add rule` to add rule `2` back.
+- **Configure If/Then.** Select `Self: Hull Critical` in rule `2`'s `If` and `Execute: Evasive Orbit` in `Then`.
+- **Confirm persistence.** Reload `/routine` and confirm rules `1` and `2` keep their values in `rogueBlade_routinesMap`.
 
 ## Gotchas
 
-- `IF Condition` options already used in another slot are marked `[IN USE]` and disabled to prevent duplicate triggers.
-- Sensor-gated triggers do not appear until the matching Sensor Array is equipped in `/hardware`.
-- On `< 1024px` mobile viewports, `Gambit Slots` and `System Reference` are split into two tabs; click `System Reference` to inspect trigger/action docs on mobile.
+- `If` options already used by another rule are marked `(in use)` and disabled to prevent duplicate triggers.
+- Sensor-gated conditions appear in the reference list as `Needs sensor` until the matching sensor is equipped in `/hardware`.
+- Below 1024px the `All conditions & actions` reference is collapsed under a toggle below the rules.

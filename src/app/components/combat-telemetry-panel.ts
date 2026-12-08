@@ -15,7 +15,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
   imports: [CommonModule],
   template: `
     <div class="flex flex-col gap-3 bg-[#050110]/90 border border-green-900/40 p-3 sm:p-4 rounded-lg min-w-0">
-      <h3 class="text-xs font-bold uppercase tracking-widest text-green-400 border-b border-green-900/40 pb-2">
+      <h3 class="text-xs font-bold uppercase tracking-wide text-green-400 border-b border-green-900/40 pb-2">
         Tactical Telemetry
       </h3>
 
@@ -30,14 +30,14 @@ import { getBayNumber } from '../utils/squad-link.utils';
           <div data-testid="hostile-row"
                class="space-y-1 pt-1.5 border-t border-red-900/30 first:border-t-0 first:pt-0 min-w-0">
             <div class="flex items-center gap-1.5 text-xs min-w-0">
-              <span class="px-1 py-0.5 text-[10px] font-bold bg-red-950/80 border border-red-700/60 text-red-300 shrink-0">
+              <span class="px-1 py-0.5 text-xs font-bold bg-red-950/80 border border-red-700/60 text-red-300 shrink-0">
                 H{{ idx + 1 }}
               </span>
               <span class="font-bold text-red-200 truncate min-w-0">{{ enemy.name }}</span>
             </div>
             <div class="grid grid-cols-2 gap-2 min-w-0">
               <div class="space-y-0.5 min-w-0">
-                <div class="text-[10px] text-red-300 font-mono truncate">
+                <div class="text-xs text-red-300 font-mono truncate">
                   HP {{ ceilVal(enemy.stats.hp) }}/{{ enemy.stats.maxHp }}
                 </div>
                 <div class="w-full h-1.5 bg-red-950/50 rounded overflow-hidden">
@@ -47,7 +47,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
               </div>
               @if (enemy.stats.maxShields > 0) {
                 <div class="space-y-0.5 min-w-0">
-                  <div class="text-[10px] text-blue-300 font-mono truncate">
+                  <div class="text-xs text-blue-300 font-mono truncate">
                     SH {{ ceilVal(enemy.stats.shields) }}/{{ enemy.stats.maxShields }}
                   </div>
                   <div class="w-full h-1.5 bg-blue-950/50 rounded overflow-hidden">
@@ -79,22 +79,22 @@ import { getBayNumber } from '../utils/squad-link.utils';
                [class.opacity-50]="vitalStatus !== 'ACTIVE'">
             <div class="flex items-center justify-between gap-1.5 min-w-0">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span class="px-1 py-0.5 text-[10px] font-bold bg-black/70 border border-cyan-800 text-cyan-300 shrink-0">
+                <span class="px-1 py-0.5 text-xs font-bold bg-black/70 border border-cyan-800 text-cyan-300 shrink-0">
                   B{{ getBayNum(drone.id, idx) }}
                 </span>
                 <span class="text-xs font-bold text-cyan-200 truncate min-w-0">{{ drone.name }}</span>
-                <span class="px-1 py-0.5 text-[10px] font-bold border shrink-0"
+                <span class="px-1 py-0.5 text-xs font-bold border shrink-0"
                       [ngClass]="getRoleBadgeClass(drone.squadRole)">
                   {{ roleShortLabel[drone.squadRole] }}
                 </span>
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 @if (vitalStatus === 'ACTIVE' && drone.damageImmunityTimer > 0) {
-                  <span class="px-1 py-0.5 text-[10px] bg-cyan-500/20 border border-cyan-400 text-cyan-200 font-bold">
+                  <span class="px-1 py-0.5 text-xs bg-cyan-500/20 border border-cyan-400 text-cyan-200 font-bold">
                     FLARE
                   </span>
                 }
-                <span class="px-1.5 py-0.5 text-[10px] border font-bold"
+                <span class="px-1.5 py-0.5 text-xs border font-bold"
                       [ngClass]="getStatusBadgeClass(statusLabel, vitalStatus)">
                   {{ statusLabel }}
                 </span>
@@ -103,7 +103,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
 
             <div class="grid grid-cols-3 gap-2 min-w-0">
               <div class="space-y-0.5 min-w-0">
-                <div class="text-[10px] text-gray-300 font-mono truncate">
+                <div class="text-xs text-gray-300 font-mono truncate">
                   HP {{ ceilVal(drone.hp) }}/{{ drone.maxHp }}
                 </div>
                 <div class="w-full h-1.5 bg-gray-900 rounded overflow-hidden">
@@ -113,7 +113,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
               </div>
 
               <div class="space-y-0.5 min-w-0">
-                <div class="text-[10px] text-blue-300 font-mono truncate">
+                <div class="text-xs text-blue-300 font-mono truncate">
                   {{ drone.maxShields > 0 ? 'SH ' + ceilVal(drone.shields) + '/' + drone.maxShields : 'SH --' }}
                 </div>
                 <div class="w-full h-1.5 bg-gray-900 rounded overflow-hidden">
@@ -123,7 +123,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
               </div>
 
               <div class="space-y-0.5 min-w-0">
-                <div class="text-[10px] text-cyan-300 font-mono truncate">
+                <div class="text-xs text-cyan-300 font-mono truncate">
                   EN {{ ceilVal(drone.energy) }}/{{ drone.maxEnergy }}
                 </div>
                 <div class="w-full h-1.5 bg-gray-900 rounded overflow-hidden">

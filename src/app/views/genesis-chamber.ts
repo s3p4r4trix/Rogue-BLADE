@@ -1,12 +1,23 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { PageHeader } from '../components/page-header';
 import { ResearchProjectCard } from '../components/research-project-card';
+import { COMBAT_CONFIG } from '../constants/combat-config';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { ResearchProject } from '../models/research-model';
 import { PlayerStore } from '../services/player.store';
 import { ResearchService } from '../services/research.service';
 import { WorkshopStore } from '../services/workshop.store';
+
+/** Project list filters. "Available" also holds unaffordable and in-progress work. */
+type ResearchFilter = 'available' | 'locked' | 'done';
+
+interface ProjectGroup {
+  readonly id: string;
+  readonly title: string;
+  readonly hint: string;
+  readonly projects: ResearchProject[];
+}
 
 interface CanisterMetric {
   id: string;
@@ -20,33 +31,17 @@ interface CanisterMetric {
 @Component({
   selector: 'app-genesis-chamber',
   standalone: true,
-  imports: [CommonModule, RouterLink, ResearchProjectCard],
+  imports: [CommonModule, PageHeader, ResearchProjectCard],
   template: `
-    <div class="substrata-room-stage sx-accent-teal text-teal-100 p-4 sm:p-6 font-mono">
+    <div class="substrata-room-stage sx-accent-teal text-teal-100 p-4 sm:p-6">
       <div class="substrata-room-backdrop"
            style="background-image: url('/assets/rooms/genesis.webp')"></div>
       <div class="substrata-room-scrim"></div>
 
       <div class="max-w-7xl mx-auto space-y-6">
-        <header class="sx-page-header flex flex-wrap items-center justify-between gap-4">
-          <div class="flex flex-wrap items-center gap-3">
-            <a routerLink="/hub"
-               class="sx-btn bg-black/55 text-teal-300 border border-teal-700/70 hover:border-teal-400 hover:bg-teal-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
-              &lt; BACK_TO_HUB
-            </a>
-            <div>
-              <h1 class="text-xl sm:text-2xl font-black tracking-[0.2em] text-teal-300 drop-shadow-[0_0_12px_rgba(45,212,191,0.35)]">
-                GENESIS CHAMBER // RESEARCH
-              </h1>
-              <p class="sx-label text-cyan-400/70 mt-0.5">Reverse-Engineer Zenith Tech into Workshop Blueprints</p>
-            </div>
-          </div>
-
-          <a routerLink="/hardware"
-             class="sx-btn bg-cyan-950/50 border border-cyan-500/70 text-cyan-300 hover:bg-cyan-900/50 hover:border-cyan-300 px-4 py-2 text-xs uppercase font-bold min-h-[40px] inline-flex items-center">
-            WORKSHOP
-          </a>
-        </header>
+        <app-page-header title="Research"
+                         eyebrow="Genesis Chamber"
+                         summary="Spend Polymer, Scrap, and Credits to unlock new parts, drone bays, and AI modules. One project researches at a time." />
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Left Stage: Framed Zenith Monolith Active Decoder + Containment Canister Strip -->
@@ -54,18 +49,19 @@ interface CanisterMetric {
             <section class="substrata-panel border border-teal-500/45 p-5 space-y-4">
               <div class="sx-divider flex items-center justify-between gap-2">
                 <h2 class="sx-title text-sm sm:text-base text-teal-300">
-                  Active Decoder
+                  Current research
                 </h2>
                 <span class="sx-chip"
                       [ngClass]="activeProject()
                         ? 'border-cyan-400 text-cyan-300 bg-cyan-950/60 animate-pulse'
                         : 'border-teal-800 text-teal-500 bg-black/50'">
-                  {{ activeProject() ? 'SYNTHESIZING' : 'DORMANT' }}
+                  {{ activeProject() ? 'Researching' : 'Idle' }}
                 </span>
               </div>
 
               <!-- Framed Zenith Monolith Viewport -->
               <div data-testid="monolith-decoder-stage"
+                   [class.max-lg:hidden]="!activeProject()"
                    class="relative h-52 border overflow-hidden flex flex-col items-center justify-center p-3 substrata-scanlines transition-[border-color,box-shadow] duration-300"
                    [ngClass]="activeProject()
                      ? 'border-cyan-400/80 bg-gradient-to-b from-teal-950/55 via-black/70 to-cyan-950/55 shadow-[inset_0_0_32px_rgba(34,211,238,0.22)]'
@@ -112,7 +108,7 @@ interface CanisterMetric {
                            stroke-width="2.2" />
                 </svg>
 
-                <div class="relative z-10 text-[10px] font-bold uppercase tracking-widest mt-1"
+                <div class="relative z-10 text-xs font-bold uppercase tracking-wide mt-1"
                      [ngClass]="activeProject() ? 'text-cyan-300' : 'text-teal-600'">
                   {{ activeProject() ? 'MONOLITH LINK LOCKED' : 'MONOLITH STANDBY' }}
                 </div>
@@ -127,7 +123,7 @@ interface CanisterMetric {
 
                   <div class="space-y-1.5">
                     <div class="flex justify-between items-baseline text-xs font-bold text-cyan-300">
-                      <span class="sx-label">Decoding Blueprint</span>
+                      <span class="sx-label">Progress</span>
                       <span class="sx-readout text-sm">{{ project.progressPercent.toFixed(0) }}%</span>
                     </div>
                     <div class="sx-meter sx-accent-cyan w-full h-3">
@@ -138,20 +134,18 @@ interface CanisterMetric {
                 </div>
               } @else {
                 <div class="py-3 text-center text-teal-400/85 space-y-1.5">
-                  <div class="text-xl font-black tracking-[0.4em] text-teal-300/90">IDLE</div>
-                  <p class="text-xs">Select an unlocked blueprint from the queue to start decoding.</p>
+                  <p class="text-sm">Nothing is being researched. Pick an available project and press <span class="text-emerald-300 font-semibold">Start research</span>.</p>
                 </div>
               }
             </section>
 
             <!-- Containment Canister Progress Strip -->
             <section data-testid="containment-canister-strip"
-                     class="substrata-panel border border-teal-500/40 p-4 space-y-3">
+                     class="max-lg:hidden substrata-panel border border-teal-500/40 p-4 space-y-3">
               <div class="sx-divider flex items-center justify-between gap-2">
                 <h2 class="sx-title text-xs text-teal-300">
-                  CONTAINMENT CANISTERS
+                  Unlocked so far
                 </h2>
-                <span class="sx-chip border-cyan-700/60 bg-black/60 text-cyan-400">M3 ARCHIVE BRIDGE</span>
               </div>
 
               <div class="grid grid-cols-4 gap-2">
@@ -171,10 +165,10 @@ interface CanisterMetric {
                             class="pointer-events-none absolute inset-0 border-x border-white/10"></span>
                     </div>
                     <div data-sx-decor aria-hidden="true" class="w-9 h-1.5 mb-1.5 bg-gradient-to-t from-slate-400/60 to-slate-700/80 border border-slate-500/50"></div>
-                    <div class="sx-readout text-[10px] text-white">
+                    <div class="sx-readout text-xs text-white">
                       {{ canister.completed }}/{{ canister.total }}
                     </div>
-                    <div class="text-[9px] tracking-wider text-teal-300/70 uppercase text-center leading-tight mt-0.5 break-words max-w-full">
+                    <div class="text-xs text-teal-200/80 text-center leading-tight mt-0.5 break-words max-w-full">
                       {{ canister.label }}
                     </div>
                   </div>
@@ -183,54 +177,47 @@ interface CanisterMetric {
             </section>
           </div>
 
-          <!-- Squad Expansion & Reverse Engineering Queue -->
+          <!-- Project list, filtered by availability -->
           <div class="lg:col-span-8 space-y-6">
-            <section data-testid="squad-expansion"
-                     class="substrata-panel border border-teal-500/40 p-5 space-y-4">
-              <div class="sx-divider flex flex-wrap justify-between items-center gap-2">
-                <h2 class="sx-title text-sm sm:text-base text-teal-300 tracking-[0.14em]">
-                  SQUAD EXPANSION // DRONE BAYS &amp; SEMI-AI ({{ squadCompletedCount() }}/{{ squadProjects().length }})
-                </h2>
-                <span class="sx-chip border-cyan-700/60 bg-black/60 text-cyan-300">
-                  Active Bays: {{ workshopStore.unlockedBayCount() }} / 5
-                </span>
-              </div>
+            <div role="tablist" aria-label="Filter projects" class="grid grid-cols-3 gap-2" data-testid="research-filter-tabs">
+              @for (filter of filterTabs(); track filter.id) {
+                <button type="button" role="tab"
+                        [attr.aria-selected]="activeFilter() === filter.id"
+                        (click)="activeFilter.set(filter.id)"
+                        class="sx-btn min-h-[44px] px-2 text-sm font-semibold border whitespace-nowrap"
+                        [ngClass]="activeFilter() === filter.id
+                          ? 'bg-teal-400 text-black border-teal-300'
+                          : 'bg-black/60 text-teal-200 border-teal-800 hover:border-teal-500'">
+                  {{ filter.label }} <span class="sx-readout opacity-75">{{ filter.count }}</span>
+                </button>
+              }
+            </div>
 
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                @for (project of squadProjects(); track project.id) {
-                  <app-research-project-card
-                    [project]="project"
-                    [prereqsMet]="research.arePrerequisitesMet(project)"
-                    [canAfford]="canAfford(project)"
-                    [decoderBusy]="!!activeProjectId()"
-                    [prereqLabels]="getPrereqLabels(project)"
-                    [resources]="playerStore.resources()"
-                    [statLine]="getSquadStatLine(project)"
-                    (decode)="startResearch($event)" />
-                }
-              </div>
-            </section>
-
-            <section class="substrata-panel border border-teal-500/40 p-5 space-y-4">
-              <div class="sx-divider flex flex-wrap justify-between items-center gap-2">
-                <h2 class="sx-title text-sm sm:text-base text-teal-300 tracking-[0.14em]">
-                  Blueprint Queue ({{ blueprintCompletedCount() }} / {{ blueprintProjects().length }})
-                </h2>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                @for (project of blueprintProjects(); track project.id) {
-                  <app-research-project-card
-                    [project]="project"
-                    [prereqsMet]="research.arePrerequisitesMet(project)"
-                    [canAfford]="canAfford(project)"
-                    [decoderBusy]="!!activeProjectId()"
-                    [prereqLabels]="getPrereqLabels(project)"
-                    [resources]="playerStore.resources()"
-                    (decode)="startResearch($event)" />
-                }
-              </div>
-            </section>
+            @for (group of visibleGroups(); track group.id) {
+              <section [attr.data-testid]="group.id" class="substrata-panel border border-teal-500/40 p-5 space-y-4">
+                <div class="sx-divider">
+                  <h2 class="sx-title text-sm sm:text-base text-teal-300">{{ group.title }}</h2>
+                  <p class="mt-1 text-sm text-slate-400">{{ group.hint }}</p>
+                </div>
+                <div>
+                  @for (project of group.projects; track project.id) {
+                    <app-research-project-card
+                      [project]="project"
+                      [prereqsMet]="research.arePrerequisitesMet(project)"
+                      [canAfford]="canAfford(project)"
+                      [decoderBusy]="!!activeProjectId()"
+                      [prereqLabels]="getPrereqLabels(project)"
+                      [resources]="playerStore.resources()"
+                      [statLine]="getSquadStatLine(project)"
+                      (decode)="startResearch($event)" />
+                  }
+                </div>
+              </section>
+            } @empty {
+              <p class="substrata-panel border border-teal-500/40 p-5 text-sm text-slate-300">
+                {{ emptyMessage() }}
+              </p>
+            }
           </div>
         </div>
       </div>
@@ -269,13 +256,60 @@ export class GenesisChamber {
     )
   );
 
-  readonly squadCompletedCount = computed(
-    () => this.squadProjects().filter((project) => project.isCompleted).length
-  );
+  readonly maxDroneBays = COMBAT_CONFIG.SWARM.MAX_DRONE_BAYS;
 
-  readonly blueprintCompletedCount = computed(
-    () => this.blueprintProjects().filter((project) => project.isCompleted).length
-  );
+  readonly activeFilter = signal<ResearchFilter>('available');
+
+  /**
+   * Buckets a project for the filter tabs. WHY: the full list mixed finished, locked, and
+   * startable projects with similar styling; filtering by what the player can act on now keeps
+   * the default view short and actionable.
+   */
+  private filterOf(project: ResearchProject): ResearchFilter {
+    if (project.isCompleted) return 'done';
+    if (project.isStarted || this.research.arePrerequisitesMet(project)) return 'available';
+    return 'locked';
+  }
+
+  readonly filterTabs = computed(() => {
+    const all = this.projects();
+    const countOf = (filter: ResearchFilter) => all.filter((project) => this.filterOf(project) === filter).length;
+    return [
+      { id: 'available' as const, label: 'Available', count: countOf('available') },
+      { id: 'locked' as const, label: 'Locked', count: countOf('locked') },
+      { id: 'done' as const, label: 'Done', count: countOf('done') },
+    ];
+  });
+
+  readonly visibleGroups = computed<ProjectGroup[]>(() => {
+    const filter = this.activeFilter();
+    const groups: ProjectGroup[] = [
+      {
+        id: 'squad-expansion',
+        title: 'Drone bays & AI modules',
+        hint: `Each bay lets you field one more drone. You have ${this.workshopStore.unlockedBayCount()} of ${this.maxDroneBays} bays.`,
+        projects: this.squadProjects().filter((project) => this.filterOf(project) === filter),
+      },
+      {
+        id: 'blueprint-queue',
+        title: 'Part blueprints',
+        hint: 'Unlocked parts appear in the Workshop part pickers.',
+        projects: this.blueprintProjects().filter((project) => this.filterOf(project) === filter),
+      },
+    ];
+    return groups.filter((group) => group.projects.length > 0);
+  });
+
+  readonly emptyMessage = computed(() => {
+    switch (this.activeFilter()) {
+      case 'available':
+        return 'Nothing to research right now. Finish the prerequisites shown under Locked.';
+      case 'locked':
+        return 'No locked projects. Everything left is ready to research.';
+      default:
+        return 'No research finished yet.';
+    }
+  });
 
   readonly canisters = computed<CanisterMetric[]>(() => {
     const all = this.projects();
@@ -299,11 +333,19 @@ export class GenesisChamber {
     };
 
     return [
-      buildMetric('bays', 'BAYS', 'cyan', (p) => p.unlockedBayNumber !== undefined),
-      buildMetric('semi', 'SEMI-AI', 'amber', (p) => !!p.unlockedComponentId?.startsWith('semi-')),
+      {
+        // Bay 1 ships with the starter kit, so count it here to match every other bay counter.
+        id: 'bays',
+        label: 'Drone bays',
+        completed: this.workshopStore.unlockedBayCount(),
+        total: this.maxDroneBays,
+        fillPercent: Math.round((this.workshopStore.unlockedBayCount() / this.maxDroneBays) * 100),
+        tone: 'cyan'
+      },
+      buildMetric('semi', 'AI modules', 'amber', (p) => !!p.unlockedComponentId?.startsWith('semi-')),
       buildMetric(
         'chassis',
-        'FRAMES',
+        'Frames',
         'emerald',
         (p) =>
           !!p.unlockedComponentId &&
@@ -314,7 +356,7 @@ export class GenesisChamber {
       ),
       buildMetric(
         'systems',
-        'SYSTEMS',
+        'Systems',
         'teal',
         (p) =>
           !!p.unlockedComponentId &&

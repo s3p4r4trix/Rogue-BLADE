@@ -8,8 +8,9 @@ import {
   inject,
   viewChild
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { DroneDiagnosticsPanel } from '../components/drone-diagnostics-panel';
+import { PageHeader } from '../components/page-header';
 import { DroneTurntableComponent } from '../components/drone-turntable';
 import { SquadBayControls } from '../components/squad-bay-controls';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
@@ -20,68 +21,39 @@ import { WorkshopStore } from '../services/workshop.store';
 @Component({
   selector: 'app-hardware-workshop',
   standalone: true,
-  imports: [CommonModule, RouterLink, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls],
+  imports: [CommonModule, RouterLink, PageHeader, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls],
   template: `
-    <div class="substrata-room-stage sx-accent-cyan text-cyan-100 p-4 sm:p-6 font-mono">
+    <div class="substrata-room-stage sx-accent-cyan text-cyan-100 p-4 sm:p-6">
       <div class="substrata-room-backdrop"
            style="background-image: url('/assets/rooms/workshop.webp')"></div>
       <div class="substrata-room-scrim"></div>
 
       <div class="max-w-7xl mx-auto space-y-5">
-        <!-- Header -->
-        <header class="sx-page-header flex flex-wrap items-center justify-between gap-4">
-          <div class="flex flex-wrap items-center gap-3">
-            <a routerLink="/hub"
-               class="sx-btn bg-black/55 text-cyan-300 border border-cyan-700/70 hover:border-cyan-400 hover:bg-cyan-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
-              &lt; BACK_TO_HUB
-            </a>
-            <div>
-              <h1 class="text-xl sm:text-2xl font-black tracking-[0.2em] text-cyan-300 drop-shadow-[0_0_12px_rgba(34,211,238,0.3)]">
-                HARDWARE // WORKSHOP
-              </h1>
-              <p class="sx-label text-emerald-400/70 mt-0.5">Squad Drone Assembly &amp; Tuning</p>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap gap-2">
-            <button (click)="programInRogueOS()"
-                    class="sx-btn bg-emerald-950/50 border border-emerald-500/70 text-emerald-300 hover:bg-emerald-900/50 hover:border-emerald-300 px-4 py-2 text-xs uppercase font-bold min-h-[40px]">
-              ROGUE OS
-            </button>
-            <button (click)="deploy()"
-                    [disabled]="!isDeployable()"
-                    class="sx-btn bg-rose-950/50 border border-rose-500/70 text-rose-300 hover:bg-rose-900/50 hover:border-rose-300 px-4 py-2 text-xs uppercase font-bold disabled:opacity-40 disabled:cursor-not-allowed min-h-[40px]">
-              {{ isDeployable() ? 'LIBERATION STRIKE' : 'BUILD INVALID' }}
-            </button>
-          </div>
-        </header>
+        <app-page-header title="Workshop"
+                         eyebrow="Hardware bay"
+                         summary="Pick a drone, choose its chassis, and equip parts. Changes save automatically." />
 
         <app-squad-bay-controls />
 
         @if (activeShuriken(); as shuriken) {
-          <section class="substrata-panel border border-cyan-500/35 p-4 sm:p-6 space-y-6">
-            <!-- Drone Name & Unlock Counter -->
-            <div class="sx-divider flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 pb-4">
-              <div class="flex items-center gap-2 flex-1 max-w-md">
-                <input type="text"
+          <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start">
+          <section aria-label="Build" class="substrata-panel border border-cyan-500/35 p-4 sm:p-6 space-y-6">
+            <!-- Drone name -->
+            <div class="flex items-end gap-2 max-w-md">
+              <div class="flex-1 min-w-0">
+                <label for="drone-name" class="sx-label block text-cyan-300/90 mb-1.5">Drone name</label>
+                <input id="drone-name"
+                       type="text"
                        [value]="shuriken.name"
                        #nameInput
                        (keyup.enter)="rename(shuriken.id, nameInput.value)"
-                       class="sx-well min-w-0 bg-black/75 border-cyan-600/60 text-cyan-50 font-bold tracking-wider px-3 py-2 flex-1 text-sm outline-none focus:border-cyan-300 min-h-[40px]">
-                <button (click)="rename(shuriken.id, nameInput.value)"
-                        class="sx-btn bg-cyan-950/60 border border-cyan-500/70 text-cyan-200 hover:bg-cyan-900/60 hover:border-cyan-300 px-3 py-2 uppercase text-xs font-bold min-h-[40px]">
-                  Rename
-                </button>
+                       class="sx-well w-full bg-black/75 border-cyan-600/60 text-white font-semibold px-3 py-2 text-sm outline-none focus:border-cyan-300 min-h-[44px]">
               </div>
-              <div class="sx-chip border-cyan-700/60 bg-black/60 text-cyan-300/80 self-start sm:self-auto">
-                Unlocked Components: <span class="sx-readout text-white">{{ unlockedCount() }}</span>
-              </div>
+              <button (click)="rename(shuriken.id, nameInput.value)"
+                      class="sx-btn bg-cyan-950/60 border border-cyan-500/70 text-cyan-100 hover:bg-cyan-900/60 hover:border-cyan-300 px-4 text-sm font-semibold min-h-[44px]">
+                Rename
+              </button>
             </div>
-
-            <!-- Overhead Schematic Diagnostics HUD + Transparent Workbench Turntable Stage -->
-            @if (activeShurikenStats(); as stats) {
-              <app-drone-diagnostics-panel [stats]="stats" [shuriken]="shuriken" />
-            }
 
             <div class="space-y-3 p-2 sm:p-3 bg-[radial-gradient(ellipse_at_50%_35%,rgba(34,211,238,0.10),transparent_70%)]">
               <app-drone-turntable [shuriken]="shuriken" mode="solid" [transparent]="true" />
@@ -89,11 +61,11 @@ import { WorkshopStore } from '../services/workshop.store';
               <!-- Visual 5-Chassis Selector Strip -->
               <div class="space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span id="chassis-strip-label" class="sx-title text-xs text-cyan-300">
-                    Chassis Form Design
-                  </span>
-                  <span class="text-[11px] text-emerald-300/70 min-w-0">
-                    {{ shuriken.formDesign?.name }} — {{ shuriken.formDesign?.description }}
+                  <h2 id="chassis-strip-label" class="sx-title text-sm text-cyan-300">
+                    Chassis
+                  </h2>
+                  <span class="text-sm text-slate-300 min-w-0">
+                    {{ shuriken.formDesign?.name }}: {{ shuriken.formDesign?.description }}
                   </span>
                 </div>
 
@@ -113,16 +85,12 @@ import { WorkshopStore } from '../services/workshop.store';
                               ? 'border-cyan-300 bg-cyan-950/60 shadow-[inset_0_0_22px_rgba(34,211,238,0.28)] text-white'
                               : card.isUnlocked
                                 ? 'border-cyan-800/60 bg-black/55 text-cyan-200 hover:border-cyan-400 hover:bg-cyan-950/30'
-                                : 'border-gray-800 bg-black/40 text-gray-500'">
-                      <div class="flex items-center justify-between gap-1">
-                        <span class="text-xs font-bold uppercase tracking-wider truncate">{{ card.form.name }}</span>
-                        <span class="sx-chip text-[9px] px-1 py-0 tracking-wider shrink-0"
-                              [ngClass]="card.isEquipped
-                                ? 'border-emerald-400 text-emerald-300'
-                                : card.isUnlocked
-                                  ? 'border-cyan-700 text-cyan-400'
-                                  : 'border-gray-700 text-gray-500'">
-                          {{ card.isEquipped ? 'ACTIVE' : card.isUnlocked ? 'READY' : 'LOCKED' }}
+                                : 'border-slate-800 bg-black/40 text-slate-500'">
+                      <div class="min-w-0">
+                        <span class="block text-sm font-semibold truncate">{{ card.form.name }}</span>
+                        <span class="block text-xs"
+                              [ngClass]="card.isEquipped ? 'text-emerald-300' : 'text-slate-400'">
+                          {{ card.isEquipped ? 'Equipped' : card.isUnlocked ? 'Available' : 'Locked' }}
                         </span>
                       </div>
 
@@ -167,9 +135,9 @@ import { WorkshopStore } from '../services/workshop.store';
                         }
                       </div>
 
-                      <div class="sx-readout text-[10px] opacity-80 flex justify-between font-mono">
-                        <span>SPD {{ card.form.speedMult }}x</span>
-                        <span>DMG {{ card.form.damageMult }}x</span>
+                      <div class="text-xs text-slate-300 flex justify-between gap-1">
+                        <span>Speed <span class="sx-readout">{{ card.form.speedMult }}x</span></span>
+                        <span>Dmg <span class="sx-readout">{{ card.form.damageMult }}x</span></span>
                       </div>
                     </button>
                   }
@@ -177,10 +145,12 @@ import { WorkshopStore } from '../services/workshop.store';
               </div>
             </div>
 
-            <!-- Compact 8 Hardware Slot Pickers -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="sx-well p-3">
-                <label for="slot-engine" class="sx-label block text-cyan-300/80 mb-1.5">Engine</label>
+            <!-- Part pickers -->
+            <div class="space-y-3">
+            <h2 class="sx-title text-sm text-cyan-300">Parts</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
+              <div>
+                <label for="slot-engine" class="sx-label block text-cyan-300/90 mb-1.5">Engine</label>
                 <select id="slot-engine"
                         class="cyber-native-select"
                         [value]="shuriken.engine?.id || ''"
@@ -191,8 +161,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="sx-well p-3">
-                <label for="slot-hull" class="sx-label block text-cyan-300/80 mb-1.5">Hull Plate</label>
+              <div>
+                <label for="slot-hull" class="sx-label block text-cyan-300/90 mb-1.5">Hull</label>
                 <select id="slot-hull"
                         class="cyber-native-select"
                         [value]="shuriken.hull?.id || ''"
@@ -203,8 +173,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="sx-well p-3">
-                <label for="slot-blade" class="sx-label block text-cyan-300/80 mb-1.5">Blade Edge</label>
+              <div>
+                <label for="slot-blade" class="sx-label block text-cyan-300/90 mb-1.5">Blade</label>
                 <select id="slot-blade"
                         class="cyber-native-select"
                         [value]="shuriken.blade?.id || ''"
@@ -215,8 +185,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="sx-well p-3">
-                <label for="slot-energy-cell" class="sx-label block text-cyan-300/80 mb-1.5">Energy Cell</label>
+              <div>
+                <label for="slot-energy-cell" class="sx-label block text-cyan-300/90 mb-1.5">Energy Cell</label>
                 <select id="slot-energy-cell"
                         class="cyber-native-select"
                         [value]="shuriken.energyCell?.id || ''"
@@ -227,8 +197,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="sx-well p-3">
-                <label for="slot-reactor" class="sx-label block text-cyan-300/80 mb-1.5">Reactor</label>
+              <div>
+                <label for="slot-reactor" class="sx-label block text-cyan-300/90 mb-1.5">Reactor</label>
                 <select id="slot-reactor"
                         class="cyber-native-select"
                         [value]="shuriken.reactor?.id || ''"
@@ -239,8 +209,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="sx-well p-3">
-                <label for="slot-processor" class="sx-label block text-cyan-300/80 mb-1.5">Processor</label>
+              <div>
+                <label for="slot-processor" class="sx-label block text-cyan-300/90 mb-1.5">Processor</label>
                 <select id="slot-processor"
                         class="cyber-native-select"
                         [value]="shuriken.processor?.id || ''"
@@ -251,8 +221,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="sx-well p-3">
-                <label for="slot-sensor" class="sx-label block text-cyan-300/80 mb-1.5">Sensor Array</label>
+              <div>
+                <label for="slot-sensor" class="sx-label block text-cyan-300/90 mb-1.5">Sensor</label>
                 <select id="slot-sensor"
                         class="cyber-native-select"
                         [value]="shuriken.sensor?.id || ''"
@@ -263,8 +233,8 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
 
-              <div class="sx-well p-3">
-                <label for="slot-shield" class="sx-label block text-cyan-300/80 mb-1.5">Shield Generator</label>
+              <div>
+                <label for="slot-shield" class="sx-label block text-cyan-300/90 mb-1.5">Shield</label>
                 <select id="slot-shield"
                         class="cyber-native-select"
                         [value]="shuriken.shield?.id || ''"
@@ -275,7 +245,26 @@ import { WorkshopStore } from '../services/workshop.store';
                 </select>
               </div>
             </div>
+            </div>
+
+            <p class="pt-4 border-t border-white/10 text-sm text-slate-300">
+              @if (isDeployable()) {
+                Build looks good. Next,
+                <a routerLink="/routine" class="text-emerald-300 underline hover:text-emerald-200">program its gambits</a>
+                or
+                <a routerLink="/liberation" class="text-rose-300 underline hover:text-rose-200">choose a mission</a>.
+              } @else {
+                No drone can deploy yet. Fix the problems listed under Stats.
+              }
+            </p>
           </section>
+
+          <div class="lg:sticky lg:top-20">
+            @if (activeShurikenStats(); as stats) {
+              <app-drone-diagnostics-panel [stats]="stats" [shuriken]="shuriken" />
+            }
+          </div>
+          </div>
         }
       </div>
     </div>
@@ -285,11 +274,9 @@ import { WorkshopStore } from '../services/workshop.store';
 export class HardwareWorkshop {
   readonly workshopStore = inject(WorkshopStore);
   private readonly statsService = inject(ShurikenStatsService);
-  private readonly router = inject(Router);
 
   readonly inventory = HARDWARE_INVENTORY;
   readonly activeShuriken = this.workshopStore.activeShuriken;
-  readonly unlockedCount = computed(() => this.workshopStore.unlockedComponentIds().length);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
 
   constructor() {
@@ -361,7 +348,7 @@ export class HardwareWorkshop {
   readonly processorOptions = computed<CyberOption[]>(() =>
     this.getUnlocked(this.inventory.processors, this.activeShuriken()?.processor?.id).map((c) => ({
       value: c.id,
-      label: `${c.name} (Slots: ${c.routineCapacity})`
+      label: `${c.name} (${c.routineCapacity} gambit slots)`
     }))
   );
 
@@ -381,9 +368,9 @@ export class HardwareWorkshop {
 
   readonly shieldOptions = computed<CyberOption[]>(() => {
     const unlocked = this.getUnlocked(this.inventory.shields, this.activeShuriken()?.shield?.id).map(
-      (c) => ({ value: c.id, label: `${c.name} (+${c.shieldCapacity})` })
+      (c) => ({ value: c.id, label: `${c.name} (+${c.shieldCapacity} shield)` })
     );
-    return [{ value: '', label: 'NONE [OFFLINE]' }, ...unlocked];
+    return [{ value: '', label: 'None' }, ...unlocked];
   });
 
   /** Equips a canonical Chassis Form Design from the visual 5-chassis card strip. */
@@ -400,14 +387,6 @@ export class HardwareWorkshop {
     if (inputEl) {
       inputEl.value = trimmed || this.activeShuriken()?.name || '';
     }
-  }
-
-  programInRogueOS(): void {
-    this.router.navigate(['/routine']);
-  }
-
-  deploy(): void {
-    this.router.navigate(['/liberation']);
   }
 
   onNativeSwap<K extends keyof Shuriken>(

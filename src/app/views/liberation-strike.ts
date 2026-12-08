@@ -10,186 +10,153 @@ import { PlayerStore } from '../services/player.store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
 import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
+import { PageHeader } from '../components/page-header';
 
 @Component({
   selector: 'app-liberation-strike',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, PageHeader],
   template: `
-    <div class="substrata-room-stage sx-accent-rose text-rose-100 p-4 sm:p-6 font-mono">
+    <div class="substrata-room-stage sx-accent-rose text-rose-100 p-4 sm:p-6"
+         [class.max-lg:pb-28]="!!selectedContract()">
       <div class="substrata-room-backdrop"
            style="background-image: url('/assets/rooms/liberation.webp')"></div>
       <div class="substrata-room-scrim"></div>
 
       <div class="max-w-7xl mx-auto space-y-6">
-        <header class="sx-page-header flex flex-wrap items-center justify-between gap-4">
-          <div class="flex flex-wrap items-center gap-3">
-            <a routerLink="/hub"
-               class="sx-btn bg-black/55 text-rose-300 border border-rose-700/70 hover:border-rose-400 hover:bg-rose-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
-              &lt; BACK_TO_HUB
-            </a>
-            <div>
-              <h1 class="text-xl sm:text-2xl font-black tracking-[0.2em] text-rose-300 drop-shadow-[0_0_12px_rgba(251,113,133,0.35)]">
-                LIBERATION STRIKE
-              </h1>
-              <p class="sx-label text-amber-300/75 mt-0.5">Select Contract &amp; Deploy Squad</p>
+        <app-page-header title="Missions"
+                         eyebrow="Liberation Strike"
+                         summary="Pick a contract, check your squad, then deploy. The fight plays out on its own using your gambits." />
+
+        <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-6 items-start">
+          <!-- Step 1: contracts -->
+          <section aria-labelledby="contracts-heading" class="space-y-4">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <h2 id="contracts-heading" class="sx-title text-sm sm:text-base text-rose-300">1 · Choose a contract</h2>
+              <button type="button" (click)="refreshContracts()"
+                      class="sx-btn bg-black/55 text-rose-200 border border-rose-800 hover:bg-rose-900/40 hover:border-rose-500 px-4 text-sm min-h-[40px]">
+                New contracts
+              </button>
             </div>
-          </div>
-        </header>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <!-- Pre-Flight Checklist -->
-          <section class="lg:col-span-4 substrata-panel border border-rose-500/40 p-4 sm:p-5 space-y-4">
-            <h2 class="sx-title sx-divider text-sm sm:text-base text-rose-300">
-              Pre-Flight Check
-            </h2>
-
-            <div class="space-y-3">
-              @for (status of swarmStatus(); track status.shuriken.id) {
-                <div class="sx-well p-3 space-y-2"
-                     [ngClass]="status.isFit ? 'sx-accent-emerald border-emerald-700/80 bg-emerald-950/25' : 'border-rose-800/80 bg-black/60'">
-                  <div class="flex justify-between items-center gap-2">
-                    <div class="flex items-center gap-1.5 min-w-0">
-                      <span class="font-bold text-sm truncate"
-                            [ngClass]="status.isFit ? 'text-green-300' : 'text-red-300'">
-                        {{ status.shuriken.name }}
-                      </span>
-                      <span data-testid="preflight-role"
-                            class="sx-chip px-1.5 shrink-0"
-                            [ngClass]="status.shuriken.coordinationMode === 'MASTER'
-                              ? 'border-amber-600 text-amber-300'
-                              : status.shuriken.coordinationMode === 'SLAVE'
-                                ? 'border-purple-600 text-purple-300'
-                                : 'border-cyan-700 text-cyan-300'">
-                        {{ roleShortLabel[status.shuriken.coordinationMode] }}
-                      </span>
-                    </div>
-                    <span class="sx-chip text-[10px] shrink-0"
-                          [ngClass]="status.isFit ? 'text-emerald-300 border-emerald-600 bg-emerald-950/50' : 'text-rose-300 border-rose-700 bg-rose-950/40'">
-                      {{ status.isFit ? 'READY' : 'UNFIT' }}
+            <div role="radiogroup" aria-labelledby="contracts-heading" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              @for (contract of availableContracts(); track contract.id) {
+                @let preview = getScaledEnemyPreview(contract);
+                @let waves = contract.totalWaves ?? 1;
+                @let isSelected = selectedContract()?.id === contract.id;
+                <button type="button"
+                        role="radio"
+                        [attr.aria-checked]="isSelected"
+                        [attr.data-selected]="isSelected"
+                        (click)="selectContract(contract)"
+                        class="substrata-panel text-left border-2 p-4 flex flex-col gap-3 transition-[border-color,background-color] duration-200"
+                        [ngClass]="isSelected
+                          ? 'border-rose-300 bg-rose-950/50'
+                          : 'border-rose-900/60 hover:border-rose-500/80'">
+                  <div class="flex items-start justify-between gap-2">
+                    <h3 class="font-semibold text-white text-base leading-snug">{{ contract.targetName }}</h3>
+                    <span aria-hidden="true"
+                          class="shrink-0 w-5 h-5 mt-0.5 rounded-full border-2 grid place-items-center"
+                          [ngClass]="isSelected ? 'border-rose-300 bg-rose-400' : 'border-rose-800'">
+                      @if (isSelected) { <span class="w-2 h-2 rounded-full bg-black"></span> }
                     </span>
                   </div>
-                  <div class="sx-readout font-normal text-[11px] text-gray-300/85 tracking-wide">
-                    Valid Gambits: {{ status.validRoutines }} | Mass: {{ status.weight }} kg
-                  </div>
-                  <div class="flex gap-2">
-                    <button (click)="configureShuriken(status.shuriken.id)"
-                            class="sx-btn flex-1 py-2 text-xs border border-emerald-700 bg-black/40 text-emerald-300 hover:bg-emerald-900/30 hover:border-emerald-400 uppercase min-h-[38px]">
-                      Gambits
-                    </button>
-                    <a routerLink="/hardware"
-                       (click)="configureHardware(status.shuriken.id)"
-                       class="sx-btn flex-1 py-2 text-xs border border-cyan-700 bg-black/40 text-cyan-300 hover:bg-cyan-900/30 hover:border-cyan-400 uppercase text-center min-h-[38px] inline-flex items-center justify-center">
-                      Hardware
-                    </a>
-                  </div>
-                </div>
-              }
-            </div>
 
-            <div class="pt-3 space-y-3 bg-[linear-gradient(90deg,rgba(251,113,133,0.45),transparent)] bg-[length:100%_1px] bg-top bg-no-repeat">
-              <p class="text-xs text-center"
-                 [ngClass]="isLaunchReady() ? 'text-green-400' : 'text-red-400 font-bold'">
-                {{
-                  isLaunchReady()
-                    ? 'Squad verified for autonomous deployment.'
-                    : 'Assign >= 1 valid Gambit and valid hardware build.'
-                }}
-              </p>
-              <button (click)="deploySwarm()"
-                      [disabled]="!isLaunchReady() || !selectedContract()"
-                      class="sx-btn w-full py-3 uppercase font-black text-xs tracking-[0.3em] border min-h-[48px]"
-                      [ngClass]="isLaunchReady() && selectedContract()
-                        ? 'bg-rose-900/45 border-rose-400 text-rose-100 hover:bg-rose-800/60 cursor-pointer shadow-[inset_0_0_20px_rgba(244,63,94,0.3)]'
-                        : 'bg-black border-red-900/40 text-red-800 opacity-50 cursor-not-allowed'">
-                [ DEPLOY STRIKE ]
-              </button>
-              @if (isLaunchReady() && !selectedContract()) {
-                <p class="text-xs text-red-400 text-center">Select a bounty contract to deploy.</p>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="sx-chip border-rose-500/60 bg-black/50 text-rose-200">{{ contract.difficulty }}</span>
+                    <span data-testid="contract-wave-count" class="sx-chip border-amber-500/60 bg-black/50 text-amber-200">
+                      {{ waves }} {{ waves === 1 ? 'wave' : 'waves' }}
+                    </span>
+                    @if (isSelected) {
+                      <span data-testid="contract-selected-badge" class="sx-chip bg-rose-400 border-rose-200 text-black">Selected</span>
+                    }
+                  </div>
+
+                  <p class="text-sm text-slate-300 leading-relaxed">{{ contract.description }}</p>
+
+                  <div class="text-sm space-y-1">
+                    <p class="sx-label text-cyan-300">Enemy · {{ preview.name }}</p>
+                    <p class="text-slate-200">
+                      Hull <span class="sx-readout">{{ preview.maxHp }}</span> ·
+                      Shields <span class="sx-readout">{{ preview.maxShields }}</span> ·
+                      Armor <span class="sx-readout">{{ preview.armorValue }}</span> ·
+                      Evasion <span class="sx-readout">{{ preview.evasionPct }}%</span>
+                    </p>
+                    <p class="text-slate-400">{{ contract.expectedResistance }}</p>
+                  </div>
+
+                  <div class="mt-auto pt-3 border-t border-white/10 space-y-1">
+                    <p class="sx-label text-slate-400">Rewards</p>
+                    <dl class="grid grid-cols-3 gap-2 text-sm">
+                      <div><dt class="text-xs text-slate-400">Polymer</dt><dd class="sx-readout text-cyan-300">{{ contract.potentialLoot.polymerMin }}–{{ contract.potentialLoot.polymerMax }}</dd></div>
+                      <div><dt class="text-xs text-slate-400">Scrap</dt><dd class="sx-readout text-orange-300">{{ contract.potentialLoot.scrapMin }}–{{ contract.potentialLoot.scrapMax }}</dd></div>
+                      <div><dt class="text-xs text-slate-400">Credits</dt><dd class="sx-readout text-amber-300">+{{ contract.potentialLoot.creditsBonus }}</dd></div>
+                    </dl>
+                    <p class="text-xs text-slate-400" title="After this time, sudden-death Overdrive raises damage on both sides to end the fight.">
+                      Overdrive starts at {{ contract.durationSeconds }}s
+                    </p>
+                  </div>
+                </button>
               }
             </div>
           </section>
 
-          <!-- Bounty Board -->
-          <section class="lg:col-span-8 space-y-4">
-            <div class="flex flex-wrap justify-between items-center gap-2">
-              <h2 class="sx-title text-sm sm:text-base text-rose-300">Active Contracts</h2>
-              <button (click)="refreshContracts()"
-                      class="sx-btn bg-black/55 text-rose-300 border border-rose-800 hover:bg-rose-900/40 hover:border-rose-500 px-4 py-2 text-xs uppercase min-h-[38px]">
-                Refresh Intel
-              </button>
-            </div>
+          <!-- Step 2 + 3: squad check and deploy -->
+          <section aria-labelledby="squad-heading" class="substrata-panel border border-rose-500/40 p-4 sm:p-5 space-y-4 lg:sticky lg:top-20">
+            <h2 id="squad-heading" class="sx-title sx-divider text-sm sm:text-base text-rose-300">2 · Check your squad</h2>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              @for (contract of availableContracts(); track contract.id) {
-                @let preview = getScaledEnemyPreview(contract);
-                @let waves = contract.totalWaves ?? 1;
-                <div (click)="selectContract(contract)"
-                     [attr.data-selected]="selectedContract()?.id === contract.id"
-                     class="substrata-panel border-2 p-4 flex flex-col gap-3 cursor-pointer transition-[border-color,background-color,box-shadow,transform] duration-200 hover:-translate-y-0.5"
-                     [ngClass]="selectedContract()?.id === contract.id
-                       ? 'border-rose-400 bg-rose-950/45 ring-1 ring-inset ring-rose-400/70 shadow-[inset_0_0_28px_rgba(244,63,94,0.3)]'
-                       : 'border-rose-900/60 hover:border-rose-500/80'">
+            <ul class="space-y-3">
+              @for (status of swarmStatus(); track status.shuriken.id) {
+                <li class="space-y-1.5 pb-3 border-b border-white/10 last:border-b-0 last:pb-0">
                   <div class="flex justify-between items-center gap-2">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="sx-chip border-rose-500/60 bg-black/50 text-rose-300">
-                        {{ contract.difficulty }}
-                      </span>
-                      <span data-testid="contract-wave-count"
-                            class="sx-chip border-amber-500/60 bg-black/50 text-amber-300">
-                        {{ waves }} {{ waves === 1 ? 'WAVE' : 'WAVES' }}
-                      </span>
-                      @if (selectedContract()?.id === contract.id) {
-                        <span data-testid="contract-selected-badge"
-                              class="sx-chip bg-rose-500 border-rose-300 text-black">
-                          SELECTED
-                        </span>
-                      }
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="font-semibold text-white truncate">{{ status.shuriken.name }}</span>
+                      <span data-testid="preflight-role" class="text-xs text-slate-400 shrink-0">{{ roleShortLabel[status.shuriken.coordinationMode] }}</span>
                     </div>
-                    <span class="sx-readout font-normal text-[11px] text-gray-400 shrink-0">OD {{ contract.durationSeconds }}s</span>
+                    <span class="sx-chip shrink-0"
+                          [ngClass]="status.isFit ? 'text-emerald-300 border-emerald-600 bg-emerald-950/50' : 'text-rose-300 border-rose-600 bg-rose-950/40'">
+                      {{ status.isFit ? 'Ready' : 'Not ready' }}
+                    </span>
                   </div>
-
-                  <div>
-                    <h3 class="text-base font-black text-white uppercase tracking-wider">{{ contract.targetName }}</h3>
-                    <p class="text-xs text-gray-300/85 leading-relaxed mt-1">{{ contract.description }}</p>
+                  @if (status.problem; as problem) {
+                    <p class="text-sm text-rose-200">{{ problem }}</p>
+                  }
+                  <div class="flex gap-3 text-sm">
+                    <button type="button" (click)="configureShuriken(status.shuriken.id)" class="text-emerald-300 underline hover:text-emerald-200">Edit gambits</button>
+                    <a routerLink="/hardware" (click)="configureHardware(status.shuriken.id)" class="text-cyan-300 underline hover:text-cyan-200">Edit parts</a>
                   </div>
-
-                  <div class="sx-well sx-accent-cyan p-3 text-xs space-y-1.5 border-white/10">
-                    <div class="sx-label font-bold text-cyan-400">{{ preview.name }}</div>
-                    <div class="grid grid-cols-2 gap-2">
-                      <div>Hull: <span class="text-white font-bold">{{ preview.maxHp }}</span></div>
-                      <div>Shields: <span class="text-blue-300 font-bold">{{ preview.maxShields }}</span></div>
-                      <div>Armor: <span class="text-white font-bold">{{ preview.armorValue }}</span></div>
-                      <div>Evasion: <span class="text-red-300 font-bold">{{ preview.evasionPct }}%</span></div>
-                    </div>
-                    <div class="text-gray-400">{{ contract.expectedResistance }}</div>
-                  </div>
-
-                  <div class="mt-auto pt-3 border-t border-white/10 grid grid-cols-3 gap-2 text-xs text-center sx-readout">
-                    <div class="sx-well bg-white/5 border-white/10 p-2">
-                      <div class="sx-label font-normal text-gray-400">PLY</div>
-                      <div class="font-bold text-blue-300">
-                        {{ contract.potentialLoot.polymerMin }}-{{ contract.potentialLoot.polymerMax }}
-                      </div>
-                    </div>
-                    <div class="sx-well bg-white/5 border-white/10 p-2">
-                      <div class="sx-label font-normal text-gray-400">SCR</div>
-                      <div class="font-bold text-orange-300">
-                        {{ contract.potentialLoot.scrapMin }}-{{ contract.potentialLoot.scrapMax }}
-                      </div>
-                    </div>
-                    <div class="sx-well bg-white/5 border-white/10 p-2">
-                      <div class="sx-label font-normal text-gray-400">CR</div>
-                      <div class="font-bold text-yellow-300">+{{ contract.potentialLoot.creditsBonus }}</div>
-                    </div>
-                  </div>
-                </div>
+                </li>
               }
+            </ul>
+
+            <div class="pt-3 border-t border-white/10 space-y-2" [class.max-lg:hidden]="!!selectedContract()">
+              <h2 class="sx-title text-sm sm:text-base text-rose-300">3 · Deploy</h2>
+              <ng-container *ngTemplateOutlet="deployButton" />
             </div>
           </section>
         </div>
       </div>
+
+      <!-- Phones: once a contract is picked, keep the deploy button in reach above the tab bar -->
+      @if (selectedContract()) {
+        <div class="lg:hidden fixed inset-x-0 z-40 bottom-[calc(var(--sx-tab-bar-height)+env(safe-area-inset-bottom))] bg-[#05090c]/95 border-t border-rose-800/60 px-4 py-3">
+          <ng-container *ngTemplateOutlet="deployButton" />
+        </div>
+      }
     </div>
+
+    <ng-template #deployButton>
+      <button type="button"
+              data-testid="deploy-strike"
+              (click)="deploySwarm()"
+              [disabled]="!isLaunchReady() || !selectedContract()"
+              class="sx-btn w-full min-h-[48px] px-4 text-sm font-bold border
+                     enabled:bg-rose-500 enabled:text-black enabled:border-rose-300 enabled:hover:bg-rose-400
+                     disabled:bg-transparent disabled:text-slate-500 disabled:border-slate-700 disabled:cursor-not-allowed">
+        {{ selectedContract() ? 'Deploy to ' + selectedContract()!.targetName : 'Deploy' }}
+      </button>
+      <p class="mt-1.5 text-sm text-center" [ngClass]="deployHint().isProblem ? 'text-rose-200' : 'text-slate-400'">{{ deployHint().text }}</p>
+    </ng-template>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -216,12 +183,37 @@ export class LiberationStrike {
       const validRoutines = this.statsService.filterValidRoutines(shuriken, routines).length;
       const stats = this.statsService.calculateStats(shuriken, { fleet: shurikens });
       const isFit = validRoutines > 0 && stats.isDeployable;
+      // The first blocking reason, in plain words, so "Not ready" always says what to fix.
+      const problem = !stats.isDeployable
+        ? (stats.validationErrors[0] ?? 'Build is not flight ready.')
+        : validRoutines === 0
+          ? 'No working gambits. Add at least one rule.'
+          : null;
 
-      return { shuriken, validRoutines, weight: stats.weight, isFit };
+      return { shuriken, validRoutines, weight: stats.weight, isFit, isDeployable: stats.isDeployable, problem };
     });
   });
 
   readonly isLaunchReady = computed(() => this.swarmStatus().some((status) => status.isFit));
+
+  /**
+   * One line under the deploy button explaining what happens or what is missing. WHY: the old
+   * screen put "Select a bounty contract" below a greyed-out button the player had to decode.
+   */
+  readonly deployHint = computed(() => {
+    if (!this.isLaunchReady()) {
+      return { text: 'No drone is ready. Fix the squad above first.', isProblem: true };
+    }
+    if (!this.selectedContract()) {
+      return { text: 'Choose a contract to deploy.', isProblem: false };
+    }
+    // CombatArena deploys every drone with a valid build, gambits or not, so count those.
+    const deployCount = this.swarmStatus().filter((status) => status.isDeployable).length;
+    return {
+      text: `${deployCount} drone${deployCount === 1 ? '' : 's'} will deploy. Drones with a build problem stay home.`,
+      isProblem: false,
+    };
+  });
 
   getScaledEnemyPreview(contract: MissionContract) {
     const template = ENEMY_TEMPLATES[contract.enemyTypeId] || ENEMY_TEMPLATES['GUARDIAN_UNIT'];

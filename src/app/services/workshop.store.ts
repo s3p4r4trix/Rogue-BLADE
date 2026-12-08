@@ -32,7 +32,6 @@ export interface WorkshopState {
   unlockedComponentIds: string[];
   activeShurikenId: string;
   routinesMap: Record<string, GambitRoutine[]>;
-  systemLogs: string[];
   selectedInfoItem: Trigger | Action | null;
 }
 
@@ -53,7 +52,6 @@ function buildInitialWorkshopState(): WorkshopState {
     unlockedComponentIds: loadedUnlocked,
     activeShurikenId: resolvedActiveId,
     routinesMap: loadedRoutines,
-    systemLogs: ['> System ready.', '> Waiting for input...'],
     selectedInfoItem: null
   };
 }
@@ -269,8 +267,7 @@ export const WorkshopStore = signalStore(
           routinesMap: {
             ...currentMap,
             [newDrone.id]: currentMap[newDrone.id] ?? createDefaultRoutines()
-          },
-          systemLogs: [...store.systemLogs(), `> Drone Bay ${bayNumber} online: ${newDrone.name}.`]
+          }
         });
       },
 
@@ -344,12 +341,6 @@ export const WorkshopStore = signalStore(
         patchState(store, { selectedInfoItem: item });
       },
 
-      compileCode(): void {
-        patchState(store, {
-          systemLogs: [...store.systemLogs(), '> Compiling routines...', '> Upload successful.']
-        });
-      },
-
       unlockComponent(componentId: string): void {
         const updated = Array.from(new Set([...store.unlockedComponentIds(), componentId]));
         patchState(store, { unlockedComponentIds: updated });
@@ -388,7 +379,6 @@ export const WorkshopStore = signalStore(
           unlockedComponentIds: [...STARTER_UNLOCKED_COMPONENT_IDS],
           activeShurikenId: defaults[0].id,
           routinesMap,
-          systemLogs: ['> System reset.', '> Starter hardware initialized.'],
           selectedInfoItem: null
         });
       },

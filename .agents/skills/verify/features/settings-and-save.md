@@ -1,16 +1,16 @@
 # Settings & Save Data
 
-Settings displays the canonical Substrata holographic HUD status, lets a player toggle Room Backdrops (`ON` / `OFF`) for pure-terminal / low-battery contrast mode, configure Combat Audio and the Auto-Scrap Polymer-to-Scrap conversion tier, inspect career statistics, and reset all saved progression back to the Starter Kit.
+Settings lets a player toggle room backgrounds (`On` / `Off`) for a high-contrast / low-battery mode, configure sound and the Auto-Scrap Polymer-to-Scrap conversion tier, inspect career statistics, and reset all saved progression back to the Starter Kit.
 
 ## Sub-features
 
-- `settings-room-backdrops` toggles `ROOM BACKDROPS: ON` / `ROOM BACKDROPS: OFF`, updating `body.substrata-backdrops-off` / `body.substrata-backdrops-on` and persisting `rogueBlade_roomBackdrops` (under canonical `theme-substrata` / `rogueBlade_theme === 'substrata'`).
-- `settings-autoscrap` sets Auto-Scrap conversion (`OFF`, `TIER I (25%)`, `TIER II (50%)`, `TIER III (75%)`) in `rogueBlade_autoScrapTier`.
-- `settings-reset-save` requires two-step confirmation (`RESET SAVE DATA` -> `CONFIRM FULL RESET`), wipes progression, and shows `Save data reset to Starter Kit.`.
+- `settings-room-backdrops` toggles the `Room backgrounds` switch (`role="switch"`, `aria-checked`, label `On` / `Off`), updating `body.substrata-backdrops-off` / `body.substrata-backdrops-on` and persisting `rogueBlade_roomBackdrops` (under canonical `theme-substrata` / `rogueBlade_theme === 'substrata'`).
+- `settings-autoscrap` sets Auto-scrap conversion (`Off`, `25%`, `50%`, `75%`; tiers 0–3) in `rogueBlade_autoScrapTier`.
+- `settings-reset-save` requires two-step confirmation (`Reset save data` -> `Yes, erase everything`), wipes progression, and shows `Save data erased. You are back to the starter kit.`.
 
 ## How to get to it (user POV)
 
-- Choose `SETTINGS` in the sticky `TopBar` from any route.
+- Click the gear button (`aria-label="Settings"`) in the sticky `TopBar` from any route.
 
 ## Driving it with browser
 
@@ -18,13 +18,13 @@ Preconditions:
 
 - App is healthy at `http://127.0.0.1:4299/hub`.
 
-- **Open Settings.** Click `SETTINGS` in the `TopBar`. Route changes to `/settings` with heading `SYSTEM SETTINGS` and `ACTIVE THEME: SUBSTRATA`.
-- **Toggle Room Backdrops.** Click `ROOM BACKDROPS: ON`. Button reads `ROOM BACKDROPS: OFF`, `document.body.classList.contains('substrata-backdrops-off')` is `true`, and `localStorage.getItem('rogueBlade_roomBackdrops') === 'false'`. Click again to restore `ROOM BACKDROPS: ON`.
-- **Set Auto-Scrap.** Click `TIER II (50%)`. Confirm `localStorage.getItem('rogueBlade_autoScrapTier') === '2'`.
-- **Reset save data.** Click `RESET SAVE DATA`, then click `CONFIRM FULL RESET`. Status message `Save data reset to Starter Kit.` appears and TopBar resets to `CR: 0`, `PLY: 0`, `SCR: 0`.
-- **Confirm persistence.** Reload `/settings` and verify `rogueBlade_saveVersion` is set and career Victories/Defeats read `0`.
+- **Open Settings.** Click the `Settings` gear in the `TopBar`. Route changes to `/settings` with heading `Settings`.
+- **Toggle room backgrounds.** Click the `Room backgrounds` switch (`On`). It reads `Off` with `aria-checked="false"`, `document.body.classList.contains('substrata-backdrops-off')` is `true`, and `localStorage.getItem('rogueBlade_roomBackdrops') === 'false'`. Click again to restore `On`.
+- **Set Auto-scrap.** Click `50%`. Confirm `localStorage.getItem('rogueBlade_autoScrapTier') === '2'`.
+- **Reset save data.** Click `Reset save data`, then click `Yes, erase everything`. Status message `Save data erased. You are back to the starter kit.` appears and the TopBar resources reset to `0`.
+- **Confirm persistence.** Reload `/settings` and verify `rogueBlade_saveVersion` is set and `Missions won` / `Missions lost` read `0`.
 
 ## Gotchas
 
-- Clicking `RESET SAVE DATA` only reveals `CONFIRM FULL RESET` and `CANCEL`; clicking `CANCEL` aborts without wiping data.
+- Clicking `Reset save data` only reveals `Yes, erase everything` and `Cancel`; clicking `Cancel` aborts without wiping data.
 - `theme-substrata` with Room Backdrops `ON` (`rogueBlade_roomBackdrops !== 'false'`) is the canonical default on a fresh save.

@@ -1,79 +1,93 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  AVAILABILITY_PRESENTATION,
+  resolveResearchAvailability,
+  STATUS_TONE_BADGE_CLASSES,
+} from '../models/availability.model';
 import { PlayerResources } from '../models/player-model';
 import { ResearchProject } from '../models/research-model';
 
+interface CostLine {
+  readonly name: string;
+  readonly have: number;
+  readonly need: number;
+}
+
 /**
- * Reusable research blueprint card for GenesisChamber, supporting standard
- * hardware blueprints, Drone Bay 2-5 unlocks, and Semi-AI modules.
+ * Research blueprint card for the Genesis Chamber (hardware blueprints, Drone Bay 2-5 unlocks,
+ * Semi-AI modules). Every visual state comes from the shared availability vocabulary so the
+ * badge, cost colors, and button always agree.
  */
 @Component({
   selector: 'app-research-project-card',
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div [attr.data-testid]="'research-card-' + project().id"
-         class="sx-well p-4 flex flex-col gap-3 h-full"
-         [ngClass]="{
-           'border-emerald-500/70 bg-emerald-950/20': project().isCompleted,
-           'border-cyan-400 bg-cyan-950/30 shadow-[inset_0_0_24px_rgba(34,211,238,0.18)]': project().isStarted,
-           'border-teal-700/70 bg-black/65 hover:border-teal-500/80': !project().isStarted && !project().isCompleted && prereqsMet(),
-           'border-gray-800 bg-black/45 opacity-60': !project().isCompleted && !prereqsMet()
-         }">
-      <div class="flex justify-between items-center gap-2">
-        <span class="sx-chip text-[10px]"
-              [ngClass]="project().isCompleted ? 'border-emerald-500 text-emerald-300' : 'border-teal-600 text-teal-300'">
-          {{ project().isCompleted ? 'UNLOCKED' : (project().unlockedBayNumber ? 'BAY ' + project().unlockedBayNumber : project().category) }}
-        </span>
-        <span class="sx-chip sx-readout border-cyan-800/60 bg-black/50 text-cyan-400">{{ project().timeToCompleteSeconds }}s</span>
-      </div>
-
-      <div>
-        <h3 class="text-sm font-bold text-white uppercase tracking-wider">{{ project().name }}</h3>
-        <p class="text-xs text-gray-300/85 leading-relaxed mt-1">{{ project().description }}</p>
+    <article [attr.data-testid]="'research-card-' + project().id"
+             [attr.data-state]="state()"
+             class="py-3.5 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_14rem_8.5rem] gap-x-5 gap-y-2.5 md:items-center border-b border-white/10 last:border-b-0"
+             [class.opacity-70]="state() === 'locked'">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h3 class="font-semibold text-white">{{ project().name }}</h3>
+          <span class="sx-chip" [ngClass]="badgeClasses()">{{ presentation().label }}</span>
+        </div>
+        <p class="mt-0.5 text-sm text-slate-300 line-clamp-2">{{ project().description }}</p>
         @if (statLine(); as stats) {
-          <p class="sx-readout text-[11px] text-cyan-300 mt-1.5">{{ stats }}</p>
+          <p class="sx-readout mt-0.5 text-xs text-cyan-300">{{ stats }}</p>
+        }
+        @if (state() === 'locked') {
+          <p class="mt-0.5 text-sm text-slate-400">Requires {{ prereqLabels() }}</p>
         }
       </div>
 
-      @if (!prereqsMet() && !project().isCompleted) {
-        <p class="text-xs text-amber-300 border-l-2 border-amber-500/60 pl-2">
-          Requires: {{ prereqLabels() }}
-        </p>
+      @switch (state()) {
+        @case ('in-progress') {
+          <div class="md:col-span-2 space-y-1">
+            <div class="flex justify-between text-sm text-cyan-200">
+              <span>Researching…</span>
+              <span class="sx-readout">{{ project().progressPercent.toFixed(0) }}%</span>
+            </div>
+            <div class="sx-meter sx-accent-cyan h-2">
+              <div class="h-full bg-cyan-400 transition-[width] duration-300" [style.width.%]="project().progressPercent"></div>
+            </div>
+          </div>
+        }
+        @case ('done') {
+          <p class="md:col-span-2 md:text-right text-sm text-emerald-300">
+            {{ project().unlockedBayNumber ? 'Bay ready in the Workshop' : 'Find it in the Workshop' }}
+          </p>
+        }
+        @default {
+          <dl class="grid grid-cols-3 gap-2 text-xs" [attr.aria-label]="'Cost, takes ' + project().timeToCompleteSeconds + ' seconds'">
+            @for (cost of costLines(); track cost.name) {
+              <div>
+                <dt class="text-slate-400">{{ cost.name }}</dt>
+                <dd class="sx-readout" [ngClass]="cost.have >= cost.need ? 'text-slate-100' : 'text-rose-300'">
+                  {{ cost.have }}<span class="text-slate-500">/{{ cost.need }}</span>
+                </dd>
+              </div>
+            }
+          </dl>
+          @if (presentation().actionable) {
+            <button type="button"
+                    (click)="decode.emit(project().id)"
+                    [disabled]="decoderBusy()"
+                    [title]="decoderBusy() ? 'Another project is researching' : 'Takes ' + project().timeToCompleteSeconds + 's'"
+                    class="sx-btn min-h-[44px] px-4 text-sm font-semibold border
+                           enabled:bg-emerald-500 enabled:text-black enabled:border-emerald-400 enabled:hover:bg-emerald-400
+                           disabled:text-slate-400 disabled:border-slate-700 disabled:cursor-not-allowed">
+              {{ decoderBusy() ? 'Slot busy' : 'Start · ' + project().timeToCompleteSeconds + 's' }}
+            </button>
+          } @else {
+            <p class="text-xs text-slate-400 md:text-right">Takes {{ project().timeToCompleteSeconds }}s</p>
+          }
+        }
       }
-
-      <div class="mt-auto pt-3 bg-[linear-gradient(90deg,rgba(45,212,191,0.35),transparent)] bg-[length:100%_1px] bg-top bg-no-repeat">
-        @if (!project().isCompleted && !project().isStarted) {
-          <div class="grid grid-cols-3 gap-2 mb-3 text-[11px] text-center sx-readout">
-            <div class="bg-black/40 py-1 border border-white/5" [ngClass]="resources().polymer >= project().costPolymer ? 'text-cyan-300' : 'text-rose-400'">
-              PLY {{ project().costPolymer }}
-            </div>
-            <div class="bg-black/40 py-1 border border-white/5" [ngClass]="resources().scrap >= project().costScrap ? 'text-orange-300' : 'text-rose-400'">
-              SCR {{ project().costScrap }}
-            </div>
-            <div class="bg-black/40 py-1 border border-white/5" [ngClass]="resources().credits >= project().costCredits ? 'text-amber-300' : 'text-rose-400'">
-              CR {{ project().costCredits }}
-            </div>
-          </div>
-          <button type="button"
-                  (click)="decode.emit(project().id)"
-                  [disabled]="!prereqsMet() || !canAfford() || decoderBusy()"
-                  class="sx-btn w-full py-2.5 bg-teal-950/60 border border-teal-400 text-teal-200 uppercase text-xs font-bold hover:bg-teal-400 hover:text-black disabled:opacity-40 disabled:cursor-not-allowed min-h-[40px]">
-            {{ !prereqsMet() ? 'PREREQUISITE LOCKED' : decoderBusy() ? 'DECODER BUSY' : 'DECODE BLUEPRINT' }}
-          </button>
-        } @else if (project().isStarted) {
-          <div class="text-center py-2 text-cyan-300 text-xs font-bold uppercase animate-pulse">
-            Decoding ({{ project().progressPercent.toFixed(0) }}%)...
-          </div>
-        } @else {
-          <div class="sx-well sx-accent-emerald text-center py-2 text-emerald-300 text-xs font-bold uppercase tracking-wider border-emerald-700/60 bg-emerald-950/30">
-            {{ project().unlockedBayNumber ? 'Drone Bay Online' : 'Available in Workshop' }}
-          </div>
-        }
-      </div>
-    </div>
+    </article>
   `,
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ResearchProjectCard {
   project = input.required<ResearchProject>();
@@ -85,4 +99,27 @@ export class ResearchProjectCard {
   statLine = input<string | null>(null);
 
   decode = output<string>();
+
+  readonly state = computed(() =>
+    resolveResearchAvailability({
+      isCompleted: this.project().isCompleted,
+      isStarted: this.project().isStarted,
+      prerequisitesMet: this.prereqsMet(),
+      canAfford: this.canAfford(),
+    }),
+  );
+
+  readonly presentation = computed(() => AVAILABILITY_PRESENTATION[this.state()]);
+  readonly badgeClasses = computed(() => STATUS_TONE_BADGE_CLASSES[this.presentation().tone]);
+
+  /** Costs as "have / need" so the player sees the shortfall, not just the price. */
+  readonly costLines = computed<CostLine[]>(() => {
+    const resources = this.resources();
+    const project = this.project();
+    return [
+      { name: 'Polymer', have: resources.polymer, need: project.costPolymer },
+      { name: 'Scrap', have: resources.scrap, need: project.costScrap },
+      { name: 'Credits', have: resources.credits, need: project.costCredits },
+    ];
+  });
 }

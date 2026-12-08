@@ -18,14 +18,14 @@ import { getBayNumber } from '../utils/squad-link.utils';
   standalone: true,
   imports: [CommonModule, RouterLink, CombatArenaComponent, CombatTelemetryPanel],
   template: `
-    <div class="min-h-screen bg-black text-green-400 font-mono p-4 sm:p-6">
+    <div class="min-h-screen bg-black text-green-400 p-4 sm:p-6">
       <div class="max-w-7xl mx-auto space-y-5">
         <!-- War Room Header & Pure Auto-Battler Controls -->
         <header class="border-b border-green-900 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-3">
             <a routerLink="/hub"
                class="text-green-400 border border-green-800 hover:bg-green-900/40 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
-              &lt; HUB
+              &lt; Base
             </a>
             <div>
               <h1 class="text-lg sm:text-xl font-black uppercase text-red-400">
@@ -35,7 +35,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
                 <span>{{ mission()?.difficulty }} | Elapsed: {{ formatTime(combatStore.timeElapsed()) }}</span>
                 @if (combatStore.isOverdriveActive()) {
                   <span data-testid="overdrive-badge"
-                        class="px-1.5 py-0.5 text-[10px] font-black uppercase border border-red-500 bg-red-950/60 text-red-300 animate-pulse">
+                        class="px-1.5 py-0.5 text-xs font-black uppercase border border-red-500 bg-red-950/60 text-red-300 animate-pulse">
                     OVERDRIVE {{ combatStore.overdriveDamageMult().toFixed(2) }}X // NO SH REGEN
                   </span>
                 } @else {
@@ -81,9 +81,9 @@ import { getBayNumber } from '../utils/squad-link.utils';
                    [ngClass]="result.success ? 'border-green-500 bg-green-950/25' : 'border-red-500 bg-red-950/25'">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
               <div>
-                <h2 class="text-xl font-black uppercase"
+                <h2 class="text-xl font-bold"
                     [ngClass]="result.success ? 'text-green-400' : 'text-red-400'">
-                  {{ result.success ? 'STRIKE VICTORY // TARGET NEUTRALIZED' : 'STRIKE FAILED // EMERGENCY SALVAGE' }}
+                  {{ result.success ? 'Mission complete' : 'Mission failed: emergency salvage recovered' }}
                 </h2>
                 <p class="text-xs text-gray-300">
                   Target: {{ result.enemyName }} | Duration: {{ result.durationSeconds.toFixed(1) }}s | Squad Hull: {{ result.hullRemaining }} / {{ result.maxHull }} | Waves: {{ result.wavesCleared ?? 0 }}/{{ result.totalWaves ?? 1 }}
@@ -119,12 +119,12 @@ import { getBayNumber } from '../utils/squad-link.utils';
                 @for (outcome of result.droneOutcomes; track outcome.id; let idx = $index) {
                   <div data-testid="outcome-row"
                        class="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 items-center text-xs">
-                    <span class="px-1.5 py-0.5 text-[10px] font-bold border border-cyan-800 text-cyan-300">
+                    <span class="px-1.5 py-0.5 text-xs font-bold border border-cyan-800 text-cyan-300">
                       B{{ getBayNum(outcome.id, idx) }}
                     </span>
                     <div class="flex items-center gap-1.5 min-w-0">
                       <span class="font-bold text-white truncate">{{ outcome.name }}</span>
-                      <span class="text-[10px] px-1 border border-white/20 text-gray-300 shrink-0">
+                      <span class="text-xs px-1 border border-white/20 text-gray-300 shrink-0">
                         {{ roleShortLabel[outcome.squadRole] }}
                       </span>
                     </div>
@@ -143,16 +143,16 @@ import { getBayNumber } from '../utils/squad-link.utils';
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               <button (click)="finalize('/liberation')"
-                      class="py-3 px-4 bg-red-900/40 border border-red-500 text-red-200 hover:bg-red-800/60 font-bold text-xs uppercase tracking-wider min-h-[44px]">
-                NEW CONTRACT
+                      class="py-3 px-4 bg-red-900/40 border border-red-500 text-red-200 hover:bg-red-800/60 font-semibold text-sm min-h-[44px]">
+                Next mission
               </button>
               <button (click)="finalize('/genesis')"
-                      class="py-3 px-4 bg-purple-900/40 border border-purple-500 text-purple-200 hover:bg-purple-800/60 font-bold text-xs uppercase tracking-wider min-h-[44px]">
-                GENESIS RESEARCH
+                      class="py-3 px-4 bg-purple-900/40 border border-purple-500 text-purple-200 hover:bg-purple-800/60 font-semibold text-sm min-h-[44px]">
+                Research
               </button>
               <button (click)="finalize('/hardware')"
-                      class="py-3 px-4 bg-blue-900/40 border border-blue-500 text-blue-200 hover:bg-blue-800/60 font-bold text-xs uppercase tracking-wider min-h-[44px]">
-                WORKSHOP
+                      class="py-3 px-4 bg-blue-900/40 border border-blue-500 text-blue-200 hover:bg-blue-800/60 font-semibold text-sm min-h-[44px]">
+                Workshop
               </button>
             </div>
           </section>

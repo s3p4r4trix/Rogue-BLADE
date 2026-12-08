@@ -55,9 +55,9 @@ Drive the running app with Antigravity's `browser` subagent (`Model: "flash"`). 
 
 - **Entry URL:** `http://127.0.0.1:4299/hub`
 - **Routes:** `/hub`, `/hardware`, `/routine`, `/genesis`, `/liberation`, `/strike-report`, `/settings`
-- **Stable Handles:** Prefer visible route links (`> ROGUE OS`, `> HARDWARE WORKSHOP`, `> GENESIS CHAMBER`, `> LIBERATION STRIKE`, `SETTINGS`, `< BACK_TO_HUB`), button labels (`[ DEPLOY STRIKE ]`, `RETREAT`, `PAUSE`, `RESUME`, `SPEED: 1X`, `OVERLAYS: OFF`, `UPLOAD GAMBITS`, `DECODE BLUEPRINT`, `RESET SAVE DATA`, `CONFIRM FULL RESET`), and form labels (`Chassis Form Design`, `Engine`, `Hull Plate`, `Blade Edge`, `Energy Cell`, `Reactor`, `Processor`, `Sensor Array`, `Shield Generator`, `IF Condition`, `THEN Action`).
+- **Stable Handles:** Prefer the room navigation (top bar on desktop, bottom tab bar `data-testid="room-tab-bar"` on phones: `Base`, `Workshop`, `Gambits`, `Research`, `Missions`) and the `Settings` gear, button labels (`Deploy to <contract>` / `data-testid="deploy-strike"`, `RETREAT`, `PAUSE`, `RESUME`, `SPEED: 1X`, `OVERLAYS: OFF`, `Start · Ns`, `+ Add rule`, `Reset save data`, `Yes, erase everything`), and form labels (`Drone name`, `AI module`, `Engine`, `Hull`, `Blade`, `Energy Cell`, `Reactor`, `Processor`, `Sensor`, `Shield`, `If`, `Then`).
 - **Viewports:** Test at mobile `375x812` (`document.documentElement.scrollWidth <= window.innerWidth`) and desktop `1280x800` as required by the feature recipe.
-- **State Reset:** To start from a clean starter kit (`CR: 0`, `PLY: 0`, `SCR: 0`), run `localStorage.clear(); location.reload();` in the browser or click `SETTINGS` -> `RESET SAVE DATA` -> `CONFIRM FULL RESET`.
+- **State Reset:** To start from a clean starter kit (`CR: 0`, `PLY: 0`, `SCR: 0`), run `localStorage.clear(); location.reload();` in the browser or click the `Settings` gear -> `Reset save data` -> `Yes, erase everything`.
 
 ## Evidence
 

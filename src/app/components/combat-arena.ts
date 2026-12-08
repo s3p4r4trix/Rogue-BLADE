@@ -44,7 +44,7 @@ interface GambitPop {
     <div class="w-full max-w-[640px] mx-auto bg-gray-900/95 p-3 sm:p-4 rounded-xl border border-gray-700 shadow-2xl">
       <div class="flex justify-between items-center gap-2 mb-3">
         <div class="min-w-0">
-          <h2 class="text-cyan-400 font-bold text-sm sm:text-base tracking-wider uppercase truncate">
+          <h2 class="text-cyan-400 font-bold text-sm sm:text-base tracking-wide uppercase truncate">
             {{ mission()?.targetName || 'Tactical Arena' }}
           </h2>
           <p class="text-xs text-cyan-600 font-mono">
@@ -81,7 +81,7 @@ interface GambitPop {
           <div data-testid="arena-wave-banner"
                class="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 flex justify-center">
             <div class="bg-black/85 border border-cyan-400/80 px-4 py-2 text-center shadow-lg">
-              <div class="text-xs sm:text-sm font-mono font-black tracking-widest uppercase text-cyan-300">
+              <div class="text-xs sm:text-sm font-mono font-black tracking-wide uppercase text-cyan-300">
                 {{ banner }}
               </div>
             </div>
@@ -91,7 +91,7 @@ interface GambitPop {
         <!-- Brief Projected Gambit Trigger Pops -->
         @for (pop of gambitPops(); track pop.id) {
           <div data-testid="gambit-pop"
-               class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 bg-black/80 border border-cyan-400/70 text-[10px] font-mono font-bold text-cyan-200 uppercase whitespace-nowrap"
+               class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 bg-black/80 border border-cyan-400/70 text-xs font-mono font-bold text-cyan-200 uppercase whitespace-nowrap"
                [style.left.%]="pop.xPct"
                [style.top.%]="pop.yPct"
                [style.opacity]="pop.remaining / pop.duration">

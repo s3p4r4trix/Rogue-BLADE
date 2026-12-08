@@ -49,18 +49,18 @@ import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from 
       @if (!webglReady()) {
         <div data-testid="turntable-fallback"
              class="absolute inset-0 flex flex-col items-center justify-center text-center px-3 pointer-events-none">
-          <div class="text-xs font-bold uppercase tracking-widest"
+          <div class="text-xs font-bold uppercase tracking-wide"
                [ngClass]="mode() === 'hologram' ? 'text-emerald-300' : 'text-cyan-300'">
             {{ shuriken()?.formDesign?.name || 'SHURIKEN' }} {{ mode() === 'hologram' ? 'WIREFRAME' : 'CHASSIS' }}
           </div>
-          <div class="text-[11px] mt-1"
+          <div class="text-xs mt-1"
                [ngClass]="mode() === 'hologram' ? 'text-emerald-400/80' : 'text-cyan-400/80'">
             {{ shuriken()?.hull?.name || 'Base Hull' }} // {{ shuriken()?.blade?.damageType || 'SLASHING' }}
           </div>
         </div>
       }
 
-      <div class="pointer-events-none absolute top-2 left-2 flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+      <div class="pointer-events-none absolute top-2 left-2 flex flex-wrap items-center gap-1.5 text-xs font-mono">
         <span data-testid="turntable-form-badge"
               class="px-1.5 py-0.5 bg-black/75 border uppercase font-bold"
               [ngClass]="mode() === 'hologram' ? 'border-emerald-500/70 text-emerald-300' : 'border-cyan-500/70 text-cyan-300'">
@@ -75,16 +75,11 @@ import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from 
             SHIELD
           </span>
         }
-        @if (mode() === 'hologram') {
-          <span class="px-1.5 py-0.5 bg-emerald-950/80 border border-emerald-400/70 text-emerald-300 uppercase font-bold">
-            WIREFRAME HUD
-          </span>
-        }
       </div>
 
-      <div class="pointer-events-none absolute bottom-2 right-2 text-[10px] font-mono uppercase bg-black/70 px-1.5 py-0.5 border"
+      <div class="pointer-events-none absolute bottom-2 right-2 text-xs bg-black/70 px-1.5 py-0.5 border"
            [ngClass]="mode() === 'hologram' ? 'text-emerald-400 border-emerald-800/60' : 'text-cyan-400 border-cyan-900/60'">
-        {{ mode() === 'hologram' ? 'TELEMETRY RIG // DRAG' : '3D LIVE STAGE // DRAG' }}
+        Drag to rotate
       </div>
     </div>
   `,

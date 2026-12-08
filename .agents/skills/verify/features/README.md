@@ -35,8 +35,8 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Liberation Strike & Combat Arena](./liberation-strike-combat.md) covers contract wave badges, squad pre-flight roles, live Three.js 3D Isometric Arena (`WAVE X/Y`, `SQUAD x/y`, `CAM: ISO / TOP`), compact `Squad Vitals`, `Squad Outcome` salvage, and TopBar resource updates.
-- [Hardware Workshop](./hardware-workshop.md) covers Drone Bay 1–5 switching, Semi-AI and `SOLO`/`MASTER`/`SLAVE` links, drone renaming, component slot swapping, live diagnostics recalculation, and reload persistence.
-- [Routine Compiler (Rogue OS)](./routine-compiler.md) covers Drone Bay switching, squad link controls, Gambit priority slot editing, reordering, capacity limits, System Console upload, and mobile tabs.
-- [Genesis Chamber](./genesis-chamber.md) covers `SQUAD EXPANSION` (Drone Bays 2–5 & Semi-AI) and blueprint decoding, prerequisite gating, live progress completion, and Workshop sync.
-- [Settings & Save Data](./settings-and-save.md) covers theme switching, Auto-Scrap tiers, and full save reset to Starter Kit.
+- [Liberation Strike & Combat Arena](./liberation-strike-combat.md) covers the Missions room (contract radio cards, squad readiness with reasons, the phone deploy bar), the live Three.js 3D Isometric Arena (`WAVE X/Y`, `SQUAD x/y`, `CAM: ISO / TOP`), compact `Squad Vitals`, `Squad Outcome` salvage, and TopBar resource updates.
+- [Hardware Workshop](./hardware-workshop.md) covers Drone Bay 1–5 switching, AI module and `Solo`/`Master`/`Slave` roles, drone renaming, chassis and part swapping, the live `Stats` panel, and reload persistence.
+- [Routine Compiler (Gambits)](./routine-compiler.md) covers drone switching, If/Then rule editing, reordering, capacity limits, sensor warnings, and the collapsible phone reference.
+- [Genesis Chamber (Research)](./genesis-chamber.md) covers `Available` / `Locked` / `Done` filters, Drone Bays 2–5 & AI modules, blueprint research, prerequisite gating, live progress, and Workshop sync.
+- [Settings & Save Data](./settings-and-save.md) covers the room backgrounds switch, sound, Auto-scrap tiers, and full save reset to Starter Kit.

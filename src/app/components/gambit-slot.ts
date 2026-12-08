@@ -9,95 +9,85 @@ import { WorkshopStore } from '../services/workshop.store';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="sx-well p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
-         [ngClass]="isInvalid() ? 'border-rose-500 bg-rose-950/25 shadow-[inset_0_0_18px_rgba(244,63,94,0.18)]' : 'border-emerald-700/50 hover:border-emerald-500/70'">
+    <div class="sx-well p-3 grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-3 gap-y-3"
+         [ngClass]="isInvalid() ? 'border-rose-500/80 bg-rose-950/20' : 'border-emerald-700/50 hover:border-emerald-500/70'">
 
-      <!-- Priority Movement -->
-      <div class="flex sm:flex-col items-center justify-between sm:justify-center gap-1.5 sm:pr-3 sm:border-r border-emerald-800/50">
-        <button (click)="moveUp()"
-                [disabled]="index() === 0"
-                class="sx-btn px-2.5 py-1 border border-emerald-800/60 bg-black/50 text-emerald-300 hover:bg-emerald-950/60 hover:border-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed text-xs min-h-[36px] min-w-[36px]">
-          ▲
+      <!-- Priority: number plus move buttons -->
+      <div class="row-span-2 sm:row-span-1 flex flex-col items-center gap-1">
+        <button type="button" (click)="moveUp()" [disabled]="index() === 0"
+                [attr.aria-label]="'Move rule ' + routine().priority + ' up'"
+                class="sx-btn w-9 h-8 border border-emerald-800/60 bg-black/50 text-emerald-200 hover:border-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="w-4 h-4 mx-auto fill-none stroke-current" stroke-width="2"><path d="m6 15 6-6 6 6" /></svg>
         </button>
-        <span class="sx-chip sx-readout border-emerald-500/60 bg-emerald-950/60 text-emerald-200 text-[11px] px-2">P{{ routine().priority }}</span>
-        <button (click)="moveDown()"
-                [disabled]="isLast()"
-                class="sx-btn px-2.5 py-1 border border-emerald-800/60 bg-black/50 text-emerald-300 hover:bg-emerald-950/60 hover:border-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed text-xs min-h-[36px] min-w-[36px]">
-          ▼
+        <span class="sx-readout text-lg text-white" [attr.aria-label]="'Priority ' + routine().priority">{{ routine().priority }}</span>
+        <button type="button" (click)="moveDown()" [disabled]="isLast()"
+                [attr.aria-label]="'Move rule ' + routine().priority + ' down'"
+                class="sx-btn w-9 h-8 border border-emerald-800/60 bg-black/50 text-emerald-200 hover:border-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="w-4 h-4 mx-auto fill-none stroke-current" stroke-width="2"><path d="m6 9 6 6 6-6" /></svg>
         </button>
       </div>
 
-      <!-- Trigger Select -->
-      <div class="flex-1 flex flex-col gap-1">
-        <div class="flex justify-between items-center">
-          <label class="sx-label font-bold"
-                 [ngClass]="isInvalid() ? 'text-rose-400' : 'text-emerald-300'">
-            IF Condition
-          </label>
-          @if (routine().trigger) {
-            <button (click)="showTriggerInfo()" class="sx-label text-cyan-300/90 underline underline-offset-2 hover:text-cyan-200 transition-colors">
-              Info
-            </button>
-          }
-        </div>
-        <select class="cyber-native-select text-emerald-100"
+      <!-- IF -->
+      <div class="min-w-0 space-y-1">
+        <label [for]="'trigger-' + index()" class="sx-label block text-cyan-300">If</label>
+        <select [id]="'trigger-' + index()"
+                class="cyber-native-select text-white"
                 [value]="routine().trigger?.value || ''"
                 (change)="onNativeTriggerChange($event)"
                 (focus)="showTriggerInfo()">
-          <option value="" disabled [selected]="!routine().trigger?.value">-- Select Trigger --</option>
+          <option value="" disabled [selected]="!routine().trigger?.value">Choose a condition…</option>
           @for (opt of triggerOptions(); track opt.value) {
             <option [value]="opt.value"
                     [disabled]="opt.disabled"
                     [selected]="opt.value === (routine().trigger?.value || '')">
-              {{ opt.label }}{{ opt.disabled ? ' [IN USE]' : '' }}
+              {{ opt.label }}{{ opt.disabled ? ' (in use)' : '' }}
             </option>
           }
         </select>
+        @if (routine().trigger?.description; as description) {
+          <p class="text-xs text-slate-400 line-clamp-2">{{ description }}</p>
+        }
       </div>
 
-      <!-- Action Select -->
-      <div class="flex-1 flex flex-col gap-1">
-        <div class="flex justify-between items-center">
-          <label class="sx-label font-bold"
-                 [ngClass]="isInvalid() ? 'text-rose-400' : 'text-amber-300'">
-            THEN Action
-          </label>
-          @if (routine().action) {
-            <button (click)="showActionInfo()" class="sx-label text-amber-300/90 underline underline-offset-2 hover:text-amber-200 transition-colors">
-              Info
-            </button>
-          }
-        </div>
-        <select class="cyber-native-select text-emerald-100"
+      <!-- THEN -->
+      <div class="min-w-0 space-y-1 col-start-2 sm:col-start-auto">
+        <label [for]="'action-' + index()" class="sx-label block text-amber-300">Then</label>
+        <select [id]="'action-' + index()"
+                class="cyber-native-select text-white"
                 [value]="routine().action?.value || ''"
                 (change)="onNativeActionChange($event)"
                 (focus)="showActionInfo()">
-          <option value="" disabled [selected]="!routine().action?.value">-- Select Action --</option>
+          <option value="" disabled [selected]="!routine().action?.value">Choose an action…</option>
           @for (opt of actionOptions(); track opt.value) {
-            <option [value]="opt.value"
-                    [selected]="opt.value === (routine().action?.value || '')">
+            <option [value]="opt.value" [selected]="opt.value === (routine().action?.value || '')">
               {{ opt.label }}
             </option>
           }
         </select>
+        @if (routine().action?.description; as description) {
+          <p class="text-xs text-slate-400 line-clamp-2">{{ description }}</p>
+        }
       </div>
 
-      <!-- Slot Controls -->
-      <div class="flex sm:flex-col items-center justify-end gap-2 sm:border-l sm:border-emerald-800/50 sm:pl-3">
-        @if (isInvalid()) {
-          <span class="sx-chip bg-rose-600 border-rose-300 text-white animate-pulse">HW FAIL</span>
-        }
-        <div class="flex sm:flex-col gap-2">
-          <button class="sx-btn px-2.5 py-1.5 border border-emerald-800/70 bg-black/50 text-emerald-200 hover:text-amber-300 hover:border-amber-500/70 text-xs font-bold min-h-[36px]"
-                  (click)="clearSlot()">
-            CLR
-          </button>
-          <button class="sx-btn px-2.5 py-1.5 border border-emerald-800/70 bg-black/50 text-emerald-200 hover:text-rose-400 hover:border-rose-500/70 text-xs font-bold min-h-[36px]"
-                  (click)="removeSlot()">
-            DEL
-          </button>
-        </div>
+      <!-- Clear / remove -->
+      <div class="col-span-2 sm:col-span-1 flex sm:flex-col justify-end gap-2">
+        <button type="button" (click)="clearSlot()"
+                [attr.aria-label]="'Clear rule ' + routine().priority"
+                class="sx-btn min-h-[36px] px-3 border border-emerald-800/70 bg-black/50 text-slate-200 hover:border-amber-500/70 hover:text-amber-200 text-sm">
+          Clear
+        </button>
+        <button type="button" (click)="removeSlot()"
+                [attr.aria-label]="'Remove rule ' + routine().priority"
+                class="sx-btn min-h-[36px] px-3 border border-emerald-800/70 bg-black/50 text-slate-200 hover:border-rose-500/70 hover:text-rose-200 text-sm">
+          Remove
+        </button>
       </div>
+
+      @if (isInvalid()) {
+        <p class="col-span-full text-sm text-rose-200 border-l-2 border-rose-500 pl-2">
+          Needs the {{ routine().trigger?.requiredSensor }} sensor. Equip it in the Workshop or this rule is skipped.
+        </p>
+      }
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush

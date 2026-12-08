@@ -1,12 +1,13 @@
 import { AIState, ActiveGambitState, SquadRole } from '../models/combat-model';
 
 /**
- * Compact 4-character role chips for mobile-first cards, bay tabs, and telemetry rows.
+ * Player-facing role names for chips, bay tabs, and telemetry rows. Whole words, not
+ * abbreviations: the longest ("Master") still fits a 375px five-column bay tab.
  */
 export const SQUAD_ROLE_SHORT_LABEL: Record<SquadRole, string> = {
-  SOLO: 'SOLO',
-  MASTER: 'MSTR',
-  SLAVE: 'SLV'
+  SOLO: 'Solo',
+  MASTER: 'Master',
+  SLAVE: 'Slave'
 };
 
 /**

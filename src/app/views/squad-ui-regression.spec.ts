@@ -190,13 +190,16 @@ describe('Milestone 2.6 Substrata UI regressions', () => {
     fixture.detectChanges();
 
     const toggle = fixture.nativeElement.querySelector('[data-testid="room-backdrops-toggle"]') as HTMLButtonElement;
-    expect(toggle.textContent).toContain('ROOM BACKDROPS: ON');
+    expect(toggle.getAttribute('role')).toBe('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(toggle.textContent).toContain('On');
     expect(document.body.classList.contains('theme-substrata')).toBe(true);
 
     toggle.click();
     fixture.detectChanges();
     expect(playerStore.roomBackdropsEnabled()).toBe(false);
-    expect(toggle.textContent).toContain('ROOM BACKDROPS: OFF');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(toggle.textContent).toContain('Off');
     expect(document.body.classList.contains('substrata-backdrops-off')).toBe(true);
   });
 

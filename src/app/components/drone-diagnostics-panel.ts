@@ -1,171 +1,78 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { Shuriken } from '../models/hardware-model';
 import { ComputedShurikenStats } from '../services/shuriken-stats.service';
 
+interface StatRow {
+  readonly label: string;
+  readonly value: string;
+  /** Optional text color class for values that signal a problem or a highlight. */
+  readonly tone?: string;
+}
+
+interface StatGroup {
+  readonly title: string;
+  readonly rows: StatRow[];
+}
+
+/**
+ * Read-only stat sheet for the active drone, shown beside the part pickers in the Workshop.
+ * WHY a row table: the previous four nested stat boxes with "01 // SURVIVAL" headings forced
+ * players to hunt across a grid; one labeled list reads top to bottom on any screen width.
+ */
 @Component({
   selector: 'app-drone-diagnostics-panel',
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div data-testid="drone-diagnostics-hud"
-         class="relative substrata-panel sx-accent-cyan border border-cyan-500/45 p-4 sm:p-5 space-y-4 overflow-hidden">
-      <!-- Schematic Corner Reticles -->
-      <span class="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-cyan-400"></span>
-      <span class="pointer-events-none absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-cyan-400"></span>
-
+    <section data-testid="drone-diagnostics-hud"
+             aria-labelledby="drone-stats-heading"
+             class="substrata-panel sx-accent-cyan border border-cyan-500/40 p-4 sm:p-5 space-y-4">
       <div class="sx-divider flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full"
-                [ngClass]="stats().isDeployable ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'"></span>
-          <h3 class="text-cyan-300 font-bold uppercase tracking-[0.18em] text-xs sm:text-sm">
-            OVERHEAD SCHEMATIC // SYSTEM DIAGNOSTICS
-          </h3>
-        </div>
-        <span class="sx-chip text-[11px]"
+        <h2 id="drone-stats-heading" class="sx-title text-sm text-cyan-300">Stats</h2>
+        <span class="sx-chip"
               [ngClass]="stats().isDeployable
-                ? 'border-emerald-500/60 bg-emerald-950/50 text-emerald-300'
-                : 'border-rose-500/60 bg-rose-950/50 text-rose-300'">
-          {{ stats().isDeployable ? 'FLIGHT READY' : 'INVALID BUILD' }}
+                ? 'border-emerald-500/70 bg-emerald-950/50 text-emerald-300'
+                : 'border-rose-500/70 bg-rose-950/50 text-rose-300'">
+          {{ stats().isDeployable ? 'Flight ready' : 'Cannot deploy' }}
         </span>
       </div>
 
       @if (!stats().isDeployable) {
-        <div class="sx-well sx-accent-rose p-3 border-rose-600/70 bg-rose-950/40 text-xs text-rose-200 space-y-1">
+        <ul class="border-l-2 border-rose-500 pl-3 text-sm text-rose-200 space-y-1">
           @for (err of stats().validationErrors; track err) {
-            <div>! {{ err }}</div>
+            <li>{{ err }}</li>
           }
+        </ul>
+      }
+
+      @for (group of statGroups(); track group.title) {
+        <div>
+          <h3 class="sx-label text-cyan-300/90 mb-1.5">{{ group.title }}</h3>
+          <dl class="text-sm divide-y divide-white/5">
+            @for (row of group.rows; track row.label) {
+              <div class="flex justify-between items-baseline gap-3 py-1">
+                <dt class="text-slate-300">{{ row.label }}</dt>
+                <dd class="sx-readout text-right" [ngClass]="row.tone ?? 'text-white'">{{ row.value }}</dd>
+              </div>
+            }
+          </dl>
         </div>
       }
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-        <!-- Survival & Defense -->
-        <div class="sx-well p-3 space-y-2">
-          <div class="text-cyan-300 sx-label sx-divider pb-1.5 font-bold">
-            01 // Survival
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Hull HP</span>
-            <span class="sx-readout text-right text-white">{{ stats().maxHp }} HP</span>
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Shields</span>
-            <span class="sx-readout text-right text-cyan-300">
-              {{ stats().maxShields }} SH (+{{ stats().shieldRegenRate }} SH/s)
-            </span>
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Armor</span>
-            <span class="sx-readout text-right text-white">-{{ stats().armorValue }} DMG</span>
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Evasion / Stealth</span>
-            <span class="sx-readout text-right text-white">
-              {{ (stats().evasionRate * 100).toFixed(0) }}% / {{ stats().stealthValue }} STL
-            </span>
-          </div>
+      <div>
+        <div class="flex justify-between text-xs text-slate-400 mb-1">
+          <span>Thrust left after weight</span>
+          <span class="sx-readout" [ngClass]="thrustEfficiencyPercent() <= 0 ? 'text-rose-300' : 'text-cyan-300'">{{ thrustEfficiencyPercent() }}%</span>
         </div>
-
-        <!-- Mobility & Mass -->
-        <div class="sx-well p-3 space-y-2">
-          <div class="text-cyan-300 sx-label sx-divider pb-1.5 font-bold">
-            02 // Mobility
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Top Speed</span>
-            <span class="sx-readout text-right text-white">{{ stats().topSpeed }} u/s</span>
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Effective Accel</span>
-            <span class="sx-readout text-right text-white">{{ effectiveAcceleration() }} u/s²</span>
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Total Mass</span>
-            <span class="sx-readout text-right"
-                  [ngClass]="stats().weight > maxWeight ? 'text-rose-400' : 'text-emerald-300'">
-              {{ stats().weight }} kg
-            </span>
-          </div>
-          <div class="flex justify-between items-baseline gap-3 text-[11px]">
-            <span class="text-emerald-100/45 shrink-0">Thrust Efficiency</span>
-            <span class="sx-readout font-mono"
-                  [ngClass]="thrustEfficiencyPercent() <= 0 ? 'text-rose-400' : 'text-cyan-300'">
-              {{ thrustEfficiencyPercent() }}%
-            </span>
-          </div>
-          <div class="sx-meter w-full h-2">
-            <div class="h-full transition-all duration-200"
-                 [ngClass]="stats().weight > maxWeight ? 'bg-rose-500' : 'bg-gradient-to-r from-emerald-400 to-cyan-400'"
-                 [style.width.%]="thrustEfficiencyPercent()"></div>
-          </div>
-        </div>
-
-        <!-- Offense & Energy -->
-        <div class="sx-well sx-accent-amber p-3 space-y-2">
-          <div class="text-amber-300 sx-label sx-divider pb-1.5 font-bold">
-            03 // Offense &amp; Energy
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Strike DMG</span>
-            <span class="sx-readout text-right text-amber-300">
-              {{ stats().baseDamage }} DMG ({{ stats().damageType }})
-            </span>
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Crit Chance / Mult</span>
-            <span class="sx-readout text-right text-white">
-              {{ (stats().critChance * 100).toFixed(0) }}% ({{ stats().critMultiplier }}x)
-            </span>
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Energy Pool</span>
-            <span class="sx-readout text-right text-cyan-300">{{ stats().maxEnergy }} EU</span>
-          </div>
-          <div class="flex justify-between items-baseline gap-3">
-            <span class="text-emerald-100/55 shrink-0">Net Energy</span>
-            <span class="sx-readout text-right"
-                  [ngClass]="netEnergyPerSec() >= 0 ? 'text-emerald-300' : 'text-amber-300'">
-              +{{ stats().energyRegen }} / -{{ stats().energyDrain }} EU/s ({{ netEnergyPerSec() >= 0 ? '+' : '' }}{{ netEnergyPerSec() }} EU/s)
-            </span>
-          </div>
-          @if (stats().bladeEnergyCost > 0) {
-            <div class="flex justify-between items-baseline gap-3">
-              <span class="text-emerald-100/55 shrink-0">Blade Hit Cost</span>
-              <span class="sx-readout text-right text-cyan-300">-{{ stats().bladeEnergyCost }} EU/hit</span>
-            </div>
-          }
-        </div>
-
-        <!-- Compute & Sensors -->
-        <div class="sx-well sx-accent-emerald p-3 space-y-2 sm:col-span-2 lg:col-span-3">
-          <div class="flex flex-wrap gap-x-6 gap-y-2 justify-between">
-            <div>
-              <span class="text-emerald-100/55 shrink-0">Gambit Slots:</span>
-              <span class="sx-readout text-right text-emerald-300 ml-1">{{ stats().routineCapacity }}</span>
-            </div>
-            <div>
-              <span class="text-emerald-100/55 shrink-0">Reaction Time:</span>
-              <span class="sx-readout text-right text-amber-300 ml-1">
-                {{ stats().effectiveReactionTime.toFixed(2) }}s
-              </span>
-            </div>
-            <div>
-              <span class="text-emerald-100/55 shrink-0">Sensor Range:</span>
-              <span class="sx-readout text-right text-cyan-300 ml-1">
-                {{ stats().sensorRange }}u{{ stats().canBypassObstacleLOS ? ' (Terahertz Wall-Lock)' : '' }}
-              </span>
-            </div>
-            <div>
-              <span class="text-emerald-100/55 shrink-0">Kills / Flight Time:</span>
-              <span class="sx-readout text-right text-white ml-1">
-                {{ shuriken().stats.enemiesKilled }} / {{ shuriken().stats.timeOnline }}s
-              </span>
-            </div>
-          </div>
+        <div class="sx-meter w-full h-2">
+          <div class="h-full transition-[width] duration-200"
+               [ngClass]="stats().weight > maxWeight ? 'bg-rose-500' : 'bg-cyan-400'"
+               [style.width.%]="thrustEfficiencyPercent()"></div>
         </div>
       </div>
-    </div>
+    </section>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -200,4 +107,69 @@ export class DroneDiagnosticsPanel {
   netEnergyPerSec(): number {
     return this.stats().energyRegen - this.stats().energyDrain;
   }
+
+  /** Groups every stat into labeled rows; formatting lives here so the template stays a loop. */
+  readonly statGroups = computed<StatGroup[]>(() => {
+    const stats = this.stats();
+    const netEnergy = this.netEnergyPerSec();
+    const offenseRows: StatRow[] = [
+      { label: 'Damage per hit', value: `${stats.baseDamage} ${stats.damageType.toLowerCase()}`, tone: 'text-amber-300' },
+      { label: 'Critical hits', value: `${(stats.critChance * 100).toFixed(0)}% for ${stats.critMultiplier}x` },
+    ];
+    if (stats.bladeEnergyCost > 0) {
+      offenseRows.push({ label: 'Energy per hit', value: `-${stats.bladeEnergyCost} EU` });
+    }
+    return [
+      {
+        title: 'Survival',
+        rows: [
+          { label: 'Hull', value: `${stats.maxHp} HP` },
+          { label: 'Shields', value: `${stats.maxShields} (+${stats.shieldRegenRate}/s)`, tone: 'text-cyan-300' },
+          { label: 'Armor', value: `blocks ${stats.armorValue} dmg` },
+          { label: 'Evasion', value: `${(stats.evasionRate * 100).toFixed(0)}%` },
+          { label: 'Stealth', value: `${stats.stealthValue}` },
+        ],
+      },
+      {
+        title: 'Movement',
+        rows: [
+          { label: 'Top speed', value: `${stats.topSpeed} u/s` },
+          { label: 'Acceleration', value: `${this.effectiveAcceleration()} u/s²` },
+          {
+            label: 'Weight',
+            value: `${stats.weight} kg`,
+            tone: stats.weight > this.maxWeight ? 'text-rose-300' : 'text-emerald-300',
+          },
+        ],
+      },
+      { title: 'Offense', rows: offenseRows },
+      {
+        title: 'Energy',
+        rows: [
+          { label: 'Capacity', value: `${stats.maxEnergy} EU`, tone: 'text-cyan-300' },
+          { label: 'Regen / drain', value: `+${stats.energyRegen} / -${stats.energyDrain} per s` },
+          {
+            label: 'Net per second',
+            value: `${netEnergy >= 0 ? '+' : ''}${netEnergy} EU`,
+            tone: netEnergy >= 0 ? 'text-emerald-300' : 'text-amber-300',
+          },
+        ],
+      },
+      {
+        title: 'Combat AI',
+        rows: [
+          { label: 'Gambit slots', value: `${stats.routineCapacity}` },
+          { label: 'Reaction time', value: `${stats.effectiveReactionTime.toFixed(2)}s` },
+          {
+            label: 'Sensor range',
+            value: `${stats.sensorRange}u${stats.canBypassObstacleLOS ? ' (sees through walls)' : ''}`,
+          },
+          {
+            label: 'Kills / time flown',
+            value: `${this.shuriken().stats.enemiesKilled} / ${this.shuriken().stats.timeOnline}s`,
+          },
+        ],
+      },
+    ];
+  });
 }

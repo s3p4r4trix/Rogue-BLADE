@@ -10,34 +10,33 @@ import { WorkshopStore } from '../services/workshop.store';
   imports: [CommonModule],
   template: `
     <div class="flex flex-col gap-4">
-      <div class="sx-divider flex justify-between items-center gap-2">
-        <h2 class="sx-title text-sm text-emerald-300">
-          System Reference
-        </h2>
-        <span class="sx-chip border-emerald-800/70 bg-black/60 text-emerald-500">SOLO MVP</span>
+      <div class="sx-divider">
+        <h2 class="sx-title text-sm text-emerald-300">Reference</h2>
+        <p class="mt-1 text-sm text-slate-400">Tap an item to read what it does.</p>
       </div>
 
       <input type="text"
              [value]="searchQuery()"
              (input)="onSearch($event)"
-             placeholder="Search triggers or actions..."
-             class="sx-well w-full bg-black/70 border-emerald-900/70 text-emerald-200 placeholder:text-emerald-700 py-2 px-3 text-xs font-mono tracking-wide focus:outline-none focus:border-emerald-400 min-h-[40px]">
+             aria-label="Search conditions and actions"
+             placeholder="Search conditions and actions"
+             class="sx-well w-full bg-black/70 border-emerald-900/70 text-white placeholder:text-slate-500 py-2 px-3 text-sm focus:outline-none focus:border-emerald-400 min-h-[44px]">
 
       @if (selectedTrigger(); as trig) {
         <div class="sx-well sx-accent-cyan p-3 bg-cyan-950/25 border-cyan-700/60 space-y-2">
           <div class="flex justify-between items-start gap-2">
-            <h3 class="text-sm font-bold text-cyan-300 uppercase">{{ trig.name }}</h3>
-            <button (click)="workshopStore.setInfoItem(null)" class="sx-label shrink-0 text-gray-400 hover:text-white transition-colors">
-              [Close]
+            <h3 class="font-semibold text-cyan-200">{{ trig.name }}</h3>
+            <button (click)="workshopStore.setInfoItem(null)" class="shrink-0 text-sm text-slate-400 hover:text-white transition-colors">
+              Close
             </button>
           </div>
-          <p class="text-xs text-gray-200">{{ trig.description }}</p>
+          <p class="text-sm text-slate-200">{{ trig.description }}</p>
           @if (trig.requiredSensor) {
-            <div class="text-xs font-bold"
-                 [ngClass]="hasRequiredSensor(trig) ? 'text-cyan-400' : 'text-red-400'">
-              Sensor Required: {{ trig.requiredSensor }}
-              ({{ hasRequiredSensor(trig) ? 'Equipped' : 'Missing' }})
-            </div>
+            <p class="text-sm"
+               [ngClass]="hasRequiredSensor(trig) ? 'text-cyan-300' : 'text-slate-400'">
+              Needs the {{ trig.requiredSensor }} sensor
+              ({{ hasRequiredSensor(trig) ? 'equipped' : 'not equipped' }}).
+            </p>
           }
         </div>
       }
@@ -46,12 +45,12 @@ import { WorkshopStore } from '../services/workshop.store';
         @let config = getActionConfig(act.id);
         <div class="sx-well sx-accent-amber p-3 bg-orange-950/25 border-orange-700/60 space-y-2">
           <div class="flex justify-between items-start gap-2">
-            <h3 class="text-sm font-bold text-orange-300 uppercase">{{ act.name }}</h3>
-            <button (click)="workshopStore.setInfoItem(null)" class="sx-label shrink-0 text-gray-400 hover:text-white transition-colors">
-              [Close]
+            <h3 class="font-semibold text-amber-200">{{ act.name }}</h3>
+            <button (click)="workshopStore.setInfoItem(null)" class="shrink-0 text-sm text-slate-400 hover:text-white transition-colors">
+              Close
             </button>
           </div>
-          <p class="text-xs text-gray-200">{{ act.description }}</p>
+          <p class="text-sm text-slate-200">{{ act.description }}</p>
           @if (config) {
             <div class="grid grid-cols-3 gap-2 text-xs pt-1">
               <div class="sx-well p-2 border-orange-900/50 text-center">
@@ -71,25 +70,26 @@ import { WorkshopStore } from '../services/workshop.store';
         </div>
       }
 
-      <div class="space-y-4 max-h-[420px] overflow-y-auto pr-1">
+      <div class="space-y-4 lg:max-h-[60vh] overflow-y-auto pr-1">
         @if (filteredTriggers().length > 0) {
           <section class="space-y-1.5">
-            <h4 class="sx-label font-bold text-cyan-400">
-              IF Conditions ({{ filteredTriggers().length }})
-            </h4>
+            <h3 class="sx-label text-cyan-300">
+              Conditions (IF) · {{ filteredTriggers().length }}
+            </h3>
             @for (trig of filteredTriggers(); track trig.id) {
               <button (click)="workshopStore.setInfoItem(trig)"
-                      class="sx-btn w-full text-left px-3 py-2 border text-xs font-bold uppercase tracking-wider flex justify-between items-center gap-2 min-h-[38px]"
+                      class="sx-btn w-full text-left px-3 py-2 border text-sm flex justify-between items-center gap-2 min-h-[40px]"
                       [ngClass]="
                         selectedItem()?.id === trig.id
                           ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 shadow-[inset_2px_0_0_rgb(34,211,238)]'
                           : hasRequiredSensor(trig)
-                            ? 'bg-black/50 border-cyan-900/40 text-cyan-400 hover:border-cyan-500'
-                            : 'bg-black/30 border-red-900/40 text-red-400/70'
+                            ? 'bg-black/50 border-cyan-900/40 text-cyan-100 hover:border-cyan-500'
+                            : 'bg-black/30 border-slate-800 text-slate-500'
                       ">
                 <span class="min-w-0 break-words">{{ trig.name }}</span>
-                <span class="sx-readout text-[10px] opacity-80 shrink-0">
-                  {{ !hasRequiredSensor(trig) ? 'LOCKED' : isTriggerUsed(trig) ? 'USED' : 'INFO' }}
+                <span class="text-xs shrink-0"
+                      [ngClass]="!hasRequiredSensor(trig) ? 'text-slate-500' : isTriggerUsed(trig) ? 'text-emerald-300' : 'text-slate-400'">
+                  {{ !hasRequiredSensor(trig) ? 'Needs sensor' : isTriggerUsed(trig) ? 'In use' : '' }}
                 </span>
               </button>
             }
@@ -98,19 +98,19 @@ import { WorkshopStore } from '../services/workshop.store';
 
         @if (filteredActions().length > 0) {
           <section class="space-y-1.5">
-            <h4 class="sx-label font-bold text-orange-400">
-              THEN Actions ({{ filteredActions().length }})
-            </h4>
+            <h3 class="sx-label text-amber-300">
+              Actions (THEN) · {{ filteredActions().length }}
+            </h3>
             @for (act of filteredActions(); track act.id) {
               <button (click)="workshopStore.setInfoItem(act)"
-                      class="sx-btn w-full text-left px-3 py-2 border text-xs font-bold uppercase tracking-wider flex justify-between items-center gap-2 min-h-[38px]"
+                      class="sx-btn w-full text-left px-3 py-2 border text-sm flex justify-between items-center gap-2 min-h-[40px]"
                       [ngClass]="
                         selectedItem()?.id === act.id
                           ? 'bg-orange-500/20 border-orange-400 text-orange-200 shadow-[inset_2px_0_0_rgb(251,146,60)]'
-                          : 'bg-black/50 border-orange-900/40 text-orange-400 hover:border-orange-500'
+                          : 'bg-black/50 border-amber-900/40 text-amber-100 hover:border-amber-500'
                       ">
                 <span class="min-w-0 break-words">{{ act.name }}</span>
-                <span class="sx-readout text-[10px] opacity-80 shrink-0">{{ act.energyCost || 0 }} EU</span>
+                <span class="sx-readout text-xs opacity-80 shrink-0">{{ act.energyCost || 0 }} EU</span>
               </button>
             }
           </section>

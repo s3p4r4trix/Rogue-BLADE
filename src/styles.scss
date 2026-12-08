@@ -21,6 +21,17 @@
    * overriding this single token through an .sx-accent-* class instead of per-element colors.
    */
   --sx-accent: 52 211 153;
+
+  /*
+   * Readability type stack. Body copy and labels use a humanist sans so long descriptions and
+   * small labels stay legible on phones; monospace is reserved for numbers and telemetry
+   * (.sx-readout, .font-mono) where column alignment matters more than reading speed.
+   */
+  --sx-font-sans: 'Inter', ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sx-font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
+
+  /* Height of the phone bottom tab bar; pages pad by this so content never hides behind it. */
+  --sx-tab-bar-height: 64px;
 }
 
 /* Canonical Substrata Holographic HUD Theme */
@@ -28,7 +39,9 @@ body,
 body.theme-substrata {
   background-color: var(--substrata-bg);
   color: #d1fae5;
-  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
+  font-family: var(--sx-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
   background-image:
     radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.14), transparent 58%),
@@ -163,7 +176,7 @@ app-root {
    */
   .sx-btn {
     @include sx-chamfer(7px, currentColor);
-    letter-spacing: 0.12em;
+    letter-spacing: 0.04em;
     transition:
       color 140ms ease,
       background-color 140ms ease,
@@ -198,11 +211,10 @@ app-root {
     padding: 0.125rem 0.5rem;
     border-width: 1px;
     border-style: solid;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1rem;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
+    font-weight: 600;
+    letter-spacing: 0.03em;
     white-space: nowrap;
     font-variant-numeric: tabular-nums slashed-zero;
   }
@@ -281,7 +293,7 @@ app-root {
     align-items: center;
     gap: 0.55rem;
     font-weight: 700;
-    letter-spacing: 0.18em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 
@@ -305,14 +317,15 @@ app-root {
 
   /* Muted secondary label vs bright primary readout. */
   .sx-label {
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1rem;
     font-weight: 600;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 
   .sx-readout {
+    font-family: var(--sx-font-mono);
     font-weight: 700;
     letter-spacing: 0.02em;
     font-variant-numeric: tabular-nums slashed-zero;
@@ -433,10 +446,17 @@ body.substrata-backdrops-off .sx-portal::after {
   }
 }
 
+/* Reserve room for the phone bottom tab bar (RoomTabBar is hidden from md up). */
+@media (max-width: 767.98px) {
+  .sx-tab-bar-offset {
+    padding-bottom: calc(var(--sx-tab-bar-height) + env(safe-area-inset-bottom));
+  }
+}
+
 /* Room Backdrop Stage + Readability Scrim */
 .substrata-room-stage {
   position: relative;
-  min-height: calc(100vh - 52px);
+  min-height: calc(100vh - 56px);
   isolation: isolate;
 }
 
