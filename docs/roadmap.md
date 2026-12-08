@@ -18,16 +18,19 @@ This document tracks **only unfinished** development milestones and the locked c
 - **Semi-AI `iffAccuracy` (Command & Lock Reliability):** No friendly fire. Rolling above `iffAccuracy` (`70%` Feral, `95%` Guardian) causes a `0.5s` target-lock hesitation or fallback to nearest valid enemy instead of the Master's Focus Fire target.
 - **Multi-Enemy Encounters:** Refactor `CombatStore` from singular `enemyEntity` to `enemyEntities[]` with Tiered Sequential Waves (Tier I: 1 wave of 1–2 hostiles; Tier II+: 2–3 waves of mixed Zenith squads).
 - **Squad-Only Emergency Withdrawal:** Automatic `< 20%` HP `FLEEING` -> `WITHDRAWN` triggers only while `>= 2` active player drones remain; the last active drone fights to `0 HP` under player Gambits. Withdrawn drones exit safely at the arena edge; defeat occurs at `0` active drones.
+- **Isometric 3D Renderer (Wave 6):** Replace Canvas 2D cleanly with lazy-loaded **Three.js** (`OrthographicCamera`, fixed 3/4 isometric diorama + optional `CAM: ISO/TOP` toggle, flat-shaded low-poly + rim lighting + additive glow halos, no heavy mobile bloom). Use a hybrid `UnitVisualRig` (`root`, `spinGroup`, `coreMesh`, `shieldMesh`, `trailAnchor`) starting with procedural meshes in code so Blender `.glb` models can swap in later without animation rewrites.
 
 ### Wave 5: Tests & Verification
 - [ ] Add Vitest unit tests covering Semi-AI stats, `iffAccuracy` fallback, `5s` Chaos Mode, `trig_ally_critical`, `act_focus_master_target`, squad-only `< 20%` withdrawal, multi-enemy wave transitions, and Bay 2–5 persistence.
 - [ ] Audit all `.ts` files under `src/` for zero dead symbols and 100% research unlock coverage.
 - [ ] Run `npx vitest run`, `npx ng build`, and live E2E browser verification at `375x812` and desktop.
 
-### Wave 6: Game Feel, Combat Juice & Fun Pass
-- [ ] Render distinct canvas silhouettes and speed-scaled spin for all 5 Form Designs (`Shuriken`, `Disc`, `Dagger`, `Sphere`, `Ion-Edge`) and 4 Zenith enemy archetypes (`Scythe`, `Guardian`, `Phalanx`, `EMP Warden`).
-- [ ] Add combat impact juice: velocity motion trails, directional strike sparks/slash arcs, shield-break shatter rings, wave transition banners, and micro-screenshake on heavy crits / Kinetic Ram / EMP Pulse.
-- [ ] Replace always-on floating state text above units with clean visual state cues (Master/Slave tether, Chaos static flicker, Fleeing indicator, brief Gambit trigger callout pops) so 5v3 combat stays readable at `375x812`.
+### Wave 6: Isometric 3D Visuals, Combat Juice & Fun Pass
+- [ ] Replace Canvas 2D with lazy-loaded Three.js (`ThreeArenaRendererService`, `UnitMeshFactoryService`, `ArenaVfxService`): dark metallic grid floor, extruded cover monoliths with glowing trim, fixed 3/4 isometric camera (`CAM: ISO/TOP` toggle), directional + rim lights, and graceful no-op when WebGL is absent in unit tests.
+- [ ] Build animated procedural low-poly `UnitVisualRig` models for all 5 Form Designs (`Shuriken`, `Disc`, `Dagger`, `Sphere`, `Ion-Edge` tinted by Hull/Blade/Role) and 4 Zenith archetypes (`Scythe`, `Guardian`, `Phalanx`, `EMP Warden`), with speed-scaled spin, velocity pitch/bank lean, hover bobbing, and `REBOOTING`/`STUNNED` power-down droop.
+- [ ] Add 3D combat impact juice: role-colored velocity ribbon trails, directional hit sparks, translucent shattering shield domes, expanding 3D EMP torus waves, wave transition banners, and micro-screenshake on heavy crits / Kinetic Ram / EMP Pulse.
+- [ ] Replace always-on floating state text above units with clean 3D visual cues (amber Master/Slave energy tethers, magenta Chaos jitter ring, ghosted `WITHDRAWN` exit, brief Gambit trigger callout pops) so 5v3 combat stays readable at `375x812`.
+- [ ] Add a compact live 3D Turntable Preview (`DroneTurntableComponent`) in `HardwareWorkshop` reusing `UnitMeshFactoryService` so swapping Form, Hull, Blade, Shield, or Role updates the 3D model immediately.
 - [ ] Add procedural WebAudio SFX (`6–8` core sounds: slash, kinetic thud, shield deflect/break, laser shot, EMP pulse, wave clear) with mute/volume controls in Settings.
 - [ ] Run a playtest & fun pass across Bays 1–5 and Tiers I–IV; tune TTK, wave pacing, and economy numbers in `docs/core_mechanics.md` if builds feel samey or fights drag.
 
