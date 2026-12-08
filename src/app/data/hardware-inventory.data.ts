@@ -166,8 +166,9 @@ export function createDefaultRoutines(): GambitRoutine[] {
 }
 
 /**
- * Migrates 'mvp-1' saves in-place to 'm2-1' without wiping progression,
- * while resetting unversioned legacy prototype saves cleanly.
+ * Migrates 'mvp-1' and 'm2-1' saves in-place to 'm2-2' without wiping progression,
+ * consolidating legacy theme settings onto the canonical Substrata theme while
+ * resetting unversioned legacy prototype saves cleanly.
  */
 export function ensureSaveSchemaVersion(): void {
   const version = safeGetItem(SAVE_KEYS.schemaVersion);
@@ -175,24 +176,31 @@ export function ensureSaveSchemaVersion(): void {
     return;
   }
 
-  if (version === 'mvp-1') {
-    const savedShurikens = safeGetItem(SAVE_KEYS.shurikens);
-    if (savedShurikens) {
-      try {
-        const parsed = JSON.parse(savedShurikens);
-        if (Array.isArray(parsed)) {
-          const normalized = parsed
-            .filter((drone): drone is Record<string, unknown> => !!drone && typeof drone === 'object')
-            .map((drone) => ({
-              ...drone,
-              semiAI: drone['semiAI'] ?? null,
-              coordinationMode: drone['coordinationMode'] ?? 'SOLO'
-            }));
-          safeSetItem(SAVE_KEYS.shurikens, JSON.stringify(normalized));
+  if (version === 'mvp-1' || version === 'm2-1') {
+    if (version === 'mvp-1') {
+      const savedShurikens = safeGetItem(SAVE_KEYS.shurikens);
+      if (savedShurikens) {
+        try {
+          const parsed = JSON.parse(savedShurikens);
+          if (Array.isArray(parsed)) {
+            const normalized = parsed
+              .filter((drone): drone is Record<string, unknown> => !!drone && typeof drone === 'object')
+              .map((drone) => ({
+                ...drone,
+                semiAI: drone['semiAI'] ?? null,
+                coordinationMode: drone['coordinationMode'] ?? 'SOLO'
+              }));
+            safeSetItem(SAVE_KEYS.shurikens, JSON.stringify(normalized));
+          }
+        } catch {
+          // Keep existing shurikens raw if unparseable; loadShurikens handles fallback.
         }
-      } catch {
-        // Keep existing shurikens raw if unparseable; loadShurikens handles fallback.
       }
+    }
+
+    safeSetItem(SAVE_KEYS.theme, 'substrata');
+    if (safeGetItem(SAVE_KEYS.roomBackdrops) === null) {
+      safeSetItem(SAVE_KEYS.roomBackdrops, 'true');
     }
     safeSetItem(SAVE_KEYS.schemaVersion, SAVE_SCHEMA_VERSION);
     return;

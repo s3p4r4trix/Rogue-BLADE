@@ -2,31 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Theme: Ripperdoc Terminal */
-body.theme-ripperdoc {
-  background-color: #050505;
-  color: #00ff00;
-  font-family: 'Courier New', Courier, monospace;
-  background-image:
-    linear-gradient(rgba(0, 255, 0, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 255, 0, 0.04) 1px, transparent 1px);
-  background-size: 24px 24px;
+:root {
+  --substrata-bg: #04090c;
+  --substrata-panel: rgba(5, 13, 18, 0.84);
+  --substrata-panel-solid: rgba(4, 10, 14, 0.94);
+  --substrata-emerald: #10b981;
+  --substrata-cyan: #22d3ee;
+  --substrata-amber: #f59e0b;
+  --substrata-crimson: #f43f5e;
+  --substrata-border: rgba(16, 185, 129, 0.34);
+  --substrata-cyan-border: rgba(34, 211, 238, 0.34);
 }
 
-/* Theme: Neuromancer (Lightweight CSS cyber-grid & glow, mobile-friendly) */
-body.theme-neuromancer {
-  background-color: #030014;
-  color: #a78bfa;
-  font-family: 'Courier New', Courier, monospace;
+/* Canonical Substrata Holographic HUD Theme */
+body,
+body.theme-substrata {
+  background-color: var(--substrata-bg);
+  color: #d1fae5;
+  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.16), transparent 60%),
-    linear-gradient(rgba(167, 139, 250, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(167, 139, 250, 0.04) 1px, transparent 1px);
-  background-size: 100% 100%, 32px 32px, 32px 32px;
-  --neuro-bg: rgba(3, 0, 20, 0.9);
-  --neuro-border: rgba(167, 139, 250, 0.4);
-  --neuro-glow: rgba(167, 139, 250, 0.8);
-  --neuro-glow-intense: rgba(167, 139, 250, 1);
+    radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.14), transparent 58%),
+    radial-gradient(circle at 85% 90%, rgba(34, 211, 238, 0.08), transparent 45%),
+    linear-gradient(rgba(16, 185, 129, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(16, 185, 129, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+  overflow-x: hidden;
 }
 
 app-root {
@@ -35,17 +35,92 @@ app-root {
   display: block;
 }
 
-/* Theme: Zenith Glass */
-body.theme-zenith {
-  background-color: #020617;
-  color: #38bdf8;
-  font-family: 'Courier New', Courier, monospace;
-  background-image: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.14), transparent 60%);
+/* Translucent Bunker Holographic Panels (in components layer so Tailwind border-* utilities win) */
+@layer components {
+  .neuro-panel,
+  .substrata-panel {
+    background-color: var(--substrata-panel);
+    border-color: var(--substrata-border);
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.68),
+      inset 0 0 18px rgba(16, 185, 129, 0.06);
+    backdrop-filter: blur(6px);
+  }
+}
+
+body.substrata-backdrops-off .neuro-panel,
+body.substrata-backdrops-off .substrata-panel {
+  background-color: var(--substrata-panel-solid);
+  backdrop-filter: none;
 }
 
 .neon-border {
-  border: 1px solid #00ff00;
-  box-shadow: 0 0 10px rgba(0, 255, 0, 0.18), inset 0 0 10px rgba(0, 255, 0, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  box-shadow:
+    0 0 14px rgba(16, 185, 129, 0.14),
+    inset 0 0 12px rgba(16, 185, 129, 0.06);
+}
+
+/* Room Backdrop Stage + Readability Scrim */
+.substrata-room-stage {
+  position: relative;
+  min-height: calc(100vh - 52px);
+  isolation: isolate;
+}
+
+.substrata-room-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  opacity: 0.56;
+  filter: saturate(0.98) contrast(1.06);
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.substrata-room-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(4, 10, 14, 0.34) 0%, rgba(4, 9, 12, 0.82) 78%),
+    linear-gradient(180deg, rgba(4, 9, 12, 0.65) 0%, rgba(4, 9, 12, 0.44) 45%, rgba(4, 9, 12, 0.86) 100%);
+}
+
+body.substrata-backdrops-off .substrata-room-backdrop {
+  display: none;
+}
+
+body.substrata-backdrops-off .substrata-room-scrim {
+  background: none;
+}
+
+/* Holographic Scanline Motion (Genesis Monolith & Wireframe Telemetry) */
+@keyframes substrata-scan-sweep {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(220%);
+  }
+}
+
+.substrata-scan-beam {
+  animation: substrata-scan-sweep 2.8s linear infinite;
+}
+
+.substrata-scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(34, 211, 238, 0.06) 0px,
+    rgba(34, 211, 238, 0.06) 1px,
+    transparent 1px,
+    transparent 4px
+  );
 }
 
 /* Scrollbar Styling */
@@ -53,24 +128,11 @@ body.theme-zenith {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
-  background: #0a0a12;
+  background: #04090c;
 }
+
 ::-webkit-scrollbar-thumb {
-  background: #22c55e;
-}
-
-body.theme-neuromancer ::-webkit-scrollbar-thumb {
-  background: var(--neuro-glow);
-}
-
-body.theme-neuromancer .neuro-panel {
-  background-color: var(--neuro-bg);
-  border: 1px solid var(--neuro-border);
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.8), inset 0 0 15px rgba(167, 139, 250, 0.05);
-}
-
-body.theme-neuromancer .neuro-border-draw {
-  position: relative;
-  background-color: var(--neuro-bg);
+  background: rgba(16, 185, 129, 0.65);
 }

@@ -22,9 +22,9 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
 import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from '../utils/three-loader.utils';
 
 /**
- * Compact live 3D orthographic turntable for HardwareWorkshop.
- * Reuses UnitMeshFactoryService and lazy-loaded Three.js so swapping Form, Hull, Blade,
- * Shield, or Role immediately rebuilds the exact combat rig without bloating the initial bundle.
+ * Live 3D orthographic turntable for HardwareWorkshop and Rogue OS.
+ * Supports transparent stage rendering (alpha: true) over Substrata room backdrops and a
+ * wireframe hologram telemetry mode for Rogue OS.
  */
 @Component({
   selector: 'app-drone-turntable',
@@ -32,7 +32,11 @@ import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from 
   imports: [CommonModule],
   template: `
     <div data-testid="drone-turntable"
-         class="relative w-full h-44 sm:h-48 bg-[#050711] border border-blue-800/70 rounded overflow-hidden select-none">
+         [attr.data-mode]="mode()"
+         class="relative w-full rounded overflow-hidden select-none border transition-colors"
+         [ngClass]="mode() === 'hologram'
+           ? 'h-40 sm:h-44 bg-emerald-950/20 border-emerald-500/45 substrata-scanlines'
+           : 'h-48 sm:h-56 bg-black/25 border-cyan-500/40'">
       <canvas #turntableCanvas
               data-testid="drone-turntable-canvas"
               class="block w-full h-full cursor-grab active:cursor-grabbing"
@@ -45,10 +49,12 @@ import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from 
       @if (!webglReady()) {
         <div data-testid="turntable-fallback"
              class="absolute inset-0 flex flex-col items-center justify-center text-center px-3 pointer-events-none">
-          <div class="text-xs font-bold uppercase tracking-widest text-cyan-400">
-            {{ shuriken()?.formDesign?.name || 'SHURIKEN' }} CHASSIS
+          <div class="text-xs font-bold uppercase tracking-widest"
+               [ngClass]="mode() === 'hologram' ? 'text-emerald-300' : 'text-cyan-300'">
+            {{ shuriken()?.formDesign?.name || 'SHURIKEN' }} {{ mode() === 'hologram' ? 'WIREFRAME' : 'CHASSIS' }}
           </div>
-          <div class="text-[11px] text-blue-400 mt-1">
+          <div class="text-[11px] mt-1"
+               [ngClass]="mode() === 'hologram' ? 'text-emerald-400/80' : 'text-cyan-400/80'">
             {{ shuriken()?.hull?.name || 'Base Hull' }} // {{ shuriken()?.blade?.damageType || 'SLASHING' }}
           </div>
         </div>
@@ -56,22 +62,29 @@ import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from 
 
       <div class="pointer-events-none absolute top-2 left-2 flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
         <span data-testid="turntable-form-badge"
-              class="px-1.5 py-0.5 bg-black/80 border border-cyan-700 text-cyan-300 uppercase font-bold">
+              class="px-1.5 py-0.5 bg-black/75 border uppercase font-bold"
+              [ngClass]="mode() === 'hologram' ? 'border-emerald-500/70 text-emerald-300' : 'border-cyan-500/70 text-cyan-300'">
           {{ shuriken()?.formDesign?.name || 'SHURIKEN' }}
         </span>
         <span data-testid="turntable-role-badge"
-              class="px-1.5 py-0.5 bg-black/80 border border-blue-700 text-blue-200 uppercase font-bold">
+              class="px-1.5 py-0.5 bg-black/75 border border-amber-500/60 text-amber-200 uppercase font-bold">
           {{ roleShortLabel[shuriken()?.coordinationMode || 'SOLO'] }}
         </span>
         @if (hasShield()) {
-          <span class="px-1.5 py-0.5 bg-black/80 border border-sky-500/70 text-sky-300 uppercase font-bold">
+          <span class="px-1.5 py-0.5 bg-black/75 border border-sky-500/70 text-sky-300 uppercase font-bold">
             SHIELD
+          </span>
+        }
+        @if (mode() === 'hologram') {
+          <span class="px-1.5 py-0.5 bg-emerald-950/80 border border-emerald-400/70 text-emerald-300 uppercase font-bold">
+            WIREFRAME HUD
           </span>
         }
       </div>
 
-      <div class="pointer-events-none absolute bottom-2 right-2 text-[10px] font-mono text-blue-500 uppercase bg-black/70 px-1.5 py-0.5 border border-blue-900/50">
-        3D LIVE PREVIEW // DRAG
+      <div class="pointer-events-none absolute bottom-2 right-2 text-[10px] font-mono uppercase bg-black/70 px-1.5 py-0.5 border"
+           [ngClass]="mode() === 'hologram' ? 'text-emerald-400 border-emerald-800/60' : 'text-cyan-400 border-cyan-900/60'">
+        {{ mode() === 'hologram' ? 'TELEMETRY RIG // DRAG' : '3D LIVE STAGE // DRAG' }}
       </div>
     </div>
   `,
@@ -82,6 +95,8 @@ export class DroneTurntableComponent implements AfterViewInit, OnDestroy {
   private readonly meshFactory = inject(UnitMeshFactoryService);
 
   shuriken = input<Shuriken | null>(null);
+  mode = input<'solid' | 'hologram'>('solid');
+  transparent = input<boolean>(true);
 
   protected readonly roleShortLabel = SQUAD_ROLE_SHORT_LABEL;
   readonly webglReady = signal(false);
@@ -99,6 +114,7 @@ export class DroneTurntableComponent implements AfterViewInit, OnDestroy {
   private scene: THREE.Scene | null = null;
   private camera: THREE.OrthographicCamera | null = null;
   private rig: UnitVisualRig | null = null;
+  private renderedMode: 'solid' | 'hologram' = 'solid';
   private resizeObserver: ResizeObserver | null = null;
   private animationFrameId: number | null = null;
   private lastTimestamp = 0;
@@ -111,8 +127,15 @@ export class DroneTurntableComponent implements AfterViewInit, OnDestroy {
   constructor() {
     effect(() => {
       const profile = this.visualProfile();
-      if (this.THREE && this.scene && profile) {
-        this.rebuildRig(this.THREE, this.scene, profile);
+      const currentMode = this.mode();
+      const useAlpha = this.transparent();
+      if (this.THREE && this.scene) {
+        this.scene.background = useAlpha
+          ? null
+          : new this.THREE.Color(ARENA_3D_CONFIG.SCENE.BACKGROUND_HEX);
+        if (profile) {
+          this.rebuildRig(this.THREE, this.scene, profile, currentMode);
+        }
       }
     });
   }
@@ -159,22 +182,25 @@ export class DroneTurntableComponent implements AfterViewInit, OnDestroy {
       if (this.isDestroyed) return;
 
       const width = Math.max(1, canvasEl.clientWidth || 320);
-      const height = Math.max(1, canvasEl.clientHeight || 176);
+      const height = Math.max(1, canvasEl.clientHeight || 192);
       const aspect = width / height;
 
       const renderer = new THREE.WebGLRenderer({
         canvas: canvasEl,
         antialias: true,
-        alpha: false,
+        alpha: true,
         powerPreference: 'high-performance'
       });
       renderer.setPixelRatio(
         Math.min(window.devicePixelRatio || 1, ARENA_3D_CONFIG.SCENE.MAX_DEVICE_PIXEL_RATIO)
       );
+      renderer.setClearColor(0x000000, 0);
       renderer.setSize(width, height, false);
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(ARENA_3D_CONFIG.SCENE.BACKGROUND_HEX);
+      scene.background = this.transparent()
+        ? null
+        : new THREE.Color(ARENA_3D_CONFIG.SCENE.BACKGROUND_HEX);
 
       const frustum = ARENA_3D_CONFIG.TURNTABLE.FRUSTUM_HALF_SIZE;
       const camera = new THREE.OrthographicCamera(
@@ -192,45 +218,48 @@ export class DroneTurntableComponent implements AfterViewInit, OnDestroy {
 
       const light = ARENA_3D_CONFIG.LIGHTING;
       scene.add(
-        new THREE.AmbientLight(light.AMBIENT_HEX, 1.15),
-        new THREE.HemisphereLight(light.HEMI_SKY_HEX, light.HEMI_GROUND_HEX, 0.9),
+        new THREE.AmbientLight(light.AMBIENT_HEX, 1.25),
+        new THREE.HemisphereLight(light.HEMI_SKY_HEX, light.HEMI_GROUND_HEX, 0.95),
         (() => {
-          const key = new THREE.DirectionalLight(light.KEY_HEX, 1.45);
+          const key = new THREE.DirectionalLight(light.KEY_HEX, 1.55);
           key.position.set(60, 110, 80);
           return key;
         })(),
         (() => {
-          const rim = new THREE.DirectionalLight(light.RIM_HEX, 1.25);
+          const rim = new THREE.DirectionalLight(light.RIM_HEX, 1.35);
           rim.position.set(-80, 45, -70);
           return rim;
         })()
       );
 
-      // Subtle cyber turntable pedestal rings
-      const outerPedestalGeo = new THREE.RingGeometry(20, 21.5, 32);
+      // Holographic pedestal projection rings over workbench backdrop
+      const isHolo = this.mode() === 'hologram';
+      const outerPedestalGeo = new THREE.RingGeometry(19.5, 21.5, 32);
       outerPedestalGeo.rotateX(-Math.PI / 2);
       const outerPedestal = new THREE.Mesh(
         outerPedestalGeo,
         new THREE.MeshBasicMaterial({
-          color: 0x22d3ee,
+          color: isHolo ? 0x10b981 : 0x22d3ee,
           transparent: true,
-          opacity: 0.35,
+          opacity: isHolo ? 0.55 : 0.48,
           side: THREE.DoubleSide
         })
       );
       outerPedestal.position.y = -11;
 
-      const innerPedestalGeo = new THREE.CircleGeometry(19.5, 32);
+      const innerPedestalGeo = new THREE.CircleGeometry(19, 32);
       innerPedestalGeo.rotateX(-Math.PI / 2);
       const innerPedestal = new THREE.Mesh(
         innerPedestalGeo,
-        new THREE.MeshStandardMaterial({
-          color: 0x0f172a,
-          metalness: 0.7,
-          roughness: 0.4
+        new THREE.MeshBasicMaterial({
+          color: isHolo ? 0x064e3b : 0x083344,
+          transparent: true,
+          opacity: 0.24,
+          wireframe: isHolo,
+          side: THREE.DoubleSide
         })
       );
-      innerPedestal.position.y = -11.4;
+      innerPedestal.position.y = -11.3;
       scene.add(outerPedestal, innerPedestal);
 
       this.THREE = THREE;
@@ -241,7 +270,7 @@ export class DroneTurntableComponent implements AfterViewInit, OnDestroy {
 
       const initialProfile = this.visualProfile();
       if (initialProfile) {
-        this.rebuildRig(THREE, scene, initialProfile);
+        this.rebuildRig(THREE, scene, initialProfile, this.mode());
       }
       this.observeResize(canvasEl);
       this.animationFrameId = requestAnimationFrame((ts) => this.animate(ts));
@@ -253,10 +282,13 @@ export class DroneTurntableComponent implements AfterViewInit, OnDestroy {
   private rebuildRig(
     THREE: ThreeModule,
     scene: THREE.Scene,
-    profile: ReturnType<typeof buildShurikenVisualProfile>
+    profile: ReturnType<typeof buildShurikenVisualProfile>,
+    renderMode: 'solid' | 'hologram'
   ): void {
     const nextKey = getVisualProfileKey(profile);
-    if (this.rig && this.rig.profileKey === nextKey) return;
+    if (this.rig && this.rig.profileKey === nextKey && this.renderedMode === renderMode) {
+      return;
+    }
 
     if (this.rig) {
       scene.remove(this.rig.root);
@@ -272,8 +304,45 @@ export class DroneTurntableComponent implements AfterViewInit, OnDestroy {
     if (rig.roleRingMesh) {
       rig.roleRingMesh.visible = true;
     }
+
+    if (renderMode === 'hologram') {
+      this.applyHologramWireframe(THREE, rig);
+    }
+
     scene.add(rig.root);
     this.rig = rig;
+    this.renderedMode = renderMode;
+  }
+
+  /**
+   * Converts rig meshes into glowing emerald/cyan wireframe hologram materials for Rogue OS telemetry.
+   */
+  private applyHologramWireframe(THREE: ThreeModule, rig: UnitVisualRig): void {
+    rig.shadowMesh.visible = false;
+    rig.spinGroup.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const isCore = mesh === rig.coreMesh;
+      const previous = mesh.material;
+      if (Array.isArray(previous)) {
+        previous.forEach((mat) => mat.dispose());
+      } else {
+        previous?.dispose();
+      }
+      mesh.material = new THREE.MeshBasicMaterial({
+        color: isCore ? 0xf59e0b : 0x10b981,
+        wireframe: true,
+        transparent: true,
+        opacity: isCore ? 0.95 : 0.82
+      });
+    });
+
+    const shieldMat = rig.shieldMesh.material as THREE.MeshStandardMaterial;
+    if (shieldMat) {
+      shieldMat.wireframe = true;
+      shieldMat.opacity = 0.38;
+      shieldMat.color.setHex(0x22d3ee);
+    }
   }
 
   private observeResize(canvasEl: HTMLCanvasElement): void {

@@ -13,86 +13,88 @@ import { clearAllSavedData } from '../utils/storage.utils';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="min-h-screen p-4 sm:p-6 text-blue-300 font-mono">
+    <div class="min-h-screen p-4 sm:p-6 text-emerald-100 font-mono">
       <div class="max-w-5xl mx-auto space-y-6">
-        <header class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-blue-800 pb-3">
+        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-emerald-500/40 pb-3">
           <div class="flex flex-wrap items-center gap-3">
             <button (click)="goBack()"
-                    class="text-blue-400 border border-blue-800 hover:bg-blue-900/50 px-3 py-2 text-xs uppercase min-h-[40px]">
+                    class="text-emerald-300 border border-emerald-700/70 hover:bg-emerald-950/60 px-3 py-2 text-xs uppercase min-h-[40px]">
               &lt; BACK_TO_HUB
             </button>
             <div>
-              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-blue-400">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-emerald-300">
                 SYSTEM SETTINGS
               </h1>
-              <p class="text-xs text-blue-500 uppercase">Profile, Theme &amp; Save Data</p>
+              <p class="text-xs text-cyan-400/80 uppercase">Substrata Display, Audio &amp; Save Data</p>
             </div>
           </div>
         </header>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 neuro-panel space-y-3">
-            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
+          <div class="substrata-panel border p-5 space-y-3">
+            <h2 class="text-base text-emerald-300 font-bold border-b border-emerald-800/50 pb-2">
               USER PROFILE
             </h2>
-            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
-              <span class="text-blue-500">ID Alias</span>
+            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
+              <span class="text-emerald-400/80">ID Alias</span>
               <span class="text-white font-bold">{{ playerStore.profile().username }}</span>
             </div>
-            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
-              <span class="text-blue-500">Net Address</span>
-              <span class="text-blue-200">{{ playerStore.profile().email }}</span>
+            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
+              <span class="text-emerald-400/80">Net Address</span>
+              <span class="text-cyan-200">{{ playerStore.profile().email }}</span>
             </div>
           </div>
 
-          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 neuro-panel space-y-3">
-            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
+          <div class="substrata-panel border p-5 space-y-3">
+            <h2 class="text-base text-emerald-300 font-bold border-b border-emerald-800/50 pb-2">
               CAREER STATISTICS
             </h2>
-            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
-              <span class="text-blue-500">Time Online</span>
+            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
+              <span class="text-emerald-400/80">Time Online</span>
               <span class="text-white">{{ playerStore.formattedPlayTime() }}</span>
             </div>
-            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
-              <span class="text-green-400">Victories</span>
-              <span class="text-green-300 font-bold">{{ playerStore.stats().successfulRuns }}</span>
+            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
+              <span class="text-emerald-400">Victories</span>
+              <span class="text-emerald-300 font-bold">{{ playerStore.stats().successfulRuns }}</span>
             </div>
-            <div class="flex justify-between items-center bg-blue-950/30 p-2.5 text-xs">
-              <span class="text-red-400">Defeats</span>
-              <span class="text-red-300 font-bold">{{ playerStore.stats().failedRuns }}</span>
-            </div>
-          </div>
-
-          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 md:col-span-2 neuro-panel space-y-4">
-            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
-              INTERFACE THEME
-            </h2>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button (click)="setTheme('zenith')"
-                      [ngClass]="playerStore.theme() === 'zenith' ? 'border-blue-400 bg-blue-900/50 text-white' : 'border-blue-900/50 text-blue-300'"
-                      class="border p-4 text-left transition-colors min-h-[72px]">
-                <div class="font-bold text-sm">ZENITH GLASS</div>
-                <div class="text-xs opacity-80">Cool slate and cyan frost glow.</div>
-              </button>
-
-              <button (click)="setTheme('ripperdoc')"
-                      [ngClass]="playerStore.theme() === 'ripperdoc' ? 'border-green-400 bg-green-900/40 text-white' : 'border-blue-900/50 text-green-400'"
-                      class="border p-4 text-left transition-colors min-h-[72px]">
-                <div class="font-bold text-sm">RIPPERDOC TERMINAL</div>
-                <div class="text-xs opacity-80">High-contrast green CRT grid.</div>
-              </button>
-
-              <button (click)="setTheme('neuromancer')"
-                      [ngClass]="playerStore.theme() === 'neuromancer' ? 'border-purple-400 bg-purple-900/40 text-white' : 'border-blue-900/50 text-purple-300'"
-                      class="border p-4 text-left transition-colors min-h-[72px]">
-                <div class="font-bold text-sm">NEUROMANCER DECK</div>
-                <div class="text-xs opacity-80">Lightweight CSS cyber-grid &amp; glow.</div>
-              </button>
+            <div class="flex justify-between items-center bg-black/40 border border-emerald-900/40 p-2.5 text-xs">
+              <span class="text-rose-400">Defeats</span>
+              <span class="text-rose-300 font-bold">{{ playerStore.stats().failedRuns }}</span>
             </div>
           </div>
 
-          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 md:col-span-2 neuro-panel space-y-4">
-            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
+          <!-- Canonical Substrata Display & Room Backdrops Toggle -->
+          <div class="substrata-panel border p-5 md:col-span-2 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/50 pb-2">
+              <h2 class="text-base text-emerald-300 font-bold">
+                SUBSTRATA HOLOGRAPHIC HUD
+              </h2>
+              <span class="text-[11px] px-2 py-0.5 border border-cyan-500/60 bg-cyan-950/40 text-cyan-300 uppercase font-bold">
+                ACTIVE THEME: SUBSTRATA
+              </span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-black/40 border border-emerald-900/40 p-4">
+              <div class="space-y-1">
+                <div class="text-xs font-bold uppercase text-cyan-300">Room Backdrops</div>
+                <p class="text-xs text-emerald-100/75">
+                  Display atmospheric Substrata bunker &amp; megacity room backdrops behind HUD panels. Turn OFF for pure-terminal / low-battery contrast mode.
+                </p>
+              </div>
+              <button type="button"
+                      (click)="toggleRoomBackdrops()"
+                      data-testid="room-backdrops-toggle"
+                      class="px-4 py-2.5 border text-xs font-bold uppercase min-h-[42px] shrink-0 transition-colors"
+                      [ngClass]="playerStore.roomBackdropsEnabled()
+                        ? 'border-emerald-400 bg-emerald-950/60 text-emerald-200 hover:bg-emerald-900/60'
+                        : 'border-amber-500/70 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50'">
+                {{ playerStore.roomBackdropsEnabled() ? 'ROOM BACKDROPS: ON' : 'ROOM BACKDROPS: OFF' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="substrata-panel border p-5 md:col-span-2 space-y-4">
+            <h2 class="text-base text-emerald-300 font-bold border-b border-emerald-800/50 pb-2">
               COMBAT AUDIO (PROCEDURAL SFX)
             </h2>
             <div class="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -100,14 +102,14 @@ import { clearAllSavedData } from '../utils/storage.utils';
                       data-testid="audio-mute-toggle"
                       class="px-4 py-2.5 border text-xs font-bold uppercase min-h-[42px] shrink-0"
                       [ngClass]="playerStore.audioMuted()
-                        ? 'border-red-700 bg-red-950/40 text-red-300'
+                        ? 'border-rose-700 bg-rose-950/40 text-rose-300'
                         : 'border-cyan-600 bg-cyan-950/40 text-cyan-300'">
                 {{ playerStore.audioMuted() ? 'AUDIO: MUTED' : 'AUDIO: ON' }}
               </button>
 
               <div class="flex-1 space-y-1">
                 <div class="flex justify-between text-xs">
-                  <label for="audio-volume-slider" class="text-blue-400 uppercase font-bold">
+                  <label for="audio-volume-slider" class="text-cyan-300 uppercase font-bold">
                     Master SFX Volume
                   </label>
                   <span data-testid="audio-volume-value" class="text-white font-bold">
@@ -128,46 +130,46 @@ import { clearAllSavedData } from '../utils/storage.utils';
               <button (click)="testAudio()"
                       data-testid="audio-test-button"
                       [disabled]="playerStore.audioMuted() || volumePercent() === 0"
-                      class="px-4 py-2.5 border border-blue-700 text-blue-200 hover:bg-blue-900/40 disabled:opacity-40 text-xs font-bold uppercase min-h-[42px] shrink-0">
+                      class="px-4 py-2.5 border border-cyan-700 text-cyan-200 hover:bg-cyan-950/50 disabled:opacity-40 text-xs font-bold uppercase min-h-[42px] shrink-0">
                 TEST SFX
               </button>
             </div>
           </div>
 
-          <div class="bg-[#030014]/95 border border-blue-900/50 p-5 md:col-span-2 neuro-panel space-y-3">
-            <h2 class="text-base text-blue-400 font-bold border-b border-blue-900/50 pb-2">
+          <div class="substrata-panel border p-5 md:col-span-2 space-y-3">
+            <h2 class="text-base text-emerald-300 font-bold border-b border-emerald-800/50 pb-2">
               AUTO-SCRAP PROTOCOL
             </h2>
-            <p class="text-xs text-blue-400">
+            <p class="text-xs text-emerald-200/80">
               Automatically convert incoming Polymer loot into Scrap after each strike.
             </p>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <button (click)="setAutoScrap(0)"
-                      [ngClass]="playerStore.autoScrapTier() === 0 ? 'bg-blue-600 text-black' : 'bg-black/60 text-blue-300'"
-                      class="border border-blue-800 p-3 text-xs font-bold uppercase min-h-[42px]">
+                      [ngClass]="playerStore.autoScrapTier() === 0 ? 'bg-emerald-500 text-black border-emerald-300' : 'bg-black/60 text-emerald-300 border-emerald-900/60'"
+                      class="border p-3 text-xs font-bold uppercase min-h-[42px]">
                 OFF
               </button>
               <button (click)="setAutoScrap(1)"
-                      [ngClass]="playerStore.autoScrapTier() === 1 ? 'bg-blue-600 text-black' : 'bg-black/60 text-blue-300'"
-                      class="border border-blue-800 p-3 text-xs font-bold uppercase min-h-[42px]">
+                      [ngClass]="playerStore.autoScrapTier() === 1 ? 'bg-emerald-500 text-black border-emerald-300' : 'bg-black/60 text-emerald-300 border-emerald-900/60'"
+                      class="border p-3 text-xs font-bold uppercase min-h-[42px]">
                 TIER I (25%)
               </button>
               <button (click)="setAutoScrap(2)"
-                      [ngClass]="playerStore.autoScrapTier() === 2 ? 'bg-blue-600 text-black' : 'bg-black/60 text-blue-300'"
-                      class="border border-blue-800 p-3 text-xs font-bold uppercase min-h-[42px]">
+                      [ngClass]="playerStore.autoScrapTier() === 2 ? 'bg-emerald-500 text-black border-emerald-300' : 'bg-black/60 text-emerald-300 border-emerald-900/60'"
+                      class="border p-3 text-xs font-bold uppercase min-h-[42px]">
                 TIER II (50%)
               </button>
               <button (click)="setAutoScrap(3)"
-                      [ngClass]="playerStore.autoScrapTier() === 3 ? 'bg-blue-600 text-black' : 'bg-black/60 text-blue-300'"
-                      class="border border-blue-800 p-3 text-xs font-bold uppercase min-h-[42px]">
+                      [ngClass]="playerStore.autoScrapTier() === 3 ? 'bg-emerald-500 text-black border-emerald-300' : 'bg-black/60 text-emerald-300 border-emerald-900/60'"
+                      class="border p-3 text-xs font-bold uppercase min-h-[42px]">
                 TIER III (75%)
               </button>
             </div>
           </div>
 
           <!-- Save Data Reset -->
-          <div class="bg-[#030014]/95 border border-red-900/60 p-5 md:col-span-2 neuro-panel space-y-3">
-            <h2 class="text-base text-red-400 font-bold border-b border-red-900/50 pb-2">
+          <div class="substrata-panel border border-rose-900/60 p-5 md:col-span-2 space-y-3">
+            <h2 class="text-base text-rose-400 font-bold border-b border-rose-900/50 pb-2">
               SAVE DATA MANAGEMENT
             </h2>
             <p class="text-xs text-gray-300">
@@ -176,13 +178,13 @@ import { clearAllSavedData } from '../utils/storage.utils';
 
             @if (!confirmReset()) {
               <button (click)="confirmReset.set(true)"
-                      class="px-4 py-2.5 border border-red-700 text-red-300 hover:bg-red-900/40 text-xs font-bold uppercase min-h-[42px]">
+                      class="px-4 py-2.5 border border-rose-700 text-rose-300 hover:bg-rose-950/50 text-xs font-bold uppercase min-h-[42px]">
                 RESET SAVE DATA
               </button>
             } @else {
               <div class="flex flex-wrap items-center gap-3">
                 <button (click)="performReset()"
-                        class="px-4 py-2.5 bg-red-600 text-white hover:bg-red-500 text-xs font-bold uppercase min-h-[42px]">
+                        class="px-4 py-2.5 bg-rose-600 text-white hover:bg-rose-500 text-xs font-bold uppercase min-h-[42px]">
                   CONFIRM FULL RESET
                 </button>
                 <button (click)="confirmReset.set(false)"
@@ -193,7 +195,7 @@ import { clearAllSavedData } from '../utils/storage.utils';
             }
 
             @if (resetCompleteMessage()) {
-              <p class="text-xs text-green-400 font-bold">
+              <p class="text-xs text-emerald-400 font-bold">
                 {{ resetCompleteMessage() }}
               </p>
             }
@@ -219,6 +221,10 @@ export class Settings {
     return Math.round(this.playerStore.audioVolume() * 100);
   }
 
+  toggleRoomBackdrops(): void {
+    this.playerStore.setRoomBackdropsEnabled(!this.playerStore.roomBackdropsEnabled());
+  }
+
   toggleMute(): void {
     this.combatAudio.unlock();
     this.playerStore.setAudioMuted(!this.playerStore.audioMuted());
@@ -238,10 +244,6 @@ export class Settings {
 
   goBack(): void {
     this.router.navigate(['/hub']);
-  }
-
-  setTheme(theme: 'zenith' | 'ripperdoc' | 'neuromancer'): void {
-    this.playerStore.setTheme(theme);
   }
 
   setAutoScrap(tier: number): void {

@@ -403,104 +403,194 @@ export class UnitMeshFactoryService {
       flatShading: true
     });
 
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      metalness: 0.78,
+      roughness: 0.32,
+      flatShading: true
+    });
+
     const bladeMat = new THREE.MeshStandardMaterial({
       color: bladeHex,
       emissive: bladeHex,
-      emissiveIntensity: 0.42,
-      metalness: 0.6,
-      roughness: 0.25,
+      emissiveIntensity: 0.44,
+      metalness: 0.65,
+      roughness: 0.24,
       flatShading: true
     });
 
     const coreMat = new THREE.MeshStandardMaterial({
       color: roleHex,
       emissive: roleHex,
-      emissiveIntensity: 0.9,
-      metalness: 0.2,
-      roughness: 0.25,
+      emissiveIntensity: 0.92,
+      metalness: 0.25,
+      roughness: 0.22,
       flatShading: true
     });
 
     const shape = profile.formShape ?? 'shuriken';
 
     if (shape === 'disc') {
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r * 0.92, 3.2, 12), hullMat);
-      spinGroup.add(body);
+      // Segmented gold/gunmetal saucer: stepped concentric hull plates + armored rim segments + radial vents
+      const lowerSaucer = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.92, r * 0.62, 2.4, 16),
+        hullMat
+      );
+      lowerSaucer.position.y = -0.8;
+      spinGroup.add(lowerSaucer);
 
-      const rimGeo = new THREE.TorusGeometry(r * 0.96, r * 0.16, 6, 16);
-      rimGeo.rotateX(Math.PI / 2);
-      const rim = new THREE.Mesh(rimGeo, bladeMat);
-      spinGroup.add(rim);
+      const upperDeck = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.56, r * 0.84, 2.2, 16),
+        trimMat
+      );
+      upperDeck.position.y = 1.1;
+      spinGroup.add(upperDeck);
 
-      for (let i = 0; i < 4; i++) {
-        const vane = new THREE.Mesh(new THREE.BoxGeometry(r * 0.55, 4.0, 2.0), bladeMat);
-        const angle = (i * Math.PI) / 2;
-        vane.position.set(Math.cos(angle) * r * 0.48, 0.4, Math.sin(angle) * r * 0.48);
-        vane.rotation.y = -angle;
-        spinGroup.add(vane);
+      const outerRimGeo = new THREE.TorusGeometry(r * 0.98, r * 0.14, 6, 20);
+      outerRimGeo.rotateX(Math.PI / 2);
+      spinGroup.add(new THREE.Mesh(outerRimGeo, bladeMat));
+
+      const goldCollarGeo = new THREE.TorusGeometry(r * 0.62, r * 0.08, 6, 16);
+      goldCollarGeo.rotateX(Math.PI / 2);
+      const goldCollar = new THREE.Mesh(goldCollarGeo, bladeMat);
+      goldCollar.position.y = 1.8;
+      spinGroup.add(goldCollar);
+
+      for (let i = 0; i < 6; i++) {
+        const segmentPlate = new THREE.Mesh(new THREE.BoxGeometry(r * 0.44, 1.4, r * 0.28), hullMat);
+        const angle = (i * Math.PI * 2) / 6;
+        segmentPlate.position.set(Math.cos(angle) * r * 0.68, 1.3, Math.sin(angle) * r * 0.68);
+        segmentPlate.rotation.y = -angle;
+        spinGroup.add(segmentPlate);
       }
     } else if (shape === 'dagger') {
-      // Sleek piercing needle aligned along +X nose
-      const noseGeo = new THREE.ConeGeometry(r * 0.46, r * 2.2, 4);
-      noseGeo.rotateZ(-Math.PI / 2);
-      const nose = new THREE.Mesh(noseGeo, hullMat);
-      nose.position.x = r * 0.2;
-      spinGroup.add(nose);
+      // Sleek carbon/crimson piercing needle aligned along +X nose with swept delta fins & dorsal spine
+      const fuselageGeo = new THREE.ConeGeometry(r * 0.42, r * 2.35, 4);
+      fuselageGeo.rotateZ(-Math.PI / 2);
+      fuselageGeo.scale(1, 0.58, 1);
+      const fuselage = new THREE.Mesh(fuselageGeo, hullMat);
+      fuselage.position.x = r * 0.25;
+      spinGroup.add(fuselage);
 
-      const leftWing = new THREE.Mesh(new THREE.BoxGeometry(r * 1.1, 1.8, r * 0.48), bladeMat);
-      leftWing.position.set(-r * 0.25, 0, -r * 0.52);
-      leftWing.rotation.y = 0.42;
-      spinGroup.add(leftWing);
+      const dorsalRidge = new THREE.Mesh(new THREE.BoxGeometry(r * 1.45, 2.2, r * 0.16), trimMat);
+      dorsalRidge.position.set(-r * 0.05, 1.2, 0);
+      spinGroup.add(dorsalRidge);
 
-      const rightWing = new THREE.Mesh(new THREE.BoxGeometry(r * 1.1, 1.8, r * 0.48), bladeMat);
-      rightWing.position.set(-r * 0.25, 0, r * 0.52);
-      rightWing.rotation.y = -0.42;
-      spinGroup.add(rightWing);
-    } else if (shape === 'sphere') {
-      const hull = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 0.9, 0), hullMat);
-      spinGroup.add(hull);
+      const noseTipGeo = new THREE.ConeGeometry(r * 0.18, r * 0.72, 4);
+      noseTipGeo.rotateZ(-Math.PI / 2);
+      const noseTip = new THREE.Mesh(noseTipGeo, bladeMat);
+      noseTip.position.x = r * 1.22;
+      spinGroup.add(noseTip);
 
-      const bandGeo = new THREE.TorusGeometry(r * 1.02, r * 0.17, 5, 10);
-      bandGeo.rotateX(Math.PI / 2);
-      const band = new THREE.Mesh(bandGeo, bladeMat);
-      spinGroup.add(band);
-    } else if (shape === 'ion-edge') {
-      const hexFrameGeo = new THREE.TorusGeometry(r * 0.98, r * 0.14, 5, 6);
-      hexFrameGeo.rotateX(Math.PI / 2);
-      const hexFrame = new THREE.Mesh(hexFrameGeo, bladeMat);
-      spinGroup.add(hexFrame);
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(r * 1.15, 1.1, r * 0.42), trimMat);
+        wing.position.set(-r * 0.36, -0.2, side * r * 0.46);
+        wing.rotation.y = -side * 0.48;
+        spinGroup.add(wing);
 
-      const innerHub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.46, r * 0.54, 4.2, 6), hullMat);
-      spinGroup.add(innerHub);
-
-      for (let i = 0; i < 3; i++) {
-        const prongGeo = new THREE.ConeGeometry(r * 0.2, r * 0.9, 3);
-        prongGeo.rotateZ(-Math.PI / 2);
-        const prong = new THREE.Mesh(prongGeo, bladeMat);
-        const angle = (i * Math.PI * 2) / 3;
-        prong.position.set(Math.cos(angle) * r * 0.72, 0, Math.sin(angle) * r * 0.72);
-        prong.rotation.y = -angle;
-        spinGroup.add(prong);
+        const edgeStrip = new THREE.Mesh(new THREE.BoxGeometry(r * 1.12, 0.7, r * 0.12), bladeMat);
+        edgeStrip.position.set(-r * 0.32, 0.2, side * r * 0.64);
+        edgeStrip.rotation.y = -side * 0.48;
+        spinGroup.add(edgeStrip);
       }
-    } else {
-      // Default: classic 4-point swept Shuriken
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.48, r * 0.56, 3.6, 8), hullMat);
-      spinGroup.add(hub);
+
+      const thrusterGeo = new THREE.CylinderGeometry(r * 0.18, r * 0.26, r * 0.38, 6);
+      thrusterGeo.rotateZ(Math.PI / 2);
+      const thruster = new THREE.Mesh(thrusterGeo, bladeMat);
+      thruster.position.x = -r * 0.96;
+      spinGroup.add(thruster);
+    } else if (shape === 'sphere') {
+      // Armored dark/amber mass-driver orb with machined equatorial collar and orthogonal armor ribs
+      const innerOrb = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 0.88, 1), trimMat);
+      spinGroup.add(innerOrb);
+
+      const armorShell = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 0.94, 0), hullMat);
+      armorShell.scale.set(1.04, 0.94, 1.04);
+      spinGroup.add(armorShell);
+
+      const eqBandGeo = new THREE.TorusGeometry(r * 1.02, r * 0.15, 6, 16);
+      eqBandGeo.rotateX(Math.PI / 2);
+      spinGroup.add(new THREE.Mesh(eqBandGeo, bladeMat));
+
+      const ribGeo = new THREE.TorusGeometry(r * 0.96, r * 0.1, 5, 14);
+      spinGroup.add(new THREE.Mesh(ribGeo, bladeMat));
+
+      const crossRibGeo = new THREE.TorusGeometry(r * 0.96, r * 0.1, 5, 14);
+      crossRibGeo.rotateY(Math.PI / 2);
+      spinGroup.add(new THREE.Mesh(crossRibGeo, trimMat));
+    } else if (shape === 'ion-edge') {
+      // Brushed metallic low-profile disc encircled by glowing plasma containment ring & 4 emitter pylons
+      const discBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.62, r * 0.7, 3.0, 16),
+        hullMat
+      );
+      spinGroup.add(discBody);
+
+      const topBevel = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.38, r * 0.58, 1.6, 16),
+        trimMat
+      );
+      topBevel.position.y = 1.6;
+      spinGroup.add(topBevel);
+
+      const plasmaRingMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: bladeHex,
+        emissiveIntensity: 0.9,
+        metalness: 0.3,
+        roughness: 0.18,
+        flatShading: true
+      });
+      const plasmaRingGeo = new THREE.TorusGeometry(r * 1.02, r * 0.12, 8, 24);
+      plasmaRingGeo.rotateX(Math.PI / 2);
+      spinGroup.add(new THREE.Mesh(plasmaRingGeo, plasmaRingMat));
 
       for (let i = 0; i < 4; i++) {
-        const bladeGeo = new THREE.ConeGeometry(r * 0.28, r * 1.15, 4);
-        bladeGeo.scale(1, 1, 0.35);
-        bladeGeo.rotateZ(-Math.PI / 2);
-        const blade = new THREE.Mesh(bladeGeo, bladeMat);
+        const pylon = new THREE.Mesh(new THREE.BoxGeometry(r * 0.44, 1.6, r * 0.18), bladeMat);
+        const angle = (i * Math.PI) / 2 + Math.PI / 4;
+        pylon.position.set(Math.cos(angle) * r * 0.8, 0, Math.sin(angle) * r * 0.8);
+        pylon.rotation.y = -angle;
+        spinGroup.add(pylon);
+      }
+    } else {
+      // Canonical 4-point swept Shuriken (gunmetal/silver blades, zero quadcopter rotors)
+      const hubOuter = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.44, r * 0.54, 2.8, 8),
+        trimMat
+      );
+      spinGroup.add(hubOuter);
+
+      const hubCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.28, r * 0.42, 1.8, 8),
+        hullMat
+      );
+      hubCap.position.y = 1.4;
+      spinGroup.add(hubCap);
+
+      for (let i = 0; i < 4; i++) {
         const angle = (i * Math.PI) / 2;
-        blade.position.set(Math.cos(angle) * r * 0.72, 0, Math.sin(angle) * r * 0.72);
-        blade.rotation.y = -angle + 0.25;
-        spinGroup.add(blade);
+        const bladeGroup = new THREE.Group();
+        bladeGroup.rotation.y = -angle;
+
+        const spine = new THREE.Mesh(new THREE.BoxGeometry(r * 0.95, 1.6, r * 0.26), hullMat);
+        spine.position.set(r * 0.62, 0, 0);
+        spine.rotation.y = 0.28;
+        bladeGroup.add(spine);
+
+        const sweptTipGeo = new THREE.ConeGeometry(r * 0.25, r * 1.28, 4);
+        sweptTipGeo.scale(1, 1, 0.34);
+        sweptTipGeo.rotateZ(-Math.PI / 2);
+        const sweptTip = new THREE.Mesh(sweptTipGeo, bladeMat);
+        sweptTip.position.set(r * 0.82, 0.1, r * 0.14);
+        sweptTip.rotation.y = 0.36;
+        bladeGroup.add(sweptTip);
+
+        spinGroup.add(bladeGroup);
       }
     }
 
-    const coreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.36, 0), coreMat);
-    coreMesh.position.y = 2.6;
+    const coreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.34, 0), coreMat);
+    coreMesh.position.y = shape === 'sphere' ? r * 0.92 : 2.6;
     spinGroup.add(coreMesh);
 
     return { coreMesh, baseEmissiveHex: roleHex, baseEmissiveIntensity: 0.9 };
@@ -519,82 +609,120 @@ export class UnitMeshFactoryService {
 
     const bodyMat = new THREE.MeshStandardMaterial({
       color: colors.body,
-      metalness: 0.55,
-      roughness: 0.4,
+      metalness: 0.62,
+      roughness: 0.36,
+      flatShading: true
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      metalness: 0.8,
+      roughness: 0.3,
       flatShading: true
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: colors.accent,
       emissive: colors.accent,
-      emissiveIntensity: 0.35,
-      metalness: 0.45,
-      roughness: 0.3,
+      emissiveIntensity: 0.42,
+      metalness: 0.48,
+      roughness: 0.28,
       flatShading: true
     });
     const coreMat = new THREE.MeshStandardMaterial({
       color: colors.core,
       emissive: colors.core,
       emissiveIntensity: 0.95,
-      metalness: 0.2,
+      metalness: 0.22,
       roughness: 0.2,
       flatShading: true
     });
 
     if (archetype === 'SCYTHE_DRONE') {
       const fuselage = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.72, 0), bodyMat);
-      fuselage.scale.set(1.3, 0.55, 0.85);
+      fuselage.scale.set(1.42, 0.5, 0.82);
       spinGroup.add(fuselage);
 
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(r * 1.1, 2.2, 2.8), trimMat);
+      spine.position.y = 2.0;
+      spinGroup.add(spine);
+
       for (const side of [-1, 1]) {
-        const sickleGeo = new THREE.ConeGeometry(r * 0.24, r * 1.55, 3);
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(r * 0.5, 1.4, r * 0.52), trimMat);
+        strut.position.set(0, 0, side * r * 0.56);
+        spinGroup.add(strut);
+
+        const sickleGeo = new THREE.ConeGeometry(r * 0.24, r * 1.68, 3);
         sickleGeo.rotateZ(-Math.PI / 2);
         const sickle = new THREE.Mesh(sickleGeo, accentMat);
-        sickle.position.set(r * 0.28, 0, side * r * 0.72);
-        sickle.rotation.y = side * 0.45;
+        sickle.position.set(r * 0.34, 0, side * r * 0.82);
+        sickle.rotation.y = side * 0.42;
         spinGroup.add(sickle);
       }
     } else if (archetype === 'PHALANX_TANK') {
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(r * 1.45, 11, r * 1.38), bodyMat);
-      spinGroup.add(hull);
+      const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(r * 1.5, 9.5, r * 1.42), bodyMat);
+      spinGroup.add(lowerHull);
 
-      const prow = new THREE.Mesh(new THREE.BoxGeometry(4.5, 12.5, r * 1.55), accentMat);
-      prow.position.set(r * 0.78, 0.5, 0);
-      prow.rotation.z = -0.22;
+      for (const side of [-1, 1]) {
+        const skirt = new THREE.Mesh(new THREE.BoxGeometry(r * 1.4, 5.5, 3.2), trimMat);
+        skirt.position.set(0, -1.5, side * r * 0.78);
+        spinGroup.add(skirt);
+      }
+
+      const prow = new THREE.Mesh(new THREE.BoxGeometry(4.8, 12.2, r * 1.58), accentMat);
+      prow.position.set(r * 0.82, 0.4, 0);
+      prow.rotation.z = -0.24;
       spinGroup.add(prow);
 
-      const turret = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.42, r * 0.52, 5.5, 6), bodyMat);
-      turret.position.y = 7.5;
+      const turret = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.46, r * 0.58, 5.5, 6), trimMat);
+      turret.position.y = 7.2;
       spinGroup.add(turret);
+
+      for (const side of [-1, 1]) {
+        const barrel = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, 1.8, 1.8), accentMat);
+        barrel.position.set(r * 0.62, 7.4, side * 3.0);
+        spinGroup.add(barrel);
+      }
     } else if (archetype === 'EMP_WARDEN') {
-      const obelisk = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.75, 0), bodyMat);
-      obelisk.scale.set(0.85, 1.85, 0.85);
+      const obelisk = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.74, 0), bodyMat);
+      obelisk.scale.set(0.84, 1.95, 0.84);
       spinGroup.add(obelisk);
 
-      const coilGeo = new THREE.TorusGeometry(r * 1.08, 2.0, 6, 16);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.58, r * 0.58, 3.0, 6), trimMat);
+      spinGroup.add(collar);
+
+      const coilGeo = new THREE.TorusGeometry(r * 1.12, 2.0, 6, 18);
       coilGeo.rotateX(Math.PI / 2);
       const coil = new THREE.Mesh(coilGeo, coreMat);
       spinGroup.add(coil);
 
       for (let i = 0; i < 3; i++) {
-        const pylon = new THREE.Mesh(new THREE.ConeGeometry(2.8, 12, 4), accentMat);
+        const pylon = new THREE.Mesh(new THREE.ConeGeometry(3.0, 13.5, 4), accentMat);
         const angle = (i * Math.PI * 2) / 3;
-        pylon.position.set(Math.cos(angle) * r * 0.9, 2, Math.sin(angle) * r * 0.9);
+        pylon.position.set(Math.cos(angle) * r * 0.92, 2.2, Math.sin(angle) * r * 0.92);
         spinGroup.add(pylon);
       }
     } else {
-      // GUARDIAN_UNIT: armored hex carapace + twin weapon pods
-      const carapace = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.82, r * 0.95, 8, 6), bodyMat);
+      // GUARDIAN_UNIT: armored hex carapace + twin articulated weapon pods + barrel emitters
+      const carapace = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.84, r * 0.96, 8.2, 6), bodyMat);
       spinGroup.add(carapace);
 
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(r * 0.95, 2.8, r * 0.5), trimMat);
+      crest.position.y = 5.0;
+      spinGroup.add(crest);
+
       for (const side of [-1, 1]) {
-        const pod = new THREE.Mesh(new THREE.BoxGeometry(r * 1.05, 4.5, 4.5), accentMat);
-        pod.position.set(r * 0.35, 1.5, side * r * 0.78);
+        const pod = new THREE.Mesh(new THREE.BoxGeometry(r * 1.05, 4.4, 4.4), trimMat);
+        pod.position.set(r * 0.3, 1.5, side * r * 0.82);
         spinGroup.add(pod);
+
+        const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, r * 0.55, 6), accentMat);
+        muzzle.rotation.z = Math.PI / 2;
+        muzzle.position.set(r * 0.92, 1.5, side * r * 0.82);
+        spinGroup.add(muzzle);
       }
     }
 
     const coreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.34, 0), coreMat);
-    coreMesh.position.set(archetype === 'EMP_WARDEN' ? 0 : r * 0.35, archetype === 'PHALANX_TANK' ? 11 : 4.5, 0);
+    coreMesh.position.set(archetype === 'EMP_WARDEN' ? 0 : r * 0.36, archetype === 'PHALANX_TANK' ? 11.2 : 4.6, 0);
     spinGroup.add(coreMesh);
 
     return { coreMesh, baseEmissiveHex: colors.core, baseEmissiveIntensity: 0.95 };

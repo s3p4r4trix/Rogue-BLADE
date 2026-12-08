@@ -195,24 +195,41 @@ describe('WorkshopStore', () => {
   });
 
   /**
-   * WHY: Migrating from mvp-1 to m2-1 must preserve unlocked parts and shurikens in-place,
-   * whereas unversioned legacy prototype saves reset cleanly.
+   * WHY: Migrating from mvp-1 or m2-1 to m2-2 must preserve unlocked parts and shurikens in-place
+   * while consolidating legacy themes onto Substrata, whereas unversioned saves reset cleanly.
    */
-  it('should migrate mvp-1 saves non-destructively to m2-1 while resetting unversioned saves', () => {
+  it('should migrate mvp-1 and m2-1 saves non-destructively to m2-2 while resetting unversioned saves', () => {
     const mvpStorage = createMemoryStorage({
       [SAVE_KEYS.schemaVersion]: 'mvp-1',
       [SAVE_KEYS.unlockedComponents]: JSON.stringify(['eng-drifter', 'hull-durasteel']),
-      [SAVE_KEYS.shurikens]: JSON.stringify([{ id: 'shuriken-01', name: 'Veteran_01' }])
+      [SAVE_KEYS.shurikens]: JSON.stringify([{ id: 'shuriken-01', name: 'Veteran_01' }]),
+      [SAVE_KEYS.theme]: 'ripperdoc'
     });
     vi.stubGlobal('localStorage', mvpStorage);
 
     ensureSaveSchemaVersion();
 
     expect(mvpStorage.getItem(SAVE_KEYS.schemaVersion)).toBe(SAVE_SCHEMA_VERSION);
+    expect(mvpStorage.getItem(SAVE_KEYS.theme)).toBe('substrata');
+    expect(mvpStorage.getItem(SAVE_KEYS.roomBackdrops)).toBe('true');
     expect(JSON.parse(mvpStorage.getItem(SAVE_KEYS.unlockedComponents)!)).toContain('hull-durasteel');
     const migrated = JSON.parse(mvpStorage.getItem(SAVE_KEYS.shurikens)!);
     expect(migrated[0].coordinationMode).toBe('SOLO');
     expect(migrated[0].semiAI).toBeNull();
+
+    const m21Storage = createMemoryStorage({
+      [SAVE_KEYS.schemaVersion]: 'm2-1',
+      [SAVE_KEYS.unlockedComponents]: JSON.stringify(['eng-drifter', 'form-sphere']),
+      [SAVE_KEYS.theme]: 'zenith'
+    });
+    vi.stubGlobal('localStorage', m21Storage);
+
+    ensureSaveSchemaVersion();
+
+    expect(m21Storage.getItem(SAVE_KEYS.schemaVersion)).toBe(SAVE_SCHEMA_VERSION);
+    expect(m21Storage.getItem(SAVE_KEYS.theme)).toBe('substrata');
+    expect(m21Storage.getItem(SAVE_KEYS.roomBackdrops)).toBe('true');
+    expect(JSON.parse(m21Storage.getItem(SAVE_KEYS.unlockedComponents)!)).toContain('form-sphere');
 
     const legacyStorage = createMemoryStorage({
       [SAVE_KEYS.unlockedComponents]: JSON.stringify(['eng-screamer'])

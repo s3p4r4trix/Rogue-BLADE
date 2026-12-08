@@ -16,26 +16,30 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-    <div class="min-h-screen text-red-300 p-4 sm:p-6 font-mono">
+    <div class="substrata-room-stage text-rose-100 p-4 sm:p-6 font-mono">
+      <div class="substrata-room-backdrop"
+           style="background-image: url('/assets/rooms/liberation.webp')"></div>
+      <div class="substrata-room-scrim"></div>
+
       <div class="max-w-7xl mx-auto space-y-6">
-        <header class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-red-800 pb-3">
+        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-rose-500/45 pb-3">
           <div class="flex flex-wrap items-center gap-3">
             <a routerLink="/hub"
-               class="text-red-400 border border-red-800 hover:bg-red-900/50 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
+               class="text-rose-300 border border-rose-700/70 hover:bg-rose-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
               &lt; BACK_TO_HUB
             </a>
             <div>
-              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-red-400">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-rose-300">
                 LIBERATION STRIKE
               </h1>
-              <p class="text-xs text-red-500 uppercase">Select Contract &amp; Deploy Squad</p>
+              <p class="text-xs text-amber-300/80 uppercase">Select Contract &amp; Deploy Squad</p>
             </div>
           </div>
         </header>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Pre-Flight Checklist -->
-          <section class="lg:col-span-4 bg-[#030014]/95 border border-red-900/50 p-4 sm:p-5 neuro-panel space-y-4">
+          <section class="lg:col-span-4 substrata-panel border border-rose-500/40 p-4 sm:p-5 space-y-4">
             <h2 class="text-base text-red-400 font-bold border-b border-red-900/50 pb-2 uppercase">
               Pre-Flight Check
             </h2>
@@ -121,10 +125,11 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
                 @let preview = getScaledEnemyPreview(contract);
                 @let waves = contract.totalWaves ?? 1;
                 <div (click)="selectContract(contract)"
-                     class="bg-[#050110] border-2 p-4 flex flex-col gap-3 cursor-pointer transition-colors"
+                     [attr.data-selected]="selectedContract()?.id === contract.id"
+                     class="substrata-panel border-2 p-4 flex flex-col gap-3 cursor-pointer transition-all"
                      [ngClass]="selectedContract()?.id === contract.id
-                       ? 'border-red-400 bg-[#0b041c]'
-                       : 'border-red-900/40 hover:border-red-700'">
+                       ? 'border-rose-400 bg-rose-950/45 ring-1 ring-rose-400/70 shadow-[0_0_20px_rgba(244,63,94,0.32)]'
+                       : 'border-rose-900/60 hover:border-rose-500/80'">
                   <div class="flex justify-between items-center gap-2">
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span class="px-2 py-0.5 text-xs font-bold uppercase border border-red-500/50 text-red-300">
@@ -134,6 +139,12 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
                             class="px-2 py-0.5 text-xs font-bold uppercase border border-amber-500/50 text-amber-300">
                         {{ waves }} {{ waves === 1 ? 'WAVE' : 'WAVES' }}
                       </span>
+                      @if (selectedContract()?.id === contract.id) {
+                        <span data-testid="contract-selected-badge"
+                              class="px-2 py-0.5 text-[10px] font-bold uppercase bg-rose-500 text-black">
+                          SELECTED
+                        </span>
+                      }
                     </div>
                     <span class="text-xs text-gray-400 shrink-0">OD {{ contract.durationSeconds }}s</span>
                   </div>

@@ -9,6 +9,19 @@ Rogue:BLADE is a client-side Angular 21 + Tailwind CSS + lazy-loaded Three.js au
 
 Read [the feature map](./features/README.md) before driving the app, then follow the matching feature recipe.
 
+## Claude Code Tool Mapping
+
+The steps below name Antigravity tools. In Claude Code, substitute:
+
+| Antigravity | Claude Code |
+| :--- | :--- |
+| `run_command` with `IsDaemon: true` | `Bash` with `run_in_background: true` |
+| `manage_task` | `TaskStop` |
+| `browser` subagent | `mcp__claude-in-chrome__*` tools, driven directly (load the `claude-in-chrome` skill first) |
+| `BROWSER_HOST_FACTS` | The tab URL and screenshots returned by those browser tools. Pass `--screenshot` only for a file that exists on disk. |
+
+After resizing for a viewport check, read `window.innerWidth`: a tiling window manager can ignore the resize. If no browser tools are available, report the UI journey as unverified.
+
 ## Launch
 
 Start an isolated verification server on port `4299` (never reuse a user's `:4200` dev server):

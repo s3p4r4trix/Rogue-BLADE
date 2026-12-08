@@ -23,10 +23,10 @@ Preconditions:
 - App is healthy at `http://127.0.0.1:4299/hub` with clean `localStorage`.
 - For multi-bay and `MASTER`/`SLAVE` linking, use the explicit post-strike-state precondition (`localStorage.setItem('rogueBlade_resources', JSON.stringify({credits:20000,polymer:5000,scrap:5000}))`) and decode Drone Bays 2–5 and `Scrap-Code "Feral"` in `/genesis` first.
 
-- **Open Workshop.** Click `> HARDWARE WORKSHOP` on `/hub`. Route changes to `/hardware` with heading `HARDWARE // WORKSHOP`, subtitle `Squad Drone Assembly & Tuning`, `BAY 1` active, and `Chassis Form Design` select showing `Shuriken`.
+- **Open Workshop.** Click `> HARDWARE WORKSHOP` on `/hub`. Route changes to `/hardware` with heading `HARDWARE // WORKSHOP`, subtitle `Squad Drone Assembly & Tuning`, `BAY 1` active, and `Chassis Form Design` card strip showing `Shuriken` active (`ACTIVE`).
 - **Configure Semi-AI & Squad Link.** When unlocked, select `Scrap-Code "Feral"` in `Semi-AI Module`, click `MASTER` (`Linked Slaves: 0 / 4`), switch to `BAY 2`, and click `SLAVE` (`Linked to Rogue_Unit_01`).
 - **Rename drone.** Clear the drone name input, type `Viper_01`, and click `Rename`. Reload the page and confirm the name input still reads `Viper_01`.
-- **Swap Chassis Form.** Change `Chassis Form Design` from `Shuriken` to `Sphere` (when unlocked) or inspect the unlocked options in the select. Diagnostics panel updates speed, armor, damage, and weight immediately.
+- **Swap Chassis Form.** Click the `Sphere` chassis card in `Chassis Form Design` (when unlocked) or verify all 5 canonical silhouettes (`Shuriken`, `Disc`, `Dagger`, `Sphere`, `Ion-Edge`) render with `LOCKED` states until decoded. Diagnostics HUD updates speed, armor, damage, and weight immediately.
 - **Confirm persistence.** Verify `localStorage.getItem('rogueBlade_shurikens')` contains `Viper_01` and `LIBERATION STRIKE` button remains enabled.
 
 ## Gotchas

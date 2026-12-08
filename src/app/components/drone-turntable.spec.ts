@@ -5,13 +5,16 @@ import { buildShurikenVisualProfile } from '../services/shuriken-stats.service';
 import { DroneTurntableComponent } from './drone-turntable';
 
 describe('DroneTurntableComponent', () => {
-  it('mounts with graceful WebGL-absent fallback and disposes cleanly without throwing', () => {
+  it('mounts with graceful WebGL-absent fallback and transparent solid defaults, disposing cleanly', () => {
     const fixture = TestBed.createComponent(DroneTurntableComponent);
     fixture.detectChanges();
 
     expect(fixture.componentInstance.webglReady()).toBe(false);
+    expect(fixture.componentInstance.transparent()).toBe(true);
+    expect(fixture.componentInstance.mode()).toBe('solid');
     const fallback = fixture.nativeElement.querySelector('[data-testid="turntable-fallback"]') as HTMLElement;
     expect(fallback).not.toBeNull();
+    expect(fallback.textContent).toContain('CHASSIS');
     expect(() => fixture.destroy()).not.toThrow();
   });
 

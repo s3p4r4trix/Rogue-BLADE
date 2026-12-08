@@ -3,12 +3,19 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
+import { DroneDiagnosticsPanel } from '../components/drone-diagnostics-panel';
+import { DroneTurntableComponent } from '../components/drone-turntable';
+import { ResearchProjectCard } from '../components/research-project-card';
+import { SquadBayControls } from '../components/squad-bay-controls';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { CombatStore } from '../services/combat-store';
+import { PlayerStore } from '../services/player.store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
+import { GenesisChamber } from './genesis-chamber';
 import { HardwareWorkshop } from './hardware-workshop';
 import { LiberationStrike } from './liberation-strike';
+import { Settings } from './settings';
 
 describe('Wave 4 Squad UI regressions', () => {
   beforeEach(async () => {
@@ -132,5 +139,87 @@ describe('Wave 4 Squad UI regressions', () => {
     expect(energyFill.style.width).toBe('42%');
     expect(energyFill.classList.contains('transition-all')).toBe(false);
     expect(energyFill.classList.contains('duration-200')).toBe(false);
+  });
+});
+
+describe('Milestone 2.6 Substrata UI regressions', () => {
+  it('renders 5 canonical chassis selector cards in HardwareWorkshop and equips unlocked forms', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [HardwareWorkshop],
+      providers: [provideRouter([])]
+    })
+      .overrideComponent(HardwareWorkshop, {
+        remove: { imports: [DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls] },
+        add: { schemas: [NO_ERRORS_SCHEMA] }
+      })
+      .compileComponents();
+
+    const workshop = TestBed.inject(WorkshopStore);
+    workshop.resetWorkshop();
+    workshop.unlockComponent('form-sphere');
+
+    const fixture = TestBed.createComponent(HardwareWorkshop);
+    fixture.detectChanges();
+
+    const strip = fixture.nativeElement.querySelector('[data-testid="chassis-selector-strip"]') as HTMLElement;
+    expect(strip).not.toBeNull();
+    expect(strip.querySelectorAll('button[role="radio"]').length).toBe(5);
+
+    const daggerBtn = strip.querySelector('[data-testid="chassis-card-dagger"]') as HTMLButtonElement;
+    const sphereBtn = strip.querySelector('[data-testid="chassis-card-sphere"]') as HTMLButtonElement;
+    expect(daggerBtn.disabled).toBe(true);
+    expect(sphereBtn.disabled).toBe(false);
+
+    sphereBtn.click();
+    fixture.detectChanges();
+    expect(workshop.activeShuriken().formDesign?.shape).toBe('sphere');
+  });
+
+  it('toggles Room Backdrops ON/OFF in Settings and updates PlayerStore and body classes', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [Settings],
+      providers: [provideRouter([])]
+    }).compileComponents();
+
+    const playerStore = TestBed.inject(PlayerStore);
+    playerStore.setRoomBackdropsEnabled(true);
+
+    const fixture = TestBed.createComponent(Settings);
+    fixture.detectChanges();
+
+    const toggle = fixture.nativeElement.querySelector('[data-testid="room-backdrops-toggle"]') as HTMLButtonElement;
+    expect(toggle.textContent).toContain('ROOM BACKDROPS: ON');
+    expect(document.body.classList.contains('theme-substrata')).toBe(true);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(playerStore.roomBackdropsEnabled()).toBe(false);
+    expect(toggle.textContent).toContain('ROOM BACKDROPS: OFF');
+    expect(document.body.classList.contains('substrata-backdrops-off')).toBe(true);
+  });
+
+  it('renders Monolith Decoder stage and 4 Containment Canisters in GenesisChamber', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [GenesisChamber],
+      providers: [provideRouter([])]
+    })
+      .overrideComponent(GenesisChamber, {
+        remove: { imports: [ResearchProjectCard] },
+        add: { schemas: [NO_ERRORS_SCHEMA] }
+      })
+      .compileComponents();
+
+    const fixture = TestBed.createComponent(GenesisChamber);
+    fixture.detectChanges();
+
+    const monolith = fixture.nativeElement.querySelector('[data-testid="monolith-decoder-stage"]') as HTMLElement;
+    const canisters = fixture.nativeElement.querySelector('[data-testid="containment-canister-strip"]') as HTMLElement;
+    expect(monolith).not.toBeNull();
+    expect(monolith.textContent).toContain('MONOLITH STANDBY');
+    expect(canisters).not.toBeNull();
+    expect(canisters.querySelectorAll('.grid > div').length).toBe(4);
   });
 });

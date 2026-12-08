@@ -2,109 +2,209 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CompilerConsole } from '../components/compiler-console';
+import { DroneTurntableComponent } from '../components/drone-turntable';
 import { GambitSlot } from '../components/gambit-slot';
 import { Inventory } from '../components/inventory';
 import { SquadBayControls } from '../components/squad-bay-controls';
 import { PlayerStore } from '../services/player.store';
+import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
 
 @Component({
   selector: 'app-routine-compiler',
   standalone: true,
-  imports: [CommonModule, RouterLink, Inventory, GambitSlot, CompilerConsole, SquadBayControls],
+  imports: [
+    CommonModule,
+    RouterLink,
+    Inventory,
+    GambitSlot,
+    CompilerConsole,
+    SquadBayControls,
+    DroneTurntableComponent
+  ],
   template: `
-    <div class="min-h-screen p-4 sm:p-6 font-mono text-green-300">
+    <div class="substrata-room-stage p-4 sm:p-6 font-mono text-emerald-100">
+      <div class="substrata-room-backdrop"
+           style="background-image: url('/assets/rooms/rogue-os.webp')"></div>
+      <div class="substrata-room-scrim"></div>
+
       <div class="max-w-7xl mx-auto space-y-5">
         <!-- Header -->
-        <header class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-green-600 pb-3">
+        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-emerald-500/45 pb-3">
           <div class="flex flex-wrap items-center gap-3">
             <a routerLink="/hub"
-               class="text-green-400 border border-green-800 hover:bg-green-900/40 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
+               class="text-emerald-300 border border-emerald-700/70 hover:bg-emerald-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
               &lt; BACK_TO_HUB
             </a>
             <div>
-              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-green-400">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-emerald-300">
                 ROGUE-OS // GAMBIT COMPILER
               </h1>
-              <p class="text-xs text-green-600">
+              <p class="text-xs text-amber-300/80">
                 Operative: {{ playerStore.profile().username }} | Auto-Battler Priority Logic
               </p>
             </div>
           </div>
 
           <a routerLink="/hardware"
-             class="bg-blue-900/30 border border-blue-600 text-blue-300 hover:bg-blue-800/50 px-4 py-2 text-xs uppercase font-bold min-h-[40px] inline-flex items-center">
+             class="bg-cyan-950/50 border border-cyan-500/70 text-cyan-300 hover:bg-cyan-900/50 px-4 py-2 text-xs uppercase font-bold min-h-[40px] inline-flex items-center">
             HARDWARE WORKSHOP
           </a>
         </header>
 
         <app-squad-bay-controls />
 
+        <!-- Collapsible Mobile Wireframe Telemetry Toggle (< lg) -->
+        <div class="lg:hidden">
+          <button type="button"
+                  data-testid="mobile-wireframe-toggle"
+                  (click)="mobileTelemetryExpanded.set(!mobileTelemetryExpanded())"
+                  class="w-full py-2 px-3 border border-emerald-500/50 bg-black/70 text-emerald-300 text-xs font-bold uppercase flex items-center justify-between min-h-[40px]">
+            <span>WIREFRAME SHURIKEN TELEMETRY ({{ activeShuriken().name }})</span>
+            <span class="text-amber-300">{{ mobileTelemetryExpanded() ? '[HIDE]' : '[SHOW]' }}</span>
+          </button>
+
+          @if (mobileTelemetryExpanded()) {
+            <div class="mt-2 substrata-panel border border-emerald-500/45 p-3 space-y-3">
+              <app-drone-turntable [shuriken]="activeShuriken()" mode="hologram" [transparent]="true" />
+              @if (activeStats(); as stats) {
+                <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div class="bg-black/60 border border-emerald-800/50 px-2 py-1.5 flex justify-between">
+                    <span class="text-emerald-400/75">SPD</span>
+                    <span class="font-bold text-emerald-200">{{ stats.topSpeed }} u/s</span>
+                  </div>
+                  <div class="bg-black/60 border border-emerald-800/50 px-2 py-1.5 flex justify-between">
+                    <span class="text-emerald-400/75">REACT</span>
+                    <span class="font-bold text-amber-300">{{ stats.effectiveReactionTime.toFixed(2) }}s</span>
+                  </div>
+                  <div class="bg-black/60 border border-emerald-800/50 px-2 py-1.5 flex justify-between">
+                    <span class="text-emerald-400/75">EN</span>
+                    <span class="font-bold text-cyan-300">{{ stats.maxEnergy }} EU</span>
+                  </div>
+                  <div class="bg-black/60 border border-emerald-800/50 px-2 py-1.5 flex justify-between">
+                    <span class="text-emerald-400/75">SENSOR</span>
+                    <span class="font-bold text-cyan-300">{{ stats.sensorRange }}u</span>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
         <!-- Mobile Tab Switcher (< lg) -->
         <div class="grid grid-cols-2 gap-2 lg:hidden">
           <button (click)="mobileTab.set('SLOTS')"
                   class="py-2.5 text-xs font-bold uppercase border min-h-[42px]"
                   [ngClass]="mobileTab() === 'SLOTS'
-                    ? 'bg-green-900/40 border-green-400 text-green-200'
-                    : 'bg-black/60 border-green-900 text-green-600'">
+                    ? 'bg-emerald-950/60 border-emerald-400 text-emerald-200'
+                    : 'bg-black/60 border-emerald-900/60 text-emerald-500'">
             Gambit Slots ({{ routines().length }})
           </button>
           <button (click)="mobileTab.set('REFERENCE')"
                   class="py-2.5 text-xs font-bold uppercase border min-h-[42px]"
                   [ngClass]="mobileTab() === 'REFERENCE'
-                    ? 'bg-green-900/40 border-green-400 text-green-200'
-                    : 'bg-black/60 border-green-900 text-green-600'">
+                    ? 'bg-emerald-950/60 border-emerald-400 text-emerald-200'
+                    : 'bg-black/60 border-emerald-900/60 text-emerald-500'">
             System Reference
           </button>
         </div>
 
         <!-- Main Responsive Grid -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <!-- Reference Wiki -->
-          <section class="lg:col-span-4 neon-border bg-[#030014]/95 p-4 neuro-panel"
-                   [class.hidden]="mobileTab() !== 'REFERENCE'"
-                   [class.lg:block]="true">
-            <app-inventory />
-          </section>
+          <!-- Left Column: Desktop Wireframe Telemetry + System Reference -->
+          <div class="lg:col-span-4 space-y-5"
+               [class.hidden]="mobileTab() !== 'REFERENCE'"
+               [class.lg:block]="true">
+            <section data-testid="rogue-os-wireframe-hud"
+                     class="hidden lg:block substrata-panel border border-emerald-500/45 p-4 space-y-3">
+              <div class="flex items-center justify-between border-b border-emerald-700/50 pb-2">
+                <h2 class="text-xs font-bold uppercase tracking-widest text-emerald-300">
+                  WIREFRAME TELEMETRY
+                </h2>
+                <span class="text-[10px] font-bold text-amber-300 uppercase">
+                  {{ activeShuriken().formDesign?.name || 'SHURIKEN' }}
+                </span>
+              </div>
 
-          <!-- Priority Slots & Console -->
-          <section class="lg:col-span-8 neon-border bg-[#030014]/95 p-4 sm:p-5 neuro-panel space-y-4"
+              <app-drone-turntable [shuriken]="activeShuriken()" mode="hologram" [transparent]="true" />
+
+              @if (activeStats(); as stats) {
+                <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div class="bg-black/55 border border-emerald-800/50 px-2.5 py-1.5 flex justify-between">
+                    <span class="text-emerald-400/75">SPEED</span>
+                    <span class="font-bold text-emerald-200">{{ stats.topSpeed }} u/s</span>
+                  </div>
+                  <div class="bg-black/55 border border-emerald-800/50 px-2.5 py-1.5 flex justify-between">
+                    <span class="text-emerald-400/75">REACT</span>
+                    <span class="font-bold text-amber-300">{{ stats.effectiveReactionTime.toFixed(2) }}s</span>
+                  </div>
+                  <div class="bg-black/55 border border-emerald-800/50 px-2.5 py-1.5 flex justify-between">
+                    <span class="text-emerald-400/75">ENERGY</span>
+                    <span class="font-bold text-cyan-300">{{ stats.maxEnergy }} EU</span>
+                  </div>
+                  <div class="bg-black/55 border border-emerald-800/50 px-2.5 py-1.5 flex justify-between">
+                    <span class="text-emerald-400/75">SENSOR</span>
+                    <span class="font-bold text-cyan-300">{{ stats.sensorRange }}u</span>
+                  </div>
+                </div>
+              }
+            </section>
+
+            <section class="neon-border substrata-panel p-4">
+              <app-inventory />
+            </section>
+          </div>
+
+          <!-- Priority Slots + Emerald/Amber Flow Rail & Console -->
+          <section class="lg:col-span-8 neon-border substrata-panel p-4 sm:p-5 space-y-4"
                    [class.hidden]="mobileTab() !== 'SLOTS'"
                    [class.lg:block]="true">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-green-800 pb-3 gap-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-emerald-700/50 pb-3 gap-3">
               <div>
-                <h2 class="text-base sm:text-lg font-bold tracking-wider text-green-400">
+                <h2 class="text-base sm:text-lg font-bold tracking-wider text-emerald-300">
                   PRIORITY GAMBIT STACK
                 </h2>
-                <p class="text-xs text-green-600">
+                <p class="text-xs text-emerald-400/80">
                   Evaluated top-to-bottom every {{ activeShuriken().processor?.reactionTime || 0.5 }}s base latency
                 </p>
               </div>
-              <div class="text-xs font-bold text-green-300 border border-green-900/60 bg-black/60 px-3 py-2">
+              <div class="text-xs font-bold text-amber-300 border border-emerald-700/60 bg-black/65 px-3 py-2">
                 {{ activeShuriken().name }} (Cap: {{ processorCapacity() }})
               </div>
             </div>
 
-            <div class="space-y-3">
+            <!-- Linear Priority Flow Rail connecting P1..Pn down to DEFAULT FALLBACK -->
+            <div class="relative pl-6 sm:pl-7 space-y-3" data-testid="priority-flow-rail">
+              <!-- Glowing vertical emerald-to-amber spine -->
+              <div aria-hidden="true"
+                   class="pointer-events-none absolute left-2 top-4 bottom-5 w-0.5 bg-gradient-to-b from-emerald-400 via-emerald-500/80 to-amber-400 shadow-[0_0_8px_rgba(16,185,129,0.55)]"></div>
+
               @for (routine of routines(); track routine.priority; let index = $index) {
-                <app-gambit-slot [routine]="routine" [index]="index" />
+                <div class="relative">
+                  <span aria-hidden="true"
+                        class="pointer-events-none absolute -left-[22px] sm:-left-[26px] top-6 w-3 h-3 rounded-full border-2"
+                        [ngClass]="workshopStore.isRoutineValid(routine) && routine.trigger && routine.action
+                          ? 'bg-emerald-400 border-emerald-200 shadow-[0_0_8px_rgba(16,185,129,0.85)]'
+                          : 'bg-amber-500 border-amber-200 shadow-[0_0_8px_rgba(245,158,11,0.75)]'"></span>
+                  <app-gambit-slot [routine]="routine" [index]="index" />
+                </div>
               } @empty {
-                <div class="p-4 border border-green-900/40 bg-black/50 text-xs text-green-500 text-center">
+                <div class="p-4 border border-emerald-800/50 bg-black/50 text-xs text-emerald-400 text-center">
                   No Gambit slots allocated. Drone will run Base AI state machine only.
                 </div>
               }
 
-              <div class="pt-2 space-y-2">
+              <div class="pt-1 space-y-2">
                 <button class="w-full py-2.5 border uppercase font-bold text-xs tracking-wider transition-colors min-h-[42px]"
                         [ngClass]="capacityReached()
-                          ? 'opacity-50 cursor-not-allowed bg-red-900/20 border-red-800 text-red-400'
-                          : 'border-green-700 text-green-400 hover:bg-green-900/30 hover:border-green-400 cursor-pointer'"
+                          ? 'opacity-50 cursor-not-allowed bg-rose-950/30 border-rose-800 text-rose-400'
+                          : 'border-emerald-600/80 text-emerald-300 hover:bg-emerald-950/50 hover:border-emerald-400 cursor-pointer'"
                         (click)="addRoutine()"
                         [disabled]="capacityReached()">
                   + Allocate Priority Slot
                 </button>
                 <div class="text-xs text-center"
-                     [ngClass]="capacityReached() ? 'text-red-400' : 'text-green-600'">
+                     [ngClass]="capacityReached() ? 'text-amber-300' : 'text-emerald-400/80'">
                   {{
                     capacityReached()
                       ? 'Processor slot capacity reached (' + routines().length + ' / ' + processorCapacity() + '). Upgrade Processor in Genesis Chamber.'
@@ -113,8 +213,11 @@ import { WorkshopStore } from '../services/workshop.store';
                 </div>
               </div>
 
-              <div class="bg-gray-900/30 border border-gray-800 p-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-400">
-                <span class="font-bold text-gray-300">DEFAULT FALLBACK</span>
+              <!-- Terminal Base AI Fallback Node -->
+              <div class="relative bg-black/65 border border-amber-500/45 p-3 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-amber-100/90">
+                <span aria-hidden="true"
+                      class="pointer-events-none absolute -left-[22px] sm:-left-[26px] top-1/2 -translate-y-1/2 w-3 h-3 rotate-45 bg-amber-400 border border-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.9)]"></span>
+                <span class="font-bold text-amber-300 uppercase">DEFAULT FALLBACK</span>
                 <span>When no Gambit triggers or energy is low -> Base AI (Patrol / Pursue / Strike / Orbit)</span>
               </div>
             </div>
@@ -130,10 +233,18 @@ import { WorkshopStore } from '../services/workshop.store';
 export class RoutineCompiler {
   readonly workshopStore = inject(WorkshopStore);
   readonly playerStore = inject(PlayerStore);
+  private readonly statsService = inject(ShurikenStatsService);
 
   readonly routines = this.workshopStore.routines;
   readonly activeShuriken = this.workshopStore.activeShuriken;
   readonly mobileTab = signal<'SLOTS' | 'REFERENCE'>('SLOTS');
+  readonly mobileTelemetryExpanded = signal(false);
+
+  readonly activeStats = computed(() =>
+    this.statsService.calculateStats(this.activeShuriken(), {
+      fleet: this.workshopStore.availableShurikens()
+    })
+  );
 
   readonly processorCapacity = computed(
     () => this.activeShuriken().processor?.routineCapacity || 2

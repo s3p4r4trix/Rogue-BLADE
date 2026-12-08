@@ -24,7 +24,7 @@ interface BaySlotView {
   imports: [CommonModule, RouterLink],
   template: `
     <section data-testid="squad-bay-controls"
-             class="bg-[#030014]/95 border border-cyan-900/50 p-3 sm:p-4 space-y-3 neuro-panel">
+             class="substrata-panel border border-cyan-500/35 p-3 sm:p-4 space-y-3">
       <!-- Bay Switcher (Bays 1-5) -->
       <div class="space-y-2">
         <div class="grid grid-cols-5 gap-1.5">

@@ -1,8 +1,8 @@
 /**
  * Schema version for local persistence.
- * Bumping this triggers non-destructive migration from 'mvp-1' or resets pre-MVP saves.
+ * Bumping this triggers non-destructive migration from 'mvp-1'/'m2-1' or resets unversioned saves.
  */
-export const SAVE_SCHEMA_VERSION = 'm2-1';
+export const SAVE_SCHEMA_VERSION = 'm2-2';
 
 export const SAVE_KEYS = {
   schemaVersion: 'rogueBlade_saveVersion',
@@ -13,6 +13,7 @@ export const SAVE_KEYS = {
   resources: 'rogueBlade_resources',
   stats: 'rogueBlade_stats',
   theme: 'rogueBlade_theme',
+  roomBackdrops: 'rogueBlade_roomBackdrops',
   autoScrapTier: 'rogueBlade_autoScrapTier',
   audioSettings: 'rogueBlade_audioSettings',
   projects: 'rogueBlade_projects',

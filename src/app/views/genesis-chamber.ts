@@ -8,73 +8,183 @@ import { PlayerStore } from '../services/player.store';
 import { ResearchService } from '../services/research.service';
 import { WorkshopStore } from '../services/workshop.store';
 
+interface CanisterMetric {
+  id: string;
+  label: string;
+  completed: number;
+  total: number;
+  fillPercent: number;
+  tone: 'cyan' | 'emerald' | 'amber' | 'teal';
+}
+
 @Component({
   selector: 'app-genesis-chamber',
   standalone: true,
   imports: [CommonModule, RouterLink, ResearchProjectCard],
   template: `
-    <div class="min-h-screen text-purple-300 p-4 sm:p-6 font-mono">
+    <div class="substrata-room-stage text-teal-100 p-4 sm:p-6 font-mono">
+      <div class="substrata-room-backdrop"
+           style="background-image: url('/assets/rooms/genesis.webp')"></div>
+      <div class="substrata-room-scrim"></div>
+
       <div class="max-w-7xl mx-auto space-y-6">
-        <header class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-purple-800 pb-3">
+        <header class="flex flex-wrap items-center justify-between gap-4 border-b border-teal-500/45 pb-3">
           <div class="flex flex-wrap items-center gap-3">
             <a routerLink="/hub"
-               class="text-purple-400 border border-purple-800 hover:bg-purple-900/50 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
+               class="text-teal-300 border border-teal-700/70 hover:bg-teal-950/60 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
               &lt; BACK_TO_HUB
             </a>
             <div>
-              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-purple-400">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-widest text-teal-300">
                 GENESIS CHAMBER // RESEARCH
               </h1>
-              <p class="text-xs text-purple-500">Reverse-Engineer Zenith Tech into Workshop Blueprints</p>
+              <p class="text-xs text-cyan-400/80">Reverse-Engineer Zenith Tech into Workshop Blueprints</p>
             </div>
           </div>
 
           <a routerLink="/hardware"
-             class="bg-blue-900/30 border border-blue-600 text-blue-300 hover:bg-blue-800/50 px-4 py-2 text-xs uppercase font-bold min-h-[40px] inline-flex items-center">
+             class="bg-cyan-950/50 border border-cyan-500/70 text-cyan-300 hover:bg-cyan-900/50 px-4 py-2 text-xs uppercase font-bold min-h-[40px] inline-flex items-center">
             WORKSHOP
           </a>
         </header>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <!-- Active Project Panel -->
-          <section class="lg:col-span-4 bg-[#030014]/95 border border-purple-900/50 p-5 neuro-panel space-y-4">
-            <h2 class="text-base text-purple-400 font-bold border-b border-purple-800 pb-2 uppercase tracking-wider">
-              Active Decoder
-            </h2>
+          <!-- Left Stage: Framed Zenith Monolith Active Decoder + Containment Canister Strip -->
+          <div class="lg:col-span-4 space-y-5">
+            <section class="substrata-panel border border-teal-500/45 p-5 space-y-4">
+              <div class="flex items-center justify-between border-b border-teal-700/50 pb-2">
+                <h2 class="text-base text-teal-300 font-bold uppercase tracking-wider">
+                  Active Decoder
+                </h2>
+                <span class="text-[10px] font-bold uppercase px-2 py-0.5 border"
+                      [ngClass]="activeProject()
+                        ? 'border-cyan-400 text-cyan-300 bg-cyan-950/60 animate-pulse'
+                        : 'border-teal-800 text-teal-500 bg-black/50'">
+                  {{ activeProject() ? 'SYNTHESIZING' : 'DORMANT' }}
+                </span>
+              </div>
 
-            @if (activeProject(); as project) {
-              <div class="space-y-4 py-2">
-                <div class="text-center">
-                  <div class="text-4xl text-purple-400 mb-2">⚛</div>
-                  <h3 class="text-lg font-black text-white uppercase">{{ project.name }}</h3>
-                  <p class="text-xs text-purple-400 mt-1">{{ project.description }}</p>
-                </div>
+              <!-- Framed Zenith Monolith Viewport -->
+              <div data-testid="monolith-decoder-stage"
+                   class="relative h-48 border overflow-hidden flex flex-col items-center justify-center p-3 substrata-scanlines transition-colors"
+                   [ngClass]="activeProject()
+                     ? 'border-cyan-400/80 bg-gradient-to-b from-teal-950/55 via-black/70 to-cyan-950/55 shadow-[0_0_24px_rgba(34,211,238,0.2)]'
+                     : 'border-teal-900/60 bg-black/65'">
+                @if (activeProject()) {
+                  <div aria-hidden="true"
+                       class="pointer-events-none absolute inset-x-0 h-10 bg-gradient-to-b from-transparent via-cyan-400/20 to-transparent substrata-scan-beam"></div>
+                }
 
-                <div class="space-y-2">
-                  <div class="flex justify-between text-xs font-bold text-purple-300">
-                    <span>Decoding Blueprint</span>
-                    <span>{{ project.progressPercent.toFixed(0) }}%</span>
-                  </div>
-                  <div class="w-full h-3 bg-purple-950/40 border border-purple-800 overflow-hidden">
-                    <div class="h-full bg-purple-500 transition-all duration-300"
-                         [style.width.%]="project.progressPercent"></div>
-                  </div>
+                <!-- Containment Gantry Brackets -->
+                <span class="pointer-events-none absolute top-1.5 left-1.5 w-3 h-3 border-t border-l border-cyan-400/70"></span>
+                <span class="pointer-events-none absolute top-1.5 right-1.5 w-3 h-3 border-t border-r border-cyan-400/70"></span>
+                <span class="pointer-events-none absolute bottom-1.5 left-1.5 w-3 h-3 border-b border-l border-cyan-400/70"></span>
+                <span class="pointer-events-none absolute bottom-1.5 right-1.5 w-3 h-3 border-b border-r border-cyan-400/70"></span>
+
+                <!-- Zenith Monolith SVG -->
+                <svg viewBox="0 0 120 140" class="w-24 h-28 relative z-10"
+                     [ngClass]="activeProject() ? 'drop-shadow-[0_0_12px_rgba(16,185,129,0.7)]' : 'opacity-45'">
+                  <!-- Industrial gantry frame -->
+                  <rect x="24" y="6" width="72" height="106" fill="none" stroke="#1e3a4a" stroke-width="2" />
+                  <line x1="24" y1="24" x2="96" y2="24" stroke="#1e3a4a" stroke-width="1.5" />
+                  <!-- Monolith shard -->
+                  <polygon points="60,12 80,38 76,94 60,114 44,94 40,38"
+                           [attr.fill]="activeProject() ? '#062c2b' : '#081318'"
+                           [attr.stroke]="activeProject() ? '#22d3ee' : '#1f4e52'"
+                           stroke-width="2" />
+                  <!-- Inner glowing circuit channels -->
+                  <polyline points="60,22 60,48 70,58 70,84"
+                            fill="none"
+                            [attr.stroke]="activeProject() ? '#10b981' : '#134e4a'"
+                            stroke-width="2" />
+                  <polyline points="60,48 50,58 50,84"
+                            fill="none"
+                            [attr.stroke]="activeProject() ? '#22d3ee' : '#134e4a'"
+                            stroke-width="2" />
+                  <circle cx="60" cy="48" r="4"
+                          [attr.fill]="activeProject() ? '#34d399' : '#115e59'" />
+                  <!-- Energy Pedestal Ring -->
+                  <ellipse cx="60" cy="126" rx="34" ry="6"
+                           fill="none"
+                           [attr.stroke]="activeProject() ? '#22d3ee' : '#155e75'"
+                           stroke-width="2.2" />
+                </svg>
+
+                <div class="relative z-10 text-[10px] font-bold uppercase tracking-widest mt-1"
+                     [ngClass]="activeProject() ? 'text-cyan-300' : 'text-teal-600'">
+                  {{ activeProject() ? 'MONOLITH LINK LOCKED' : 'MONOLITH STANDBY' }}
                 </div>
               </div>
-            } @else {
-              <div class="py-8 text-center text-purple-500 space-y-2">
-                <div class="text-3xl font-bold">IDLE</div>
-                <p class="text-xs">Select an unlocked blueprint from the queue to start decoding.</p>
+
+              @if (activeProject(); as project) {
+                <div class="space-y-3 pt-1">
+                  <div class="text-center">
+                    <h3 class="text-base font-black text-white uppercase">{{ project.name }}</h3>
+                    <p class="text-xs text-teal-300/85 mt-1">{{ project.description }}</p>
+                  </div>
+
+                  <div class="space-y-1.5">
+                    <div class="flex justify-between text-xs font-bold text-cyan-300">
+                      <span>Decoding Blueprint</span>
+                      <span>{{ project.progressPercent.toFixed(0) }}%</span>
+                    </div>
+                    <div class="w-full h-3 bg-black/70 border border-cyan-700/70 overflow-hidden">
+                      <div class="h-full bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 transition-all duration-300"
+                           [style.width.%]="project.progressPercent"></div>
+                    </div>
+                  </div>
+                </div>
+              } @else {
+                <div class="py-3 text-center text-teal-400/85 space-y-1.5">
+                  <div class="text-xl font-bold tracking-widest text-teal-300">IDLE</div>
+                  <p class="text-xs">Select an unlocked blueprint from the queue to start decoding.</p>
+                </div>
+              }
+            </section>
+
+            <!-- Containment Canister Progress Strip -->
+            <section data-testid="containment-canister-strip"
+                     class="substrata-panel border border-teal-500/40 p-4 space-y-3">
+              <div class="flex items-center justify-between border-b border-teal-800/50 pb-2">
+                <h2 class="text-xs font-bold uppercase tracking-widest text-teal-300">
+                  CONTAINMENT CANISTERS
+                </h2>
+                <span class="text-[10px] text-cyan-400 uppercase font-bold">M3 ARCHIVE BRIDGE</span>
               </div>
-            }
-          </section>
+
+              <div class="grid grid-cols-4 gap-2">
+                @for (canister of canisters(); track canister.id) {
+                  <div class="bg-black/60 border border-teal-800/60 p-2 flex flex-col items-center gap-1.5">
+                    <div class="relative w-7 h-16 border border-cyan-600/60 bg-black/80 overflow-hidden flex items-end">
+                      <div class="w-full transition-all duration-300"
+                           [ngClass]="{
+                             'bg-gradient-to-t from-cyan-500 to-emerald-300': canister.tone === 'cyan',
+                             'bg-gradient-to-t from-emerald-500 to-teal-300': canister.tone === 'emerald',
+                             'bg-gradient-to-t from-amber-500 to-yellow-300': canister.tone === 'amber',
+                             'bg-gradient-to-t from-teal-500 to-cyan-300': canister.tone === 'teal'
+                           }"
+                           [style.height.%]="canister.fillPercent"></div>
+                      <span aria-hidden="true"
+                            class="pointer-events-none absolute inset-0 border-x border-white/10"></span>
+                    </div>
+                    <div class="text-[10px] font-bold text-white">
+                      {{ canister.completed }}/{{ canister.total }}
+                    </div>
+                    <div class="text-[9px] text-teal-300/80 uppercase text-center leading-tight">
+                      {{ canister.label }}
+                    </div>
+                  </div>
+                }
+              </div>
+            </section>
+          </div>
 
           <!-- Squad Expansion & Reverse Engineering Queue -->
           <div class="lg:col-span-8 space-y-6">
             <section data-testid="squad-expansion"
-                     class="bg-[#030014]/95 border border-purple-900/50 p-5 neuro-panel space-y-4">
-              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-purple-800 pb-2">
-                <h2 class="text-base text-purple-400 font-bold uppercase tracking-wider">
+                     class="substrata-panel border border-teal-500/40 p-5 space-y-4">
+              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-teal-800/50 pb-2">
+                <h2 class="text-base text-teal-300 font-bold uppercase tracking-wider">
                   SQUAD EXPANSION // DRONE BAYS &amp; SEMI-AI ({{ squadCompletedCount() }}/{{ squadProjects().length }})
                 </h2>
                 <span class="text-xs font-bold text-cyan-300">
@@ -97,9 +207,9 @@ import { WorkshopStore } from '../services/workshop.store';
               </div>
             </section>
 
-            <section class="bg-[#030014]/95 border border-purple-900/50 p-5 neuro-panel space-y-4">
-              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-purple-800 pb-2">
-                <h2 class="text-base text-purple-400 font-bold uppercase tracking-wider">
+            <section class="substrata-panel border border-teal-500/40 p-5 space-y-4">
+              <div class="flex flex-wrap justify-between items-center gap-2 border-b border-teal-800/50 pb-2">
+                <h2 class="text-base text-teal-300 font-bold uppercase tracking-wider">
                   Blueprint Queue ({{ blueprintCompletedCount() }} / {{ blueprintProjects().length }})
                 </h2>
               </div>
@@ -162,6 +272,56 @@ export class GenesisChamber {
   readonly blueprintCompletedCount = computed(
     () => this.blueprintProjects().filter((project) => project.isCompleted).length
   );
+
+  readonly canisters = computed<CanisterMetric[]>(() => {
+    const all = this.projects();
+    const buildMetric = (
+      id: string,
+      label: string,
+      tone: CanisterMetric['tone'],
+      predicate: (project: ResearchProject) => boolean
+    ): CanisterMetric => {
+      const subset = all.filter(predicate);
+      const completed = subset.filter((p) => p.isCompleted).length;
+      const total = Math.max(1, subset.length);
+      return {
+        id,
+        label,
+        completed,
+        total: subset.length,
+        fillPercent: Math.round((completed / total) * 100),
+        tone
+      };
+    };
+
+    return [
+      buildMetric('bays', 'BAYS', 'cyan', (p) => p.unlockedBayNumber !== undefined),
+      buildMetric('semi', 'SEMI-AI', 'amber', (p) => !!p.unlockedComponentId?.startsWith('semi-')),
+      buildMetric(
+        'chassis',
+        'FRAMES',
+        'emerald',
+        (p) =>
+          !!p.unlockedComponentId &&
+          (p.unlockedComponentId.startsWith('form-') ||
+            p.unlockedComponentId.startsWith('hull-') ||
+            p.unlockedComponentId.startsWith('blade-') ||
+            p.unlockedComponentId.startsWith('shield-'))
+      ),
+      buildMetric(
+        'systems',
+        'SYSTEMS',
+        'teal',
+        (p) =>
+          !!p.unlockedComponentId &&
+          (p.unlockedComponentId.startsWith('eng-') ||
+            p.unlockedComponentId.startsWith('cell-') ||
+            p.unlockedComponentId.startsWith('react-') ||
+            p.unlockedComponentId.startsWith('proc-') ||
+            p.unlockedComponentId.startsWith('sens-'))
+      )
+    ];
+  });
 
   /** Formats Semi-AI stat highlights so players can compare IFF and reaction scaling before decoding. */
   getSquadStatLine(project: ResearchProject): string | null {

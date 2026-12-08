@@ -64,25 +64,28 @@ export interface PlayerState {
   resources: PlayerResources;
   profile: PlayerProfile;
   stats: PlayerStats;
-  theme: 'zenith' | 'ripperdoc' | 'neuromancer';
+  theme: 'substrata';
+  roomBackdropsEnabled: boolean;
   autoScrapTier: number;
   audioMuted: boolean;
   audioVolume: number;
 }
 
+function loadRoomBackdropsEnabled(): boolean {
+  ensureSaveSchemaVersion();
+  return safeGetItem(SAVE_KEYS.roomBackdrops) !== 'false';
+}
+
 function createInitialPlayerState(): PlayerState {
-  const savedTheme = safeGetItem(SAVE_KEYS.theme);
-  const validTheme =
-    savedTheme === 'zenith' || savedTheme === 'ripperdoc' || savedTheme === 'neuromancer'
-      ? savedTheme
-      : 'neuromancer';
+  ensureSaveSchemaVersion();
   const audio = loadAudioSettings();
 
   return {
     resources: loadResources(),
     profile: { username: 'Guest_774', email: 'guest.774@zenith-net.local' },
     stats: loadStats(),
-    theme: validTheme,
+    theme: 'substrata',
+    roomBackdropsEnabled: loadRoomBackdropsEnabled(),
     autoScrapTier: parseInt(safeGetItem(SAVE_KEYS.autoScrapTier) || '0', 10) || 0,
     audioMuted: audio.muted,
     audioVolume: audio.volume
@@ -91,7 +94,7 @@ function createInitialPlayerState(): PlayerState {
 
 /**
  * PlayerStore
- * Centralized SignalStore for operative profile, currency balances, theme, and career stats.
+ * Centralized SignalStore for operative profile, currency balances, Substrata display settings, and career stats.
  */
 export const PlayerStore = signalStore(
   { providedIn: 'root' },
@@ -119,8 +122,8 @@ export const PlayerStore = signalStore(
       }));
     },
 
-    setTheme(theme: 'zenith' | 'ripperdoc' | 'neuromancer'): void {
-      patchState(store, { theme });
+    setRoomBackdropsEnabled(roomBackdropsEnabled: boolean): void {
+      patchState(store, { roomBackdropsEnabled });
     },
 
     setAutoScrapTier(tier: number): void {
@@ -153,6 +156,7 @@ export const PlayerStore = signalStore(
       patchState(store, {
         resources: { credits: 0, polymer: 0, scrap: 0 },
         stats: { totalPlayTime: 0, successfulRuns: 0, failedRuns: 0 },
+        roomBackdropsEnabled: true,
         autoScrapTier: 0,
         audioMuted: DEFAULT_AUDIO_SETTINGS.muted,
         audioVolume: DEFAULT_AUDIO_SETTINGS.volume
@@ -175,7 +179,16 @@ export const PlayerStore = signalStore(
         safeSetItem(SAVE_KEYS.theme, currentTheme);
         if (isPlatformBrowser(platformId)) {
           document.body.classList.remove('theme-zenith', 'theme-ripperdoc', 'theme-neuromancer');
-          document.body.classList.add(`theme-${currentTheme}`);
+          document.body.classList.add('theme-substrata');
+        }
+      });
+
+      effect(() => {
+        const backdropsOn = store.roomBackdropsEnabled();
+        safeSetItem(SAVE_KEYS.roomBackdrops, String(backdropsOn));
+        if (isPlatformBrowser(platformId)) {
+          document.body.classList.toggle('substrata-backdrops-off', !backdropsOn);
+          document.body.classList.toggle('substrata-backdrops-on', backdropsOn);
         }
       });
 
