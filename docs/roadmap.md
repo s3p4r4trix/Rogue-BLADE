@@ -29,6 +29,8 @@ This document tracks **only unfinished** development milestones and the locked c
   - Project live illuminated sensor pools per drone (visibly clipped by cover and shrunk inside EMP Jammer Zones).
   - Render `Terahertz Array` detections behind solid cover as wireframe silhouettes.
   - Display a `3.0s` pulsing ghost blip at `lastSeenPos` when a drone loses LOS and enters `SEARCHING`.
+- [ ] **Combat HUD Substrata Alignment (`CombatArenaComponent` & `CombatTelemetryPanel`):** Replace legacy rounded gray/green-on-black wrappers, pills, and progress bars with `substrata-panel`, `sx-well`, `sx-title`, `sx-chip`, and `sx-meter` so the live arena frame and telemetry match `/strike-report` and the menu rooms.
+- [ ] **Arena Floor & Lighting Atmosphere Polish:** Refine arena perimeter geometry, sector floor grid/markings, and rim/ambient lighting so the 3D diorama matches the visual polish of the Substrata rooms.
 
 ---
 
