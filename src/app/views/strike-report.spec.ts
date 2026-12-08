@@ -201,7 +201,9 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
     const card = root.querySelector('[data-testid="settlement-card"]') as HTMLElement;
     expect(card).not.toBeNull();
     expect(card.className).toContain('substrata-panel');
+    expect(card.className).toContain('sx-accent-emerald');
     expect(card.textContent).toContain('Mission complete');
+    expect(card.querySelector('[data-testid="settlement-status-chip"]')?.textContent?.trim()).toBe('Victory');
     expect(card.textContent).toContain('Active');
     expect(card.textContent).toContain('Withdrawn');
     expect(card.textContent).not.toContain('ACTIVE');
@@ -212,5 +214,149 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
     for (const btn of exitButtons) {
       expect(btn.className).toContain('sx-btn');
     }
+  });
+
+  /**
+   * WHY: The page shell and header controls must share the Substrata room stage vocabulary
+   * (`substrata-room-stage`, `sx-page-header`, `.sx-btn`) instead of the legacy green-on-black shell.
+   */
+  it('uses the Substrata room stage shell and sx-btn header controls', () => {
+    const stage = root.firstElementChild as HTMLElement;
+    expect(stage.className).toContain('substrata-room-stage');
+    expect(stage.className).toContain('sx-accent-rose');
+    expect(stage.className).not.toContain('bg-black');
+    expect(stage.className).not.toContain('text-green-400');
+
+    const header = root.querySelector('header') as HTMLElement;
+    expect(header.className).toContain('sx-page-header');
+
+    const baseLink = root.querySelector('[data-testid="strike-leave-base"]') as HTMLAnchorElement;
+    expect(baseLink.className).toContain('sx-btn');
+    for (const button of Array.from(header.querySelectorAll('button'))) {
+      expect(button.className).toContain('sx-btn');
+    }
+  });
+
+  /**
+   * WHY: Defeat/retreat and total squad wipes must clearly switch to rose salvage hierarchy,
+   * show 0 surviving drones, and render Auto-Scrap conversion only when Polymer was converted.
+   */
+  it('renders defeat salvage, squad wipe, and Auto-Scrap notice when applicable', () => {
+    fixture.componentInstance.settlement.set({
+      success: false,
+      enemyName: 'Zenith Phalanx',
+      durationSeconds: 42.3,
+      hullRemaining: 0,
+      maxHull: 240,
+      wavesCleared: 1,
+      totalWaves: 3,
+      creditsEarned: 45,
+      polymerEarned: 3,
+      scrapEarned: 28,
+      convertedPolymerToScrap: 6,
+      droneOutcomes: [
+        { id: 'shuriken-01', name: 'Vanguard-1', squadRole: 'MASTER', status: 'DESTROYED', hp: 0, maxHp: 120 },
+        { id: 'shuriken-02', name: 'Scout-2', squadRole: 'SLAVE', status: 'DESTROYED', hp: 0, maxHp: 120 }
+      ]
+    });
+    fixture.detectChanges();
+
+    const card = root.querySelector('[data-testid="settlement-card"]') as HTMLElement;
+    expect(card.className).toContain('sx-accent-rose');
+    expect(card.querySelector('[data-testid="settlement-status-chip"]')?.textContent?.trim()).toBe('Salvage only');
+    expect(card.textContent).toContain('Mission failed: emergency salvage recovered');
+    expect(card.querySelector('[data-testid="settlement-surviving-count"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('0/2 survived');
+    expect(card.querySelector('[data-testid="auto-scrap-notice"]')?.textContent).toContain('Converted 6 Polymer into Scrap.');
+
+    fixture.componentInstance.settlement.update((prev) => (prev ? { ...prev, convertedPolymerToScrap: 0 } : prev));
+    fixture.detectChanges();
+    expect(card.querySelector('[data-testid="auto-scrap-notice"]')).toBeNull();
+  });
+
+  /**
+   * WHY: Full 5-drone squads must render B1-B5 outcome rows with role chips, status labels,
+   * and clamped HP meters without dropping or mislabeling any bay.
+   */
+  it('renders all 5 drone outcome rows with roles and clamped hull meters', () => {
+    fixture.componentInstance.settlement.set({
+      success: true,
+      enemyName: 'Zenith Overlord',
+      durationSeconds: 61.0,
+      hullRemaining: 210,
+      maxHull: 500,
+      wavesCleared: 3,
+      totalWaves: 3,
+      creditsEarned: 400,
+      polymerEarned: 55,
+      scrapEarned: 90,
+      convertedPolymerToScrap: 0,
+      droneOutcomes: [
+        { id: 'shuriken-01', name: 'Alpha-Prime', squadRole: 'MASTER', status: 'ACTIVE', hp: 90, maxHp: 100 },
+        { id: 'shuriken-02', name: 'Beta-Wing', squadRole: 'SLAVE', status: 'ACTIVE', hp: 70, maxHp: 100 },
+        { id: 'shuriken-03', name: 'Gamma-Edge', squadRole: 'SLAVE', status: 'WITHDRAWN', hp: 15, maxHp: 100 },
+        { id: 'shuriken-04', name: 'Delta-Dart', squadRole: 'SLAVE', status: 'DESTROYED', hp: 0, maxHp: 100 },
+        { id: 'shuriken-05', name: 'Epsilon-Solo', squadRole: 'SOLO', status: 'ACTIVE', hp: 35, maxHp: 100 }
+      ]
+    });
+    fixture.detectChanges();
+
+    const rows = Array.from(root.querySelectorAll('[data-testid="outcome-row"]'));
+    expect(rows.length).toBe(5);
+    expect(rows.map((row) => row.textContent?.includes('B1') || row.textContent?.includes('B2') || row.textContent?.includes('B3') || row.textContent?.includes('B4') || row.textContent?.includes('B5'))).toEqual([true, true, true, true, true]);
+    expect(root.querySelector('[data-testid="settlement-surviving-count"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('4/5 survived');
+    expect(fixture.componentInstance.hullPercent(150, 100)).toBe(100);
+    expect(fixture.componentInstance.hullPercent(-10, 100)).toBe(0);
+    expect(fixture.componentInstance.hullPercent(50, 0)).toBe(0);
+  });
+
+  /**
+   * WHY: Pressing Escape inside the leave confirmation modal must stay in the fight
+   * and return focus to the trigger element, matching Tab focus-trap expectations.
+   */
+  it('closes the leave dialog on Escape and restores focus', async () => {
+    const baseLink = root.querySelector('[data-testid="strike-leave-base"]') as HTMLAnchorElement;
+    baseLink.focus();
+
+    const answer = fixture.componentInstance.confirmLeave() as Promise<boolean>;
+    fixture.detectChanges();
+    const leaveDialogEl = dialog() as HTMLElement;
+    leaveDialogEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+
+    await expect(answer).resolves.toBe(false);
+    expect(dialog()).toBeNull();
+    expect(combatStore.isPaused()).toBe(false);
+    expect(document.activeElement).toBe(baseLink);
+  });
+
+  /**
+   * WHY: Clicking the modal backdrop drops focus onto document.body; Escape and Tab must still
+   * close or trap focus back inside the dialog via document-level keydown handling.
+   */
+  it('handles Escape and Tab when focus is on document.body while leave dialog is open', async () => {
+    const baseLink = root.querySelector('[data-testid="strike-leave-base"]') as HTMLAnchorElement;
+    baseLink.focus();
+
+    const answer = fixture.componentInstance.confirmLeave() as Promise<boolean>;
+    fixture.detectChanges();
+
+    const stayButton = root.querySelector('[data-testid="leave-confirm-stay"]') as HTMLButtonElement;
+    stayButton.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(tabEvent);
+    expect(tabEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(stayButton);
+
+    stayButton.blur();
+    const escEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(escEvent);
+    fixture.detectChanges();
+
+    await expect(answer).resolves.toBe(false);
+    expect(dialog()).toBeNull();
+    expect(combatStore.isPaused()).toBe(false);
+    expect(document.activeElement).toBe(baseLink);
   });
 });

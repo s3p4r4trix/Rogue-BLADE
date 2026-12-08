@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, OnInit, effect, inject,
 import { Router, RouterLink } from '@angular/router';
 import { CombatArenaComponent } from '../components/combat-arena';
 import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
-import { StrikeSettlement } from '../models/combat-model';
+import { DroneOutcome, SquadRole, StrikeSettlement } from '../models/combat-model';
 import { CameraMode } from '../models/visual-rig-model';
 import { CombatAudioService } from '../services/combat-audio.service';
 import { CombatStore } from '../services/combat-store';
@@ -18,60 +18,87 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
   selector: 'app-strike-report',
   standalone: true,
   imports: [CommonModule, RouterLink, CombatArenaComponent, CombatTelemetryPanel],
+  host: {
+    '(document:keydown)': 'onDocumentKeydown($event)',
+  },
   template: `
-    <div class="min-h-screen bg-black text-green-400 p-4 sm:p-6">
+    <div class="substrata-room-stage sx-accent-rose text-rose-100 p-4 sm:p-6">
+      <div class="substrata-room-backdrop"
+           style="background-image: url('/assets/rooms/liberation.webp')"></div>
+      <div class="substrata-room-scrim"></div>
+
       <div class="max-w-7xl mx-auto space-y-5">
         <!-- War Room Header & Pure Auto-Battler Controls -->
-        <header class="border-b border-green-900 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-3">
+        <header class="sx-page-header flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div class="flex items-start gap-3 min-w-0">
             <a routerLink="/hub"
                data-testid="strike-leave-base"
-               class="text-green-400 border border-green-800 hover:bg-green-900/40 px-3 py-2 text-xs min-h-[40px] inline-flex items-center">
+               class="sx-btn inline-flex items-center justify-center min-h-[40px] px-3 text-xs font-semibold border border-white/20 bg-black/55 text-slate-200 hover:border-rose-400/70 hover:text-white shrink-0">
               ← Base
             </a>
-            <div>
-              <h1 class="text-lg sm:text-xl font-black uppercase text-red-400">
+            <div class="min-w-0">
+              <p class="sx-label text-rose-300/80">Liberation Strike</p>
+              <h1 class="mt-0.5 text-xl sm:text-2xl font-bold text-white leading-tight truncate">
                 {{ mission()?.targetName || 'Liberation Strike' }}
               </h1>
-              <p class="text-xs text-green-600 flex flex-wrap items-center gap-2">
-                <span>{{ mission()?.difficulty }} | Elapsed: {{ formatTime(combatStore.timeElapsed()) }}</span>
+              <div class="mt-1.5 text-xs text-slate-300 flex flex-wrap items-center gap-2">
+                @if (mission()?.difficulty; as difficulty) {
+                  <span class="sx-chip border-rose-500/50 bg-black/50 text-rose-200">{{ difficulty }}</span>
+                }
+                <span>Elapsed <span class="sx-readout text-white">{{ formatTime(combatStore.timeElapsed()) }}</span></span>
                 @if (combatStore.isOverdriveActive()) {
                   <span data-testid="overdrive-badge"
-                        class="px-1.5 py-0.5 text-xs font-bold border border-red-500 bg-red-950/60 text-red-300 animate-pulse">
+                        class="sx-chip border-rose-400/80 bg-rose-950/70 text-rose-200 animate-pulse">
+                    <span class="sx-led" aria-hidden="true"></span>
                     Overdrive {{ combatStore.overdriveDamageMult().toFixed(2) }}x · No shield regen
                   </span>
                 } @else {
-                  <span class="text-amber-400">| Overdrive in {{ formatTime(combatStore.secondsUntilOverdrive()) }}</span>
+                  <span class="text-slate-400">
+                    Overdrive in <span class="sx-readout text-amber-200">{{ formatTime(combatStore.secondsUntilOverdrive()) }}</span>
+                  </span>
                 }
-              </p>
+              </div>
             </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <button (click)="togglePause()"
+            <button type="button"
+                    (click)="togglePause()"
                     [disabled]="combatStore.isFinished()"
-                    class="px-3 py-2 text-xs font-bold border border-cyan-700 text-cyan-300 hover:bg-cyan-900/30 disabled:opacity-40 min-h-[40px]">
+                    class="sx-btn min-h-[40px] px-3 text-xs font-semibold border disabled:opacity-40 disabled:cursor-not-allowed"
+                    [ngClass]="combatStore.isPaused()
+                      ? 'border-emerald-400/80 bg-emerald-950/55 text-emerald-200 hover:bg-emerald-900/50'
+                      : 'border-cyan-500/60 bg-black/55 text-cyan-200 hover:bg-cyan-950/50 hover:border-cyan-400'">
               {{ combatStore.isPaused() ? 'Resume' : 'Pause' }}
             </button>
-            <button (click)="toggleSpeed()"
+            <button type="button"
+                    (click)="toggleSpeed()"
                     [disabled]="combatStore.isFinished()"
-                    class="px-3 py-2 text-xs font-bold border border-blue-700 text-blue-300 hover:bg-blue-900/30 disabled:opacity-40 min-h-[40px]">
+                    class="sx-btn min-h-[40px] px-3 text-xs font-semibold border disabled:opacity-40 disabled:cursor-not-allowed"
+                    [ngClass]="combatStore.simulationSpeed() === 2
+                      ? 'border-cyan-400/80 bg-cyan-950/60 text-cyan-100'
+                      : 'border-white/20 bg-black/55 text-slate-200 hover:border-cyan-400/70 hover:text-cyan-200'">
               Speed {{ combatStore.simulationSpeed() }}x
             </button>
-            <button (click)="toggleOverlays()"
-                    class="px-3 py-2 text-xs font-bold border border-purple-700 text-purple-300 hover:bg-purple-900/30 min-h-[40px]"
-                    [ngClass]="showOverlays() ? 'bg-purple-900/40' : ''">
+            <button type="button"
+                    (click)="toggleOverlays()"
+                    class="sx-btn min-h-[40px] px-3 text-xs font-semibold border"
+                    [ngClass]="showOverlays()
+                      ? 'border-teal-400/80 bg-teal-950/60 text-teal-100'
+                      : 'border-white/20 bg-black/55 text-slate-200 hover:border-teal-400/70 hover:text-teal-200'">
               Overlays {{ showOverlays() ? 'on' : 'off' }}
             </button>
-            <button (click)="toggleCameraMode()"
+            <button type="button"
+                    (click)="toggleCameraMode()"
                     data-testid="camera-mode-toggle"
-                    class="px-3 py-2 text-xs font-bold border border-amber-700 text-amber-300 hover:bg-amber-900/30 min-h-[40px]">
+                    class="sx-btn min-h-[40px] px-3 text-xs font-semibold border border-amber-500/60 bg-black/55 text-amber-200 hover:bg-amber-950/40 hover:border-amber-400">
               Camera {{ cameraMode() === 'ISO' ? 'iso' : 'top' }}
             </button>
             @if (!combatStore.isFinished()) {
-              <button (click)="abandon()"
+              <button type="button"
+                      (click)="abandon()"
                       data-testid="strike-retreat"
-                      class="px-3 py-2 text-xs font-bold border border-red-800 text-red-400 hover:bg-red-900/40 min-h-[40px]">
+                      class="sx-btn min-h-[40px] px-3 text-xs font-semibold border border-rose-500/70 bg-rose-950/55 text-rose-200 hover:bg-rose-900/60 hover:border-rose-400">
                 Retreat
               </button>
             }
@@ -81,73 +108,126 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
         <!-- Post-Battle Settlement Card -->
         @if (settlement(); as result) {
           <section data-testid="settlement-card"
-                   class="substrata-panel border p-4 sm:p-5 space-y-4 min-w-0"
-                   [ngClass]="result.success ? 'sx-accent-emerald border-emerald-500/60' : 'sx-accent-rose border-rose-500/60'">
-            <div class="sx-divider space-y-1.5">
-              <p class="text-xs font-semibold"
-                 [ngClass]="result.success ? 'text-emerald-300' : 'text-rose-300'">
-                After-action report
-              </p>
-              <h2 class="text-lg sm:text-xl font-bold text-white">
+                   aria-labelledby="settlement-heading"
+                   class="substrata-panel border p-4 sm:p-6 space-y-5 min-w-0"
+                   [ngClass]="result.success ? 'sx-accent-emerald border-emerald-400/60' : 'sx-accent-rose border-rose-400/60'">
+            <div class="sx-divider space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="sx-label" [ngClass]="result.success ? 'text-emerald-300' : 'text-rose-300'">
+                  After-action report
+                </p>
+                <span data-testid="settlement-status-chip"
+                      class="sx-chip"
+                      [ngClass]="result.success
+                        ? 'border-emerald-400/70 bg-emerald-950/60 text-emerald-200'
+                        : 'border-rose-400/70 bg-rose-950/60 text-rose-200'">
+                  <span class="sx-led" aria-hidden="true"></span>
+                  {{ result.success ? 'Victory' : 'Salvage only' }}
+                </span>
+              </div>
+              <h2 id="settlement-heading" class="text-xl sm:text-2xl font-bold text-white leading-tight">
                 {{ result.success ? 'Mission complete' : 'Mission failed: emergency salvage recovered' }}
               </h2>
-              <p class="text-xs sm:text-sm text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>Target <span class="text-white font-medium">{{ result.enemyName }}</span></span>
-                <span aria-hidden="true" class="text-slate-600">·</span>
-                <span>Duration <span class="sx-readout text-white">{{ result.durationSeconds.toFixed(1) }}s</span></span>
-                <span aria-hidden="true" class="text-slate-600">·</span>
-                <span>Squad hull <span class="sx-readout text-white">{{ result.hullRemaining }}/{{ result.maxHull }}</span></span>
-                <span aria-hidden="true" class="text-slate-600">·</span>
-                <span>Waves <span class="sx-readout text-white">{{ result.wavesCleared ?? 0 }}/{{ result.totalWaves ?? 1 }}</span></span>
+              <p class="text-xs sm:text-sm text-slate-300">
+                Target: <span class="text-white font-semibold">{{ result.enemyName }}</span>
               </p>
             </div>
 
-            <div class="grid grid-cols-3 gap-2 sm:gap-3 min-w-0">
-              <div class="sx-well border border-amber-700/50 p-2.5 sm:p-3 text-center min-w-0">
-                <div class="text-xs text-slate-400">Credits</div>
-                <div class="sx-readout text-base sm:text-lg text-amber-300">+{{ result.creditsEarned }}</div>
-              </div>
-              <div class="sx-well border border-cyan-700/50 p-2.5 sm:p-3 text-center min-w-0">
-                <div class="text-xs text-slate-400">Polymer</div>
-                <div class="sx-readout text-base sm:text-lg text-cyan-300">+{{ result.polymerEarned }}</div>
-              </div>
-              <div class="sx-well border border-orange-700/50 p-2.5 sm:p-3 text-center min-w-0">
-                <div class="text-xs text-slate-400">Scrap</div>
-                <div class="sx-readout text-base sm:text-lg text-orange-300">+{{ result.scrapEarned }}</div>
-              </div>
+            <div class="sx-well border-white/10 p-3">
+              <dl class="grid grid-cols-3 gap-2 sm:gap-4 text-center sm:text-left divide-x divide-white/10">
+                <div class="min-w-0 px-1 sm:px-0">
+                  <dt class="sx-label text-slate-400">Duration</dt>
+                  <dd class="sx-readout mt-0.5 text-sm sm:text-base text-white">{{ result.durationSeconds.toFixed(1) }}s</dd>
+                </div>
+                <div class="min-w-0 px-1 sm:pl-4">
+                  <dt class="sx-label text-slate-400">Squad hull</dt>
+                  <dd class="sx-readout mt-0.5 text-sm sm:text-base"
+                      [ngClass]="getSquadHullClass(result.hullRemaining, result.maxHull)">
+                    {{ result.hullRemaining }}/{{ result.maxHull }}
+                  </dd>
+                </div>
+                <div class="min-w-0 px-1 sm:pl-4">
+                  <dt class="sx-label text-slate-400">Waves</dt>
+                  <dd class="sx-readout mt-0.5 text-sm sm:text-base text-white">
+                    {{ result.wavesCleared ?? 0 }}/{{ result.totalWaves ?? 1 }}
+                  </dd>
+                </div>
+              </dl>
             </div>
 
-            @if (result.convertedPolymerToScrap > 0) {
-              <p class="text-xs text-cyan-300">
-                Auto-Scrap converted <span class="sx-readout">{{ result.convertedPolymerToScrap }}</span> Polymer into Scrap.
-              </p>
-            }
+            <div class="space-y-2.5">
+              <h3 class="sx-title text-xs sm:text-sm"
+                  [ngClass]="result.success ? 'text-emerald-300' : 'text-rose-300'">
+                Recovered rewards
+              </h3>
+              <div class="grid grid-cols-3 gap-2 sm:gap-3 min-w-0">
+                <div class="sx-well border-amber-500/45 p-2.5 sm:p-3 text-center min-w-0">
+                  <div class="sx-label text-slate-400">Credits</div>
+                  <div data-testid="reward-credits" class="sx-readout mt-1 text-base sm:text-lg text-amber-300">
+                    +{{ result.creditsEarned }}
+                  </div>
+                </div>
+                <div class="sx-well border-cyan-500/45 p-2.5 sm:p-3 text-center min-w-0">
+                  <div class="sx-label text-slate-400">Polymer</div>
+                  <div data-testid="reward-polymer" class="sx-readout mt-1 text-base sm:text-lg text-cyan-300">
+                    +{{ result.polymerEarned }}
+                  </div>
+                </div>
+                <div class="sx-well border-orange-500/45 p-2.5 sm:p-3 text-center min-w-0">
+                  <div class="sx-label text-slate-400">Scrap</div>
+                  <div data-testid="reward-scrap" class="sx-readout mt-1 text-base sm:text-lg text-orange-300">
+                    +{{ result.scrapEarned }}
+                  </div>
+                </div>
+              </div>
+
+              @if (result.convertedPolymerToScrap > 0) {
+                <div data-testid="auto-scrap-notice"
+                     class="sx-well border-cyan-500/40 bg-cyan-950/20 px-3 py-2 text-xs sm:text-sm text-cyan-200 flex flex-wrap items-center gap-2">
+                  <span class="sx-chip border-cyan-400/60 bg-black/50 text-cyan-300 shrink-0">Auto-Scrap</span>
+                  <span>Converted <span class="sx-readout text-white">{{ result.convertedPolymerToScrap }}</span> Polymer into Scrap.</span>
+                </div>
+              }
+            </div>
 
             @if (result.droneOutcomes && result.droneOutcomes.length > 0) {
               <div data-testid="settlement-outcomes"
-                   class="sx-well border border-white/10 p-3 space-y-1.5 min-w-0">
-                <div class="text-xs font-semibold text-slate-300">Squad outcome</div>
+                   class="sx-well border-white/10 p-3 sm:p-4 space-y-2.5 min-w-0">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h3 class="sx-title text-xs sm:text-sm text-slate-200">Squad outcome</h3>
+                  <span data-testid="settlement-surviving-count" class="text-xs text-slate-400">
+                    <span class="sx-readout text-white">{{ survivingOutcomeCount(result.droneOutcomes) }}/{{ result.droneOutcomes.length }}</span>
+                    survived
+                  </span>
+                </div>
+
                 @for (outcome of result.droneOutcomes; track outcome.id; let idx = $index) {
                   <div data-testid="outcome-row"
-                       class="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 items-center text-xs pt-1.5 border-t border-white/5 first:border-t-0 first:pt-0">
-                    <span class="sx-readout px-1.5 py-0.5 text-xs border border-cyan-800/80 bg-black/60 text-cyan-300 shrink-0">
-                      B{{ getBayNum(outcome.id, idx) }}
-                    </span>
-                    <div class="flex items-center gap-1.5 min-w-0">
-                      <span class="font-semibold text-white truncate">{{ outcome.name }}</span>
-                      <span class="sx-chip border-white/20 bg-black/50 text-slate-300 shrink-0">
-                        {{ roleShortLabel[outcome.squadRole] }}
+                       class="pt-2.5 border-t border-white/10 first:border-t-0 first:pt-0 min-w-0">
+                    <div class="flex items-center justify-between gap-2 min-w-0">
+                      <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                        <span class="sx-readout px-1.5 py-0.5 text-xs border border-cyan-500/50 bg-black/60 text-cyan-300 shrink-0">
+                          B{{ getBayNum(outcome.id, idx) }}
+                        </span>
+                        <span class="text-xs sm:text-sm font-semibold text-white truncate min-w-0">{{ outcome.name }}</span>
+                        <span class="sx-chip shrink-0" [ngClass]="getRoleChipClass(outcome.squadRole)">
+                          {{ roleShortLabel[outcome.squadRole] }}
+                        </span>
+                      </div>
+                      <span class="sx-chip shrink-0" [ngClass]="getOutcomeStatusChipClass(outcome.status)">
+                        {{ vitalStatusLabel[outcome.status] }}
                       </span>
                     </div>
-                    <span class="text-xs font-semibold shrink-0 flex items-center gap-1.5"
-                          [ngClass]="outcome.status === 'ACTIVE'
-                            ? 'text-emerald-300'
-                            : outcome.status === 'WITHDRAWN'
-                              ? 'text-slate-400'
-                              : 'text-rose-300'">
-                      <span>{{ vitalStatusLabel[outcome.status] }}</span>
-                      <span class="sx-readout">{{ outcome.hp }}/{{ outcome.maxHp }}</span>
-                    </span>
+                    <div class="flex items-center gap-2.5 mt-1.5 min-w-0">
+                      <div class="sx-meter flex-1 h-1.5 min-w-0">
+                        <div class="h-full transition-[width] duration-300"
+                             [ngClass]="getOutcomeBarClass(outcome.status)"
+                             [style.width.%]="hullPercent(outcome.hp, outcome.maxHp)"></div>
+                      </div>
+                      <span class="sx-readout text-xs text-slate-200 shrink-0">
+                        {{ outcome.hp }}/{{ outcome.maxHp }} HP
+                      </span>
+                    </div>
                   </div>
                 }
               </div>
@@ -156,17 +236,20 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
               <button type="button"
                       (click)="finalize('/liberation')"
-                      class="sx-btn min-h-[44px] px-4 py-2.5 border border-rose-500/80 bg-rose-950/60 text-rose-100 hover:bg-rose-900/60 font-semibold text-sm">
+                      class="sx-btn min-h-[44px] px-4 py-2.5 border font-semibold text-sm"
+                      [ngClass]="result.success
+                        ? 'border-emerald-300 bg-emerald-500 text-black hover:bg-emerald-400'
+                        : 'border-rose-300 bg-rose-500 text-black hover:bg-rose-400'">
                 Next mission
               </button>
               <button type="button"
                       (click)="finalize('/genesis')"
-                      class="sx-btn min-h-[44px] px-4 py-2.5 border border-purple-500/80 bg-purple-950/60 text-purple-100 hover:bg-purple-900/60 font-semibold text-sm">
+                      class="sx-btn min-h-[44px] px-4 py-2.5 border border-teal-500/70 bg-black/55 text-teal-200 hover:bg-teal-950/50 hover:border-teal-400 font-semibold text-sm">
                 Research
               </button>
               <button type="button"
                       (click)="finalize('/hardware')"
-                      class="sx-btn min-h-[44px] px-4 py-2.5 border border-cyan-500/80 bg-cyan-950/60 text-cyan-100 hover:bg-cyan-900/60 font-semibold text-sm">
+                      class="sx-btn min-h-[44px] px-4 py-2.5 border border-cyan-500/70 bg-black/55 text-cyan-200 hover:bg-cyan-950/50 hover:border-cyan-400 font-semibold text-sm">
                 Workshop
               </button>
             </div>
@@ -192,9 +275,7 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
 
     <!-- Leave confirmation: any exit mid-fight (Base link, browser Back) counts as a retreat -->
     @if (leaveConfirmOpen()) {
-      <div class="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4"
-           (keydown.escape)="stayInFight()"
-           (keydown)="onLeaveDialogKeydown($event)">
+      <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
         <div #leaveDialog
              role="alertdialog"
              aria-modal="true"
@@ -202,7 +283,10 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
              aria-describedby="leave-confirm-text"
              data-testid="leave-confirm"
              class="substrata-panel sx-accent-rose border border-rose-500/60 bg-[#05090c] p-5 w-full max-w-sm space-y-4">
-          <h2 id="leave-confirm-title" class="text-lg font-semibold text-white">Leave the mission?</h2>
+          <div class="sx-divider space-y-1">
+            <p class="sx-label text-rose-300">Active strike</p>
+            <h2 id="leave-confirm-title" class="text-lg font-semibold text-white">Leave the mission?</h2>
+          </div>
           <p id="leave-confirm-text" class="text-sm text-slate-300">
             Leaving counts as a retreat: the mission fails and you keep only emergency salvage.
             The fight is paused until you choose.
@@ -348,6 +432,20 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
   }
 
   /**
+   * Handles Escape and Tab/Shift+Tab at the document level while the leave dialog is open so
+   * keyboard focus cannot escape to background arena controls even if focus moves to document.body.
+   */
+  onDocumentKeydown(event: KeyboardEvent): void {
+    if (!this.leaveConfirmOpen()) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.stayInFight();
+      return;
+    }
+    this.onLeaveDialogKeydown(event);
+  }
+
+  /**
    * Traps Tab and Shift+Tab inside the leave confirmation dialog so keyboard focus cannot
    * escape to the arena controls behind the modal backdrop.
    */
@@ -408,6 +506,47 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
 
   getBayNum(id: string, fallbackIndex: number): number {
     return getBayNumber(id, fallbackIndex);
+  }
+
+  /** Clamps drone hull percentage into `[0, 100]` so zero or negative HP/maxHp never breaks `.sx-meter` width. */
+  hullPercent(hp: number, maxHp: number): number {
+    if (maxHp <= 0) return 0;
+    return Math.max(0, Math.min(100, (hp / maxHp) * 100));
+  }
+
+  /** Counts drones that finished the strike intact (`ACTIVE` or `WITHDRAWN`) for the settlement summary. */
+  survivingOutcomeCount(outcomes: DroneOutcome[]): number {
+    return outcomes.filter((outcome) => outcome.status !== 'DESTROYED').length;
+  }
+
+  /** Maps squad role to consistent Substrata chip tones (`Leader` amber, `Follower` teal, `Solo` cyan). */
+  getRoleChipClass(role: SquadRole): string {
+    if (role === 'MASTER') return 'border-amber-500/60 bg-amber-950/45 text-amber-200';
+    if (role === 'SLAVE') return 'border-teal-500/60 bg-teal-950/45 text-teal-200';
+    return 'border-cyan-500/50 bg-black/50 text-cyan-200';
+  }
+
+  /** Maps drone vital status to semantic chip styling (`Active` emerald, `Withdrawn` muted slate, `Destroyed` rose). */
+  getOutcomeStatusChipClass(status: DroneOutcome['status']): string {
+    if (status === 'ACTIVE') return 'border-emerald-500/60 bg-emerald-950/50 text-emerald-200';
+    if (status === 'WITHDRAWN') return 'border-slate-500/60 bg-slate-900/70 text-slate-300';
+    return 'border-rose-500/60 bg-rose-950/50 text-rose-200';
+  }
+
+  /** Maps drone vital status to `.sx-meter` bar fill color matching its status chip. */
+  getOutcomeBarClass(status: DroneOutcome['status']): string {
+    if (status === 'ACTIVE') return 'bg-emerald-400';
+    if (status === 'WITHDRAWN') return 'bg-slate-400';
+    return 'bg-rose-500';
+  }
+
+  /** Highlights squad hull readout by remaining ratio so wipes and heavy damage read immediately. */
+  getSquadHullClass(hullRemaining: number, maxHull: number): string {
+    if (hullRemaining <= 0 || maxHull <= 0) return 'text-rose-300';
+    const ratio = hullRemaining / maxHull;
+    if (ratio >= 0.6) return 'text-emerald-300';
+    if (ratio >= 0.3) return 'text-amber-300';
+    return 'text-rose-300';
   }
 
   formatTime(totalSeconds: number): string {
