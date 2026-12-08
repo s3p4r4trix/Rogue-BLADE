@@ -261,9 +261,15 @@ export class HardwareWorkshop {
     }));
   });
 
+  /**
+   * Active bay ID as its own computed. WHY: computed signals notify only when the value changes,
+   * so edits that replace the drone object (renames, AI module, role) keep the open slot.
+   */
+  private readonly activeShurikenId = computed(() => this.activeShuriken()?.id);
+
   /** Which part slot is expanded; resets when the player switches bays so a stale list never shows. */
   readonly openSlot = linkedSignal<string | undefined, PartSlotKey | null>({
-    source: () => this.activeShuriken()?.id,
+    source: this.activeShurikenId,
     computation: () => null,
   });
 

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
@@ -16,7 +16,7 @@ interface BaySlotView {
 
 /**
  * Drone picker (one tab per bay) shared by the Workshop and Gambits rooms. The Workshop also
- * shows squad setup (AI module + Solo/Master/Slave role); Gambits hides it because role and AI
+ * shows squad setup (AI module + Solo/Leader/Follower role); Gambits hides it because role and AI
  * are hardware decisions, and showing the same panel in two rooms made it unclear where to
  * change them.
  */
@@ -62,7 +62,27 @@ interface BaySlotView {
 
       @if (showSquadSetup()) {
         @if (activeShuriken(); as active) {
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-white/10">
+          <!-- Phones: squad setup collapses to one summary line so the 3D preview and parts come first -->
+          <button type="button"
+                  data-testid="squad-setup-toggle"
+                  [attr.aria-expanded]="squadSetupOpen()"
+                  aria-controls="squad-setup-panel"
+                  (click)="squadSetupOpen.update((isOpen) => !isOpen)"
+                  class="md:hidden w-full min-h-[44px] pt-3 border-t border-white/10 flex items-center justify-between gap-3 text-left">
+            <span class="min-w-0">
+              <span class="sx-label block text-cyan-300/90">Squad setup</span>
+              <span data-testid="squad-setup-summary" class="block text-sm text-white truncate">{{ squadSetupSummary() }}</span>
+            </span>
+            <svg viewBox="0 0 12 12" aria-hidden="true"
+                 class="w-3 h-3 shrink-0 text-cyan-300 transition-transform duration-150"
+                 [class.rotate-180]="squadSetupOpen()" fill="currentColor">
+              <path d="M1 4l5 5 5-5z" />
+            </svg>
+          </button>
+
+          <div id="squad-setup-panel"
+               class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 md:border-t border-white/10"
+               [ngClass]="{ 'max-md:hidden': !squadSetupOpen() }">
             <!-- AI module -->
             <div class="space-y-1.5">
               <label for="semi-ai-select" class="sx-label block text-cyan-300/90">AI module</label>
@@ -170,6 +190,33 @@ export class SquadBayControls {
         label: `${ai.name} (${ai.iffAccuracy}% command accuracy)`
       }));
     return [{ value: '', label: 'None (no AI)' }, ...unlockedSemiAIs];
+  });
+
+  /**
+   * Bay + role as one string. WHY a separate computed: computed signals only notify when their
+   * value changes, so renames and part swaps (which replace the drone object) leave this key
+   * untouched and do not reset the phone squad-setup panel below.
+   */
+  private readonly bayAndRoleKey = computed(
+    () => `${this.activeShuriken()?.id ?? ''}|${this.activeShuriken()?.coordinationMode ?? 'SOLO'}`,
+  );
+
+  /**
+   * Whether squad setup is expanded on phones (desktop always shows it). WHY: on a 375px screen
+   * the AI module and role controls pushed the 3D preview and parts below the fold, yet most
+   * drones are Solo. It starts open only when the drone already leads or follows, so a squad
+   * link is never hidden, and it resets on bay or role change.
+   */
+  readonly squadSetupOpen = linkedSignal<string, boolean>({
+    source: this.bayAndRoleKey,
+    computation: (bayAndRole) => !bayAndRole.endsWith('|SOLO'),
+  });
+
+  /** One-line phone summary of the collapsed squad setup, e.g. "Solo · No AI module". */
+  readonly squadSetupSummary = computed(() => {
+    const active = this.activeShuriken();
+    if (!active) return '';
+    return `${SQUAD_ROLE_SHORT_LABEL[active.coordinationMode]} · ${active.semiAI?.name ?? 'No AI module'}`;
   });
 
   readonly eligibleMasters = computed(() => {

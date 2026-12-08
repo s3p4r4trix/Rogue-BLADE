@@ -130,4 +130,16 @@ describe('Workshop part picker', () => {
     fixture.detectChanges();
     expect(slotToggle('engine').getAttribute('aria-expanded')).toBe('false');
   });
+
+  /**
+   * WHY: Renaming replaces the drone object in the store. That must not count as a bay switch,
+   * or any unrelated edit would snap the open list shut while the player is comparing parts.
+   */
+  it('keeps the slot open across a rename', () => {
+    slotToggle('engine').click();
+    fixture.detectChanges();
+    workshop.renameShuriken('shuriken-01', 'Viper_01');
+    fixture.detectChanges();
+    expect(slotToggle('engine').getAttribute('aria-expanded')).toBe('true');
+  });
 });
