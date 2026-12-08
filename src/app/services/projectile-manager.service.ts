@@ -71,7 +71,7 @@ export class ProjectileManagerService {
 
           const damageResult = resolveIncomingDamage(
             target,
-            projectile.damage,
+            projectile.damage * this.store.overdriveDamageMult(),
             projectile.damageType
           );
 

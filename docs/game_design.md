@@ -158,7 +158,7 @@ Every trigger evaluates to a boolean (`true` / `false`). Many triggers remain lo
 
 Actions dictate Gambit override behavior once a trigger is met. Energy is spent once upon activation for a fixed commit duration and cooldown:
 
-*   **act_hit_and_run** (Designation: `Execute: Hit & Run`, Energy: `0`)
+*   **act_hit_and_run** (Designation: `Execute: Hit & Run`, Energy: `8`)
     *   `behavior`: Pursues at `1.25x` maxSpeed and extends post-impact retreat (`220u` / `1.4s`).
 *   **act_kinetic_ram** (Designation: `Execute: Kinetic Ram`, Energy: `30`)
     *   `behavior`: Charges at `1.35x` maxSpeed directly into the target to maximize Kinetic momentum.
@@ -166,9 +166,9 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
     *   `behavior`: Steers behind the target's facing vector (`100u` offset) at `1.15x` maxSpeed.
 *   **act_take_cover** (Designation: `Execute: Take Cover`, Energy: `10`)
     *   `behavior`: Moves at `1.10x` maxSpeed to the nearest obstacle corner that breaks target line-of-sight.
-*   **act_evasive_orbit** (Designation: `Execute: Evasive Orbit`, Energy: `0`)
+*   **act_evasive_orbit** (Designation: `Execute: Evasive Orbit`, Energy: `8`)
     *   `behavior`: Orbits target at `~130u` radius with sinusoidal weave and `+0.25` evasion bonus (up to `0.75` cap).
-*   **act_intercept_target** (Designation: `Execute: Intercept`, Energy: `0`)
+*   **act_intercept_target** (Designation: `Execute: Intercept`, Energy: `6`)
     *   `behavior`: Moves at `1.15x` maxSpeed toward predicted target trajectory.
 *   **act_shield_flare** (Designation: `Execute: Shield Flare`, Energy: `40`)
     *   `behavior`: Overloads shields to grant `1.5s` damage and EMP stun immunity while normal movement continues.

@@ -31,7 +31,6 @@ export const COMBAT_CONFIG = {
     SEARCH_TOTAL_TIME: 3,
     RETREAT_DURATION: 1.0,
     EXTENDED_RETREAT_DURATION: 1.4,
-    STRIKE_COOLDOWN: 1.0,
     FIRE_RATE: 2.0
   },
 
@@ -53,9 +52,7 @@ export const COMBAT_CONFIG = {
     BASE_FEELER_LENGTH: 40,
     SPEED_LOOKAHEAD_FACTOR: 0.5,
     MAX_AVOIDANCE_FORCE: 250,
-    POST_STRIKE_DEFLECTION_ANGLE: 0.785,
     POST_STRIKE_FRICTION_MULT: 0.8,
-    BOUNCE_VELOCITY_MULT: -0.2,
     MAX_MOMENTUM_MULTIPLIER: 5.0,
     EMP_GROUNDING_DURATION: 3.0,
     MAX_DEPLOYABLE_WEIGHT: 999,
@@ -76,7 +73,10 @@ export const COMBAT_CONFIG = {
     REBOOT_SURGE_DURATION: 3.0,
     REBOOT_RESTORE_RATIO: 0.3,
     REBOOT_SURGE_MULTIPLIER: 1.5,
-    REBOOT_VULNERABILITY_MULT: 1.5
+    REBOOT_VULNERABILITY_MULT: 1.5,
+    UNPOWERED_BLADE_DAMAGE_MULT: 0.5,
+    OVERDRIVE_STEP_SECONDS: 10,
+    OVERDRIVE_DAMAGE_STEP: 0.25
   },
 
   /** Damage Effectiveness Matrix against Armor Types. */
@@ -89,7 +89,7 @@ export const COMBAT_CONFIG = {
 
   /** Parameter table for all 8 Gambit actions (core_mechanics.md Section 7.2). */
   GAMBIT_ACTIONS: {
-    act_hit_and_run: { energyCost: 0, duration: 1.5, cooldown: 2.5, speedMult: 1.25 },
+    act_hit_and_run: { energyCost: 8, duration: 1.5, cooldown: 2.5, speedMult: 1.25 },
     act_kinetic_ram: { energyCost: 30, duration: 1.8, cooldown: 4.0, speedMult: 1.35 },
     act_flank_maneuver: {
       energyCost: 15,
@@ -100,14 +100,14 @@ export const COMBAT_CONFIG = {
     },
     act_take_cover: { energyCost: 10, duration: 2.0, cooldown: 4.0, speedMult: 1.1 },
     act_evasive_orbit: {
-      energyCost: 0,
+      energyCost: 8,
       duration: 1.8,
       cooldown: 3.0,
       speedMult: 1.15,
       evasionBonus: 0.25,
       orbitRadius: 130
     },
-    act_intercept_target: { energyCost: 0, duration: 1.5, cooldown: 2.5, speedMult: 1.15 },
+    act_intercept_target: { energyCost: 6, duration: 1.5, cooldown: 2.5, speedMult: 1.15 },
     act_shield_flare: { energyCost: 40, duration: 1.5, cooldown: 6.0, speedMult: 1.0 },
     act_focus_master_target: { energyCost: 0, duration: 1.5, cooldown: 2.0, speedMult: 1.15 }
   } as Record<GambitActionId, GambitActionConfig>,

@@ -154,15 +154,6 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     if (this.store.isFinished()) {
       this.hasEmittedCompletion = true;
       this.missionComplete.emit({ success: this.store.success() });
-      return;
-    }
-
-    const activeMission = this.mission();
-    if (activeMission && this.store.timeElapsed() >= activeMission.durationSeconds) {
-      this.store.setFinished(false);
-      this.store.addLog('CRITICAL: MISSION_TIME_EXPIRED. RECALLING_UNIT.');
-      this.hasEmittedCompletion = true;
-      this.missionComplete.emit({ success: false });
     }
   }
 

@@ -73,9 +73,14 @@ export class EnergyShieldService {
           Math.min(entity.stats.maxEnergy, nextEnergy + regenerationValue - drainValue)
         );
 
-        // Shield regeneration consumes reactor energy when active outside paralysis
+        // Shield regeneration consumes reactor energy when active outside paralysis and Overdrive
         const regenRate = entity.stats.shieldRegenRate || 0;
-        if (nextState !== 'STUNNED' && regenRate > 0 && nextShields < entity.stats.maxShields) {
+        if (
+          nextState !== 'STUNNED' &&
+          !this.store.isOverdriveActive() &&
+          regenRate > 0 &&
+          nextShields < entity.stats.maxShields
+        ) {
           const deltaShield = Math.min(entity.stats.maxShields - nextShields, regenRate * deltaTime);
           const energyCostPerRegen = entity.stats.shieldEnergyCostPerRegen || 0;
           const shieldEnergyCost = deltaShield * energyCostPerRegen;

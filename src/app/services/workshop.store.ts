@@ -118,26 +118,7 @@ export const WorkshopStore = signalStore(
       store
         .availableShurikens()
         .filter((shuriken) => shuriken.coordinationMode === 'MASTER' && shuriken.semiAI !== null)
-    ),
-
-    /** Validates that every mandatory hardware slot is filled across the fleet. */
-    isFleetValid: computed(() => {
-      return store
-        .availableShurikens()
-        .every(
-          (shuriken) =>
-            !!(
-              shuriken.engine &&
-              shuriken.hull &&
-              shuriken.energyCell &&
-              shuriken.reactor &&
-              shuriken.sensor &&
-              shuriken.blade &&
-              shuriken.processor &&
-              shuriken.formDesign
-            )
-        );
-    })
+    )
   })),
 
   withMethods((store) => {

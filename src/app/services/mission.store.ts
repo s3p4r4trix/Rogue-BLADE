@@ -1,5 +1,5 @@
-import { computed, inject } from '@angular/core';
-import { signalStore, withState, withComputed, withMethods, patchState, withHooks } from '@ngrx/signals';
+import { inject } from '@angular/core';
+import { signalStore, withState, withMethods, patchState, withHooks } from '@ngrx/signals';
 import { MissionContract, MissionDifficulty } from '../models/mission-model';
 import { WorkshopStore } from './workshop.store';
 import { PlayerStore } from './player.store';
@@ -40,14 +40,11 @@ export interface MissionState {
   availableContracts: MissionContract[];
   /** The contract that has been actively selected for deployment. */
   activeStrikeMission: MissionContract | null;
-  /** Tracks if a refresh operation is currently in progress. */
-  isRefreshing: boolean;
 }
 
 const initialState: MissionState = {
   availableContracts: [],
-  activeStrikeMission: null,
-  isRefreshing: false
+  activeStrikeMission: null
 };
 
 /**
@@ -57,17 +54,6 @@ const initialState: MissionState = {
 export const MissionStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
-
-  /** ─── Derived State (Computeds) ─────────────────────────────────────────────── */
-  withComputed((store) => ({
-    /** Returns true if any mission is currently selected for strike. */
-    hasActiveStrike: computed(() => !!store.activeStrikeMission()),
-    
-    /** Returns missions filtered by tier for UI categorization. */
-    tier1Missions: computed(() => store.availableContracts().filter(m => m.difficulty.includes('Tier I'))),
-    tier2Missions: computed(() => store.availableContracts().filter(m => m.difficulty.includes('Tier II'))),
-    tier3Missions: computed(() => store.availableContracts().filter(m => m.difficulty.includes('Tier III'))),
-  })),
 
   /** ─── Methods (Actions) ─────────────────────────────────────────────── */
   withMethods(
@@ -109,7 +95,7 @@ export const MissionStore = signalStore(
         durationSeconds = Math.min(120, 60 + (successfulRuns * 5));
       } else if (index === 1) {
         difficulty = 'Tier II (Moderate)';
-        durationSeconds = Math.min(180, 60 + (successfulRuns * 10));
+        durationSeconds = Math.min(180, 90 + (successfulRuns * 10));
       } else {
         difficulty = 'Tier III (High)';
         durationSeconds = Math.min(300, 120 + (successfulRuns * 15));
@@ -160,8 +146,6 @@ export const MissionStore = signalStore(
        * Refreshes the available contract list with new randomized missions.
        */
       refreshContracts(): void {
-        patchState(store, { isRefreshing: true });
-        
         const newContracts: MissionContract[] = [];
         const usedTargets = new Set<string>();
 
@@ -177,7 +161,6 @@ export const MissionStore = signalStore(
 
         patchState(store, { 
           availableContracts: newContracts, 
-          isRefreshing: false,
           activeStrikeMission: null // Reset selection on refresh
         });
       }

@@ -2,7 +2,9 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
+import { CombatStore } from '../services/combat-store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
 import { HardwareWorkshop } from './hardware-workshop';
@@ -97,5 +99,38 @@ describe('Wave 4 Squad UI regressions', () => {
 
     fixture.componentInstance.rename('shuriken-02', '  Nova  ');
     expect(workshop.activeShuriken().name).toBe('Nova');
+  });
+
+  /**
+   * WHY: CSS transition-all duration-200 restarts on every 60fps energy update, causing the
+   * rendered energy bar width to lag near 100% while EN text shows 42/100.
+   */
+  it('renders exact energy bar width without transition-all lag in CombatTelemetryPanel', () => {
+    const workshop = TestBed.inject(WorkshopStore);
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const combatStore = TestBed.inject(CombatStore);
+
+    const drone = statsService.createPlayerCombatEntity(
+      workshop.availableShurikens()[0],
+      [],
+      { x: 400, y: 700 }
+    );
+    combatStore.setEntities([
+      {
+        ...drone,
+        stats: { ...drone.stats, energy: 42, maxEnergy: 100 }
+      }
+    ]);
+
+    const fixture = TestBed.createComponent(CombatTelemetryPanel);
+    fixture.detectChanges();
+
+    const droneRow = fixture.nativeElement.querySelector('[data-testid="drone-row"]') as HTMLElement;
+    expect(droneRow.textContent).toContain('EN 42/100');
+
+    const energyFill = droneRow.querySelector('.bg-cyan-400') as HTMLElement;
+    expect(energyFill.style.width).toBe('42%');
+    expect(energyFill.classList.contains('transition-all')).toBe(false);
+    expect(energyFill.classList.contains('duration-200')).toBe(false);
   });
 });

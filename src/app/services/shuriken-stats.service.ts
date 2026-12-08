@@ -24,6 +24,7 @@ export interface ComputedShurikenStats {
   maxEnergy: number;
   energyRegen: number;
   energyDrain: number;
+  bladeEnergyCost: number;
   baseDamage: number;
   damageType: DamageType;
   critChance: number;
@@ -106,7 +107,8 @@ export class ShurikenStatsService {
 
     const maxEnergy = energyCell?.maxEnergy || 0;
     const energyRegen = reactor?.energyRegen || 0;
-    const energyDrain = (engine?.energyDrain || 0) + (blade?.energyDrain || 0);
+    const energyDrain = engine?.energyDrain || 0;
+    const bladeEnergyCost = blade?.energyDrain || 0;
 
     const baseDamage = Math.round((blade?.baseDamage || 0) * (form?.damageMult ?? 1.0));
     const damageType: DamageType = blade?.damageType || 'KINETIC';
@@ -163,6 +165,7 @@ export class ShurikenStatsService {
       maxEnergy,
       energyRegen,
       energyDrain,
+      bladeEnergyCost,
       baseDamage,
       damageType,
       critChance,
@@ -265,6 +268,7 @@ export class ShurikenStatsService {
         maxEnergy: computedStats.maxEnergy,
         energyRegen: computedStats.energyRegen,
         energyDrain: computedStats.energyDrain,
+        bladeEnergyCost: computedStats.bladeEnergyCost,
         speed: 0,
         maxSpeed: computedStats.topSpeed,
         acceleration: computedStats.acceleration,

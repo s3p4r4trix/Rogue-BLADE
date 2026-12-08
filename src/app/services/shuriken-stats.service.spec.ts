@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { describe, it, expect, vi } from 'vitest';
 import {
   AVAILABLE_TRIGGERS,
   AVAILABLE_ACTIONS,
@@ -9,6 +10,10 @@ import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
 import { resolveIncomingDamage } from '../utils/damage-math.utils';
 import { CombatEntity } from '../models/combat-model';
+import { CollisionResolverService } from './collision-resolver.service';
+import { CombatEngineService } from './combat-engine.service';
+import { CombatStore } from './combat-store';
+import { EnergyShieldService } from './energy-shield.service';
 import { ShurikenStatsService } from './shuriken-stats.service';
 
 describe('ShurikenStatsService & DamageMath', () => {
@@ -212,5 +217,241 @@ describe('ShurikenStatsService & DamageMath', () => {
       2;
     expect(service.calculateFleetSquadPower([soloNoChip, heavyDrone])).toBeCloseTo(expectedAvg, 5);
     expect(service.calculateFleetSquadPower([])).toBe(100);
+  });
+
+  /**
+   * WHY: Guardian Semi-AI (0.90x reactionTimeMult, weight 1, iffAccuracy 95), exact 0.15x reaction floor
+   * clamping, inactive-Master opt-out, role fallbacks, and Radar Array gating must hold across deployment.
+   */
+  it('should enforce Guardian Semi-AI, 0.15x clamp, inactive-Master fallbacks, and Radar Array gating', () => {
+    const guardian = HARDWARE_INVENTORY.semiAIs.find((a) => a.id === 'semi-guardian')!;
+    const feral = HARDWARE_INVENTORY.semiAIs.find((a) => a.id === 'semi-feral')!;
+    const omni = HARDWARE_INVENTORY.processors.find((p) => p.id === 'proc-omni')!;
+    const screamer = HARDWARE_INVENTORY.engines.find((e) => e.id === 'eng-screamer')!;
+    const radar = HARDWARE_INVENTORY.sensors.find((s) => s.id === 'sens-radar')!;
+    const proximity = HARDWARE_INVENTORY.sensors.find((s) => s.id === 'sens-proximity')!;
+
+    const soloGuardian = createShuriken({ id: 'g-solo', semiAI: guardian, coordinationMode: 'SOLO' });
+    const masterGuardian = createShuriken({ id: 'g-master', semiAI: guardian, coordinationMode: 'MASTER' });
+    expect(service.calculateStats(masterGuardian).effectiveReactionTime).toBeCloseTo(
+      service.calculateStats(soloGuardian).effectiveReactionTime * 0.9,
+      5
+    );
+
+    // Force raw reactionTime below 0.15 * baseReactionTime using Omni-Node + Screamer + Feral + Slave 0.85x
+    const fastMaster = createShuriken({
+      id: 'fast-master',
+      processor: omni,
+      engine: screamer,
+      semiAI: feral,
+      coordinationMode: 'MASTER'
+    });
+    const fastSlave = createShuriken({
+      id: 'fast-slave',
+      processor: omni,
+      engine: screamer,
+      coordinationMode: 'SLAVE',
+      masterId: 'fast-master'
+    });
+    expect(service.calculateStats(fastMaster).effectiveReactionTime).toBeCloseTo(0.15 * omni.reactionTime, 6);
+    expect(
+      service.calculateStats(fastSlave, { fleet: [fastMaster, fastSlave] }).effectiveReactionTime
+    ).toBeCloseTo(0.15 * omni.reactionTime, 6);
+
+    // Inactive Master cases: explicit hasActiveMaster: false, or Master with semiAI: null / SOLO mode
+    const plainSlave = createShuriken({ id: 's-slave', coordinationMode: 'SLAVE', masterId: 'm-1' });
+    const plainExpected = service.calculateStats(createShuriken({ id: 's-ref', coordinationMode: 'SOLO' })).effectiveReactionTime;
+    expect(
+      service.calculateStats(plainSlave, { fleet: [masterGuardian, plainSlave], hasActiveMaster: false })
+        .effectiveReactionTime
+    ).toBeCloseTo(plainExpected, 5);
+
+    const noChipMaster = createShuriken({ id: 'm-1', semiAI: null, coordinationMode: 'MASTER' });
+    const soloModeMaster = createShuriken({ id: 'm-1', semiAI: feral, coordinationMode: 'SOLO' });
+    expect(service.calculateStats(plainSlave, { fleet: [noChipMaster, plainSlave] }).effectiveReactionTime).toBeCloseTo(
+      plainExpected,
+      5
+    );
+    expect(service.calculateStats(plainSlave, { fleet: [soloModeMaster, plainSlave] }).effectiveReactionTime).toBeCloseTo(
+      plainExpected,
+      5
+    );
+
+    // createPlayerCombatEntity role fallbacks
+    const degradedMaster = service.createPlayerCombatEntity(noChipMaster, [], { x: 100, y: 700 }, [noChipMaster]);
+    expect(degradedMaster.squadRole).toBe('SOLO');
+    expect(degradedMaster.iffAccuracy).toBeUndefined();
+
+    const orphanSlave = service.createPlayerCombatEntity(plainSlave, [], { x: 200, y: 700 }, [plainSlave]);
+    expect(orphanSlave.squadRole).toBe('SOLO');
+    expect(orphanSlave.masterId).toBeUndefined();
+    expect(orphanSlave.stats.effectiveReactionTime).toBeCloseTo(plainExpected, 5);
+
+    // Radar Array gating on trig_ally_critical at deployment
+    const allyRoutine = [
+      {
+        priority: 1,
+        trigger: AVAILABLE_TRIGGERS.find((t) => t.id === 'trig_ally_critical')!,
+        action: AVAILABLE_ACTIONS.find((a) => a.id === 'act_hit_and_run')!
+      }
+    ];
+    const withoutRadar = service.createPlayerCombatEntity(
+      createShuriken({ id: 'no-radar', sensor: proximity }),
+      allyRoutine,
+      { x: 100, y: 700 }
+    );
+    const withRadar = service.createPlayerCombatEntity(
+      createShuriken({ id: 'with-radar', sensor: radar }),
+      allyRoutine,
+      { x: 100, y: 700 }
+    );
+    expect(withoutRadar.gambits).toHaveLength(0);
+    expect(withRadar.gambits).toHaveLength(1);
+    expect(withRadar.gambits[0].trigger?.id).toBe('trig_ally_critical');
+  });
+
+  /**
+   * WHY: Starter Atomic Reactor (4/s) must sustain Drifter flight (3/s) at +1 EU/s net,
+   * while Vibro/Energy Blades move energy cost to per-hit strikes with a 0.5x unpowered fallback.
+   */
+  it('should sustain starter flight net-positively and apply per-hit blade cost with 0.5x unpowered fallback', () => {
+    const starter = createShuriken();
+    const starterStats = service.calculateStats(starter);
+    expect(starterStats.energyRegen).toBe(4);
+    expect(starterStats.energyDrain).toBe(3);
+    expect(starterStats.bladeEnergyCost).toBe(0);
+
+    const energyBlade = HARDWARE_INVENTORY.blades.find((b) => b.id === 'blade-energy')!;
+    const plasmaStats = service.calculateStats(createShuriken({ blade: energyBlade }));
+    expect(plasmaStats.energyDrain).toBe(3);
+    expect(plasmaStats.bladeEnergyCost).toBe(15);
+
+    const energyService = TestBed.inject(EnergyShieldService);
+    const collisionResolver = TestBed.inject(CollisionResolverService);
+
+    // Moving starter drone gains net +1 EU/s
+    const flyingStarter = service.createPlayerCombatEntity(starter, [], { x: 400, y: 700 });
+    const afterFlight = energyService.processEnergyAndTimers(
+      { ...flyingStarter, velocity: { x: 200, y: 0 }, stats: { ...flyingStarter.stats, energy: 50 } },
+      1.0
+    );
+    expect(afterFlight.stats.energy).toBeCloseTo(51, 5);
+
+    // Powered strike (energy 20 >= 15): full 100 damage and deducts 15 -> 5 EU
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const plasmaDrone = service.createPlayerCombatEntity(
+      createShuriken({ blade: energyBlade }),
+      [],
+      { x: 400, y: 400 }
+    );
+    const target: CombatEntity = {
+      ...plasmaDrone,
+      id: 'enemy-1',
+      type: 'ENEMY',
+      position: { x: 410, y: 400 },
+      stats: { ...plasmaDrone.stats, hp: 500, maxHp: 500, shields: 0, maxShields: 0, armorValue: 0, evasionRate: 0 }
+    };
+    const poweredAttacker: CombatEntity = {
+      ...plasmaDrone,
+      state: 'STRIKING',
+      targetId: 'enemy-1',
+      velocity: { x: 200, y: 0 },
+      stats: { ...plasmaDrone.stats, energy: 20, baseDamage: 100, damageType: 'ENERGY' }
+    };
+    const poweredStrike = collisionResolver.resolveStrikes([poweredAttacker, target], [poweredAttacker, target]);
+    expect(poweredStrike[0].stats.energy).toBe(5);
+    expect(poweredStrike[1].stats.hp).toBe(400);
+
+    // Unpowered glancing blow (energy 10 < 15): 50% damage, 0 EU spent, no reboot
+    const lowAttacker: CombatEntity = {
+      ...plasmaDrone,
+      state: 'PURSUING',
+      velocity: { x: 50, y: 0 },
+      stats: { ...plasmaDrone.stats, energy: 10, baseDamage: 100, damageType: 'ENERGY' }
+    };
+    const lowTarget: CombatEntity = { ...target, position: { x: 405, y: 400 } };
+    const unpoweredGlance = collisionResolver.resolvePhysicalCollisions(
+      [lowAttacker, lowTarget],
+      [lowAttacker, lowTarget]
+    );
+    expect(unpoweredGlance[0].stats.energy).toBe(10);
+    expect(unpoweredGlance[0].state).not.toBe('REBOOTING');
+    expect(unpoweredGlance[1].stats.hp).toBe(450);
+  });
+
+  /**
+   * WHY: Sudden-Death Overdrive replaces abrupt 60s cancels: at t >= durationSeconds,
+   * damage escalates +25% every 10s, shield regen stops, and combat continues until resolution.
+   */
+  it('should escalate Sudden-Death Overdrive damage, disable shield regen, and never abruptly cancel', () => {
+    TestBed.resetTestingModule();
+    const combatStore = TestBed.inject(CombatStore);
+    const energyService = TestBed.inject(EnergyShieldService);
+    const collisionResolver = TestBed.inject(CollisionResolverService);
+    const combatEngine = TestBed.inject(CombatEngineService);
+
+    const mission: MissionContract = {
+      id: 'm-overdrive',
+      targetName: 'Overdrive Test',
+      description: 'Test',
+      difficulty: 'Tier I (Low)',
+      durationSeconds: 60,
+      expectedResistance: 'Balanced Defense',
+      enemyTypeId: 'SCYTHE_DRONE',
+      potentialLoot: { polymerMin: 10, polymerMax: 10, scrapMin: 10, scrapMax: 10, creditsBonus: 10 }
+    };
+    const drone = service.createPlayerCombatEntity(createShuriken(), [], { x: 400, y: 700 });
+    combatEngine.initializeEncounter([drone], mission, 0, [], [['SCYTHE_DRONE']]);
+
+    expect(combatStore.isOverdriveActive()).toBe(false);
+    expect(combatStore.overdriveDamageMult()).toBe(1);
+    expect(combatStore.secondsUntilOverdrive()).toBe(60);
+
+    // Advance to 60s -> Step 1 (1.25x DMG, shield regen offline, battle still running)
+    combatEngine.updateTick(60);
+    expect(combatStore.isOverdriveActive()).toBe(true);
+    expect(combatStore.overdriveStep()).toBe(1);
+    expect(combatStore.overdriveDamageMult()).toBe(1.25);
+    expect(combatStore.isFinished()).toBe(false);
+    expect(combatStore.logs().some((l) => l.includes('SUDDEN-DEATH OVERDRIVE ENGAGED'))).toBe(true);
+
+    // Shield regen must stay off during Overdrive
+    const shieldedDrone: CombatEntity = {
+      ...drone,
+      stats: {
+        ...drone.stats,
+        shields: 10,
+        maxShields: 50,
+        shieldRegenRate: 10,
+        shieldEnergyCostPerRegen: 1,
+        energy: 100
+      }
+    };
+    const afterRegenTick = energyService.processEnergyAndTimers(shieldedDrone, 1.0);
+    expect(afterRegenTick.stats.shields).toBe(10);
+
+    // Strike damage scales by 1.25x during Step 1 Overdrive
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const target: CombatEntity = {
+      ...drone,
+      id: 'enemy-od',
+      type: 'ENEMY',
+      position: { x: 410, y: 400 },
+      stats: { ...drone.stats, hp: 500, maxHp: 500, shields: 0, maxShields: 0, armorValue: 0, evasionRate: 0 }
+    };
+    const striker: CombatEntity = {
+      ...drone,
+      position: { x: 400, y: 400 },
+      state: 'STRIKING',
+      targetId: 'enemy-od',
+      stats: { ...drone.stats, baseDamage: 100, damageType: 'ENERGY', bladeEnergyCost: 0 }
+    };
+    const odStrike = collisionResolver.resolveStrikes([striker, target], [striker, target]);
+    expect(odStrike[1].stats.hp).toBe(375);
+
+    // Advance +10s to 70s -> Step 2 (1.50x DMG)
+    combatStore.setDeltaTime(10);
+    expect(combatStore.overdriveStep()).toBe(2);
+    expect(combatStore.overdriveDamageMult()).toBe(1.5);
   });
 });

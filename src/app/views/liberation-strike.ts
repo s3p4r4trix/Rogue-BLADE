@@ -134,7 +134,7 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
                         {{ waves }} {{ waves === 1 ? 'WAVE' : 'WAVES' }}
                       </span>
                     </div>
-                    <span class="text-xs text-gray-400 shrink-0">{{ contract.durationSeconds }}s</span>
+                    <span class="text-xs text-gray-400 shrink-0">OD {{ contract.durationSeconds }}s</span>
                   </div>
 
                   <div>

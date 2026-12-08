@@ -15,7 +15,3 @@ export interface ResearchProject {
   isStarted: boolean;
   progressPercent: number;
 }
-
-export interface ResearchTree {
-  projects: ResearchProject[];
-}

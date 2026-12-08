@@ -40,11 +40,9 @@ export class SteeringService {
       const dir = { x: Math.cos(angle), y: Math.sin(angle) };
       const l = feelerLength * lengths[i];
 
-      let feelerHit = false;
       for (const obstacle of obstacles) {
         const hit = VectorMath.intersectRayAABB(entity.position, dir, l, obstacle);
         if (hit) {
-          feelerHit = true;
           if (i === 0) centerBlocked = true;
           if (i === 1 || i === 3) leftClear = false;
           if (i === 2 || i === 4) rightClear = false;

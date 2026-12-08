@@ -43,10 +43,10 @@ When a Shuriken is fully assembled, its components calculate these final attribu
 
 ### A. Anti-Grav Engines
 
-*   **Drifter (Basic):** speed: +230, acceleration: +230, evasionRate: +0.05, energyDrain: 5, stealthValue: 10, weight: 10
-*   **Hauler (Tank):** speed: +180, acceleration: +130, evasionRate: +0.0, energyDrain: 8, stealthValue: 0, weight: 25
-*   **Screamer (Speed):** speed: +500, acceleration: +750, evasionRate: +0.15, energyDrain: 15, stealthValue: -20, weight: 8
-*   **Ghost (Stealth):** speed: +320, acceleration: +185, evasionRate: +0.10, energyDrain: 8, stealthValue: 50, weight: 12
+*   **Drifter (Basic):** speed: +230, acceleration: +230, evasionRate: +0.05, energyDrain: 3, stealthValue: 10, weight: 10
+*   **Hauler (Tank):** speed: +180, acceleration: +130, evasionRate: +0.0, energyDrain: 5, stealthValue: 0, weight: 25
+*   **Screamer (Speed):** speed: +500, acceleration: +750, evasionRate: +0.15, energyDrain: 10, stealthValue: -20, weight: 8
+*   **Ghost (Stealth):** speed: +320, acceleration: +185, evasionRate: +0.10, energyDrain: 5, stealthValue: 50, weight: 12
 
 ### B. Hull Materials
 
@@ -57,10 +57,12 @@ When a Shuriken is fully assembled, its components calculate these final attribu
 
 ### C. Blades & Edges
 
-*   **Sharpened Edge:** damage: 20, type: SLASHING, critChance: 0.05, energyDrain: 0
-*   **Hammer Profile:** damage: 40, type: KINETIC, critChance: 0.02, energyDrain: 0
-*   **Vibro-Blade:** damage: 50, type: SLASHING, critChance: 0.12, energyDrain: 5
-*   **Energy Blade:** damage: 100, type: ENERGY, critChance: 0.15, energyDrain: 25
+Blades have `0` passive flight drain; `energyDrain` is spent per impact (both full strikes and glancing blows). If `currentEnergy < bladeEnergyCost`, the strike deals `0.5x` (`UNPOWERED_BLADE_DAMAGE_MULT`) unpowered damage and spends `0 EU` so blade hits never trigger a surprise Emergency Reboot.
+
+*   **Sharpened Edge:** damage: 20, type: SLASHING, critChance: 0.05, energyDrain: 0/hit
+*   **Hammer Profile:** damage: 40, type: KINETIC, critChance: 0.02, energyDrain: 0/hit
+*   **Vibro-Blade:** damage: 50, type: SLASHING, critChance: 0.12, energyDrain: 5/hit
+*   **Energy Blade:** damage: 100, type: ENERGY, critChance: 0.15, energyDrain: 15/hit
 
 ### D. Form Designs (Chassis Multipliers)
 
@@ -84,9 +86,9 @@ Forms apply a global multiplier to the final stats.
     *   Scrap Dynamo: maxEnergy: 100, weight: 15
     *   Voltiac Cell: maxEnergy: 300, weight: 10
 *   **Reactors (Regeneration):**
-    *   Atomic Reactor: energyRegen: 2, weight: 5
-    *   Fusion Reactor: energyRegen: 5, weight: 8
-    *   Antimatter Reactor: energyRegen: 12, weight: 15
+    *   Atomic Reactor: energyRegen: 4, weight: 5
+    *   Fusion Reactor: energyRegen: 9, weight: 8
+    *   Antimatter Reactor: energyRegen: 18, weight: 15
 
 ### G. Shield Generators
 
@@ -203,7 +205,7 @@ Combat uses a continuous real-time simulation loop driven by `deltaTime`.
 
 If a **Player-owned Shuriken** collides with an enemy while NOT in the `STRIKING` state (`currentSpeed < MIN_STRIKE_SPEED`), it deals a "Glancing Blow". Zenith hostiles do not deal collision damage and rely entirely on ranged projectiles or AoE pulses.
 
-*   **Logic:** Baseline contact damage using `baseDamage` without Kinetic Momentum or Critical Hit multipliers, resolved through Section 5.1 (immunity, evasion, shields, armor).
+*   **Logic:** Baseline contact damage using `baseDamage` without Kinetic Momentum or Critical Hit multipliers, applying per-hit `bladeEnergyCost` (or `0.5x` unpowered fallback if `currentEnergy < bladeEnergyCost`), resolved through Section 5.1 (immunity, evasion, shields, armor).
 *   **Post-Contact:** Attacker immediately enters `ORBITING` state and deflects tangentially (Section 8.6) to prepare for a proper strike pass.
 
 ### 5.4 Shield Capacity & Regeneration
@@ -272,8 +274,15 @@ Hardware blueprints (`unlockedComponentIds`) are shared across all `1–5` Drone
 | Drone Bay 3 | 220 | 300 | 600 | 12s | Drone Bay 2 |
 | Drone Bay 4 | 420 | 560 | 1100 | 15s | Drone Bay 3 |
 | Drone Bay 5 | 750 | 950 | 2000 | 20s | Drone Bay 4 |
-| Scrap-Code "Feral" | 60 | 90 | 180 | 7s | Drone Bay 2 |
+| `res-semi-feral` / Scrap-Code "Feral" | 60 | 90 | 180 | 7s | Drone Bay 2 |
 | Aegis "Guardian" | 160 | 200 | 450 | 12s | Scrap-Code "Feral" + Cortex CPU |
+
+### 6.6 Sudden-Death Overdrive (Anti-Stalemate)
+
+Instead of an abrupt mission timeout cancel, long engagements enter **Sudden-Death Overdrive** once `timeElapsed >= mission.durationSeconds` (`Tier I: 60s`, `Tier II: 90s`, `Tier III: 120s`, scaling with `successfulRuns`).
+
+*   **Escalation:** `overdriveStep = floor((timeElapsed - overdriveStartSeconds) / OVERDRIVE_STEP_SECONDS) + 1`, `overdriveDamageMult = 1 + overdriveStep * OVERDRIVE_DAMAGE_STEP` (`OVERDRIVE_STEP_SECONDS = 10`, `OVERDRIVE_DAMAGE_STEP = 0.25`, yielding `1.25x`, `1.50x`, `1.75x`, ...).
+*   **Effects:** All incoming combat damage (strikes, glancing blows, and projectiles) is multiplied by `overdriveDamageMult`, and per-tick shield regeneration is disabled while Overdrive is active until the battle resolves or the player retreats.
 
 7\. Movement & Physics Logic (The Base AI & Gambit Overrides)
 -------------------------------------------------------------
@@ -320,12 +329,12 @@ Actions override Base AI steering or grant defensive status effects upon activat
 
 | Action ID | Designation | Energy Cost | Duration | Cooldown | Tactical Behavior |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| `act_hit_and_run` | Execute: Hit & Run | 0 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit retreat (`220u` / `1.4s`). |
+| `act_hit_and_run` | Execute: Hit & Run | 8 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit retreat (`220u` / `1.4s`). |
 | `act_kinetic_ram` | Execute: Kinetic Ram | 30 | 1.8s | 4.0s | Charges directly at target at `1.35x` maxSpeed and enters `STRIKING` when in melee range. |
 | `act_flank_maneuver` | Execute: Flank Maneuver | 15 | 1.5s | 3.5s | Steers at `1.15x` maxSpeed to a point `100u` behind target's facing vector (clamped to arena). |
 | `act_take_cover` | Execute: Take Cover | 10 | 2.0s | 4.0s | Finds nearest AABB obstacle and moves at `1.10x` maxSpeed to an offset corner breaking target LOS. |
-| `act_evasive_orbit` | Execute: Evasive Orbit | 0 | 1.8s | 3.0s | Orbits target at `~130u` radius with sinusoidal weave and grants `+0.25` evasion bonus (max `0.75`). |
-| `act_intercept_target` | Execute: Intercept | 0 | 1.5s | 2.5s | Steers at `1.15x` maxSpeed toward predicted target trajectory (`pos + vel * clamp(dist / maxSpeed, 0.1, 1.0)`). |
+| `act_evasive_orbit` | Execute: Evasive Orbit | 8 | 1.8s | 3.0s | Orbits target at `~130u` radius with sinusoidal weave and grants `+0.25` evasion bonus (max `0.75`). |
+| `act_intercept_target` | Execute: Intercept | 6 | 1.5s | 2.5s | Steers at `1.15x` maxSpeed toward predicted target trajectory (`pos + vel * clamp(dist / maxSpeed, 0.1, 1.0)`). |
 | `act_shield_flare` | Execute: Shield Flare | 40 | 1.5s | 6.0s | Grants `1.5s` `damageImmunityTimer` (blocks all incoming damage and EMP stun) while Base AI steers normally. |
 | `act_focus_master_target` | Execute: Focus Fire | 0 | 1.5s | 2.0s | Valid only for `SLAVE` when linked `MASTER` has an active target. Performs `iffAccuracy` roll (`0.5s` glitch + nearest-enemy fallback on failure) and pursues at `1.15x` maxSpeed. Skips to next Gambit slot on `SOLO`/`MASTER` or if Master has no lock. |
 
@@ -418,7 +427,7 @@ Drones must reach a minimum velocity before a strike attempt is valid. This prev
 
 ### 8.7 Strike Damage (Arena)
 
-When a drone's strike connects: Higher speed = more damage (for `KINETIC`), rewarding fast approach vectors.
+When a drone's strike connects: Higher speed = more damage (for `KINETIC`), rewarding fast approach vectors. If `bladeEnergyCost > 0`, the drone spends `bladeEnergyCost` on impact when `currentEnergy >= bladeEnergyCost`, or deals `0.5x` unpowered damage with `0 EU` spent otherwise.
 
 ### 8.8 Search Behavior (SEARCHING State)
 

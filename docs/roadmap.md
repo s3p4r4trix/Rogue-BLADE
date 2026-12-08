@@ -18,12 +18,15 @@ This document tracks **only unfinished** development milestones and the locked c
 - **Semi-AI `iffAccuracy` (Command & Lock Reliability):** No friendly fire. Rolling above `iffAccuracy` (`70%` Feral, `95%` Guardian) causes a `0.5s` target-lock hesitation or fallback to nearest valid enemy instead of the Master's Focus Fire target.
 - **Multi-Enemy Encounters:** Refactor `CombatStore` from singular `enemyEntity` to `enemyEntities[]` with Tiered Sequential Waves (Tier I: 1 wave of 1–2 hostiles; Tier II+: 2–3 waves of mixed Zenith squads).
 - **Squad-Only Emergency Withdrawal:** Automatic `< 20%` HP `FLEEING` -> `WITHDRAWN` triggers only while `>= 2` active player drones remain; the last active drone fights to `0 HP` under player Gambits. Withdrawn drones exit safely at the arena edge; defeat occurs at `0` active drones.
+- **Smart Movement & Archetype AI (Wave 5.5):** Use deterministic `16`-direction **Context Steering** (Interest vs. Danger maps) + Archetype Utility AI — no neural networks. Base AI owns fluid movement (curved boom-and-zoom arcs, obstacle carving, squad separation, center-biased patrol); Gambits keep strict ownership of reactive tactics (dodge, cover, flank, shield flare, focus fire). Zenith hostiles use distinct archetype movement roles (`Scythe` kite/strafe, `Guardian` cover-lane strafe, `Phalanx` frontline screen, `EMP Warden` pulse-range weave) with tier-scaled predictive lead-aim starting at Tier I (`35%` / `60%` / `85%` / `100%`).
 - **Isometric 3D Renderer (Wave 6):** Replace Canvas 2D cleanly with lazy-loaded **Three.js** (`OrthographicCamera`, fixed 3/4 isometric diorama + optional `CAM: ISO/TOP` toggle, flat-shaded low-poly + rim lighting + additive glow halos, no heavy mobile bloom). Use a hybrid `UnitVisualRig` (`root`, `spinGroup`, `coreMesh`, `shieldMesh`, `trailAnchor`) starting with procedural meshes in code so Blender `.glb` models can swap in later without animation rewrites.
 
-### Wave 5: Tests & Verification
-- [ ] Add Vitest unit tests covering Semi-AI stats, `iffAccuracy` fallback, `5s` Chaos Mode, `trig_ally_critical`, `act_focus_master_target`, squad-only `< 20%` withdrawal, multi-enemy wave transitions, and Bay 2–5 persistence.
-- [ ] Audit all `.ts` files under `src/` for zero dead symbols and 100% research unlock coverage.
-- [ ] Run `npx vitest run`, `npx ng build`, and live E2E browser verification at `375x812` and desktop.
+### Wave 5.5: Smart Movement & Archetype AI
+- [ ] Document Context Steering (`16`-direction Interest/Danger map), squad separation, curved orbit arcs, Zenith archetype roles, and tier-scaled lead-aim formulas in `docs/core_mechanics.md`.
+- [ ] Implement `ContextSteeringService` (or upgrade `SteeringService`) with obstacle/wall danger weights and ally separation so 2–5 player drones fan out into flanking lanes instead of stacking.
+- [ ] Upgrade `BaseAIService` player movement to curved boom-and-zoom orbit/pursuit arcs and center-biased patrol sweeps without encroaching on sensor-gated Gambit tactics.
+- [ ] Implement distinct Zenith archetype behaviors (`Scythe`, `Guardian`, `Phalanx`, `EMP Warden`) and tier-scaled predictive lead-aim (`Tier I: 35%`, `Tier II: 60%`, `Tier III: 85%`, `Tier IV: 100%`).
+- [ ] Add deterministic Vitest unit tests covering Context Steering danger avoidance, squad separation, curved orbit transitions, archetype behaviors, and lead-aim accuracy across Tiers I–IV.
 
 ### Wave 6: Isometric 3D Visuals, Combat Juice & Fun Pass
 - [ ] Replace Canvas 2D with lazy-loaded Three.js (`ThreeArenaRendererService`, `UnitMeshFactoryService`, `ArenaVfxService`): dark metallic grid floor, extruded cover monoliths with glowing trim, fixed 3/4 isometric camera (`CAM: ISO/TOP` toggle), directional + rim lights, and graceful no-op when WebGL is absent in unit tests.

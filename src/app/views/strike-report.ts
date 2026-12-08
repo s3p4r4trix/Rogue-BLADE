@@ -29,8 +29,16 @@ import { getBayNumber } from '../utils/squad-link.utils';
               <h1 class="text-lg sm:text-xl font-black uppercase text-red-400">
                 {{ mission()?.targetName || 'Liberation Strike' }}
               </h1>
-              <p class="text-xs text-green-600">
-                {{ mission()?.difficulty }} | Elapsed: {{ formatTime(combatStore.timeElapsed()) }}
+              <p class="text-xs text-green-600 flex flex-wrap items-center gap-2">
+                <span>{{ mission()?.difficulty }} | Elapsed: {{ formatTime(combatStore.timeElapsed()) }}</span>
+                @if (combatStore.isOverdriveActive()) {
+                  <span data-testid="overdrive-badge"
+                        class="px-1.5 py-0.5 text-[10px] font-black uppercase border border-red-500 bg-red-950/60 text-red-300 animate-pulse">
+                    OVERDRIVE {{ combatStore.overdriveDamageMult().toFixed(2) }}X // NO SH REGEN
+                  </span>
+                } @else {
+                  <span class="text-amber-400">| Overdrive in {{ formatTime(combatStore.secondsUntilOverdrive()) }}</span>
+                }
               </p>
             </div>
           </div>

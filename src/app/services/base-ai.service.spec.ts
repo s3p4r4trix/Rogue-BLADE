@@ -55,8 +55,7 @@ describe('BaseAIService', () => {
     sensorServiceMock = {
       checkLineOfSight: vi.fn(),
       getBlockingObstacle: vi.fn(),
-      getEnemiesInRadar: vi.fn(),
-      isInMeleeRange: vi.fn()
+      getEnemiesInRadar: vi.fn()
     };
 
     combatStoreMock = {
@@ -265,6 +264,63 @@ describe('BaseAIService', () => {
       } as BehaviorContext);
       expect(res.entity.state).toBe('WITHDRAWN');
       expect(res.desiredVelocity).toEqual({ x: 0, y: 0 });
+    });
+
+    /**
+     * WHY: core_mechanics.md Sec 2.H specifies that 5.0s Chaos Mode causes erratic movement
+     * by perturbing steering direction while preserving speed, without overriding STUNNED/REBOOTING/FLEEING/WITHDRAWN.
+     */
+    it('should apply Chaos Mode angular jitter during active steering and skip disabled states', () => {
+      vi.spyOn(Math, 'random').mockReturnValue(1.0); // max +0.85 rad jitter
+      const activeChaos = createMockEntity({
+        id: 'p-chaos',
+        state: 'PATROLLING',
+        chaosTimer: 3.0,
+        waypoint: { x: 600, y: 100 }
+      });
+      const chaosRes = service.calculateDefaultBehavior(activeChaos, {
+        currentTarget: null,
+        deltaTime: 0.016
+      } as BehaviorContext);
+
+      const baseSpeed = Math.hypot(chaosRes.desiredVelocity.x, chaosRes.desiredVelocity.y);
+      expect(baseSpeed).toBeCloseTo(200, 1);
+
+      const normal = createMockEntity({
+        id: 'p-norm',
+        state: 'PATROLLING',
+        chaosTimer: 0,
+        waypoint: { x: 600, y: 100 }
+      });
+      const normalRes = service.calculateDefaultBehavior(normal, {
+        currentTarget: null,
+        deltaTime: 0.016
+      } as BehaviorContext);
+      const angleDiff = Math.abs(
+        Math.atan2(chaosRes.desiredVelocity.y, chaosRes.desiredVelocity.x) -
+          Math.atan2(normalRes.desiredVelocity.y, normalRes.desiredVelocity.x)
+      );
+      expect(angleDiff).toBeGreaterThan(0.1);
+      expect(angleDiff).toBeLessThanOrEqual(0.95);
+
+      // Disabled / extraction states must not be perturbed by Chaos jitter
+      for (const state of ['STUNNED', 'REBOOTING', 'FLEEING', 'WITHDRAWN'] as const) {
+        const ally = createMockEntity({ id: 'p-ally', state: 'PURSUING', position: { x: 200, y: 700 } });
+        const enemy = createMockEntity({ id: 'e1', type: 'ENEMY', position: { x: 400, y: 200 } });
+        const unit = createMockEntity({ id: 'p-state', state, chaosTimer: 3.0, position: { x: 400, y: 400 } });
+        const res = service.calculateDefaultBehavior(unit, {
+          currentTarget: null,
+          deltaTime: 0.016,
+          entities: [unit, ally, enemy]
+        } as BehaviorContext);
+        if (state === 'FLEEING') {
+          // Purely away from y=200 -> straight +Y (x == 0) with no angular jitter
+          expect(res.desiredVelocity.x).toBeCloseTo(0, 5);
+          expect(res.desiredVelocity.y).toBeCloseTo(240, 1);
+        } else {
+          expect(res.desiredVelocity).toEqual({ x: 0, y: 0 });
+        }
+      }
     });
   });
 });

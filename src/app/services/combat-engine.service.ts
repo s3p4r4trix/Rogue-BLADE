@@ -43,6 +43,7 @@ export class CombatEngineService {
   private activeMission: MissionContract | null = null;
   private activeSuccessfulRuns = 0;
   private wavePlan: string[][] = [];
+  private lastOverdriveStep = 0;
 
   /**
    * Initializes a multi-wave combat encounter with deployed player drones and Wave 1 hostiles.
@@ -55,6 +56,8 @@ export class CombatEngineService {
     customWavePlan?: string[][]
   ): void {
     this.store.reset();
+    this.lastOverdriveStep = 0;
+    this.store.setOverdriveStartSeconds(mission.durationSeconds || 60);
     this.store.setObstacles(obstacles);
 
     this.activeMission = mission;
@@ -89,6 +92,17 @@ export class CombatEngineService {
 
     this.store.setDeltaTime(deltaTime);
 
+    const overdriveStep = this.store.overdriveStep();
+    if (overdriveStep > this.lastOverdriveStep) {
+      this.lastOverdriveStep = overdriveStep;
+      const mult = this.store.overdriveDamageMult().toFixed(2);
+      this.store.addLog(
+        overdriveStep === 1
+          ? `[SYSTEM] SUDDEN-DEATH OVERDRIVE ENGAGED (${mult}x DMG, SHIELD REGEN OFFLINE).`
+          : `[SYSTEM] OVERDRIVE ESCALATION: ${mult}x DMG.`
+      );
+    }
+
     const entities = this.store.entities();
     const obstacles = this.store.obstacles();
     const initialProjectiles = this.store.projectiles();
@@ -118,6 +132,7 @@ export class CombatEngineService {
         pulses: this.store.pulses(),
         deltaTime,
         timeElapsed: this.store.timeElapsed(),
+        overdriveStartSeconds: this.store.overdriveStartSeconds(),
         isFinished: this.store.isFinished(),
         success: this.store.success(),
         logs: this.store.logs(),

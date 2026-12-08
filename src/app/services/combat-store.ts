@@ -1,5 +1,6 @@
 import { computed } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
+import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, CombatState, Projectile, PulseEffect } from '../models/combat-model';
 
 const initialState: CombatState = {
@@ -9,6 +10,7 @@ const initialState: CombatState = {
   pulses: [],
   deltaTime: 0,
   timeElapsed: 0,
+  overdriveStartSeconds: 60,
   isFinished: false,
   success: false,
   logs: [],
@@ -30,10 +32,6 @@ export const CombatStore = signalStore(
   withComputed((store) => ({
     /** All enemy entities in the current wave. */
     enemyEntities: computed(() => store.entities().filter((e) => e.type === 'ENEMY')),
-    /** Living enemy entities in the current wave. */
-    activeEnemyEntities: computed(() =>
-      store.entities().filter((e) => e.type === 'ENEMY' && e.stats.hp > 0)
-    ),
     /** Active player drones (alive and not WITHDRAWN). */
     activePlayerEntities: computed(() =>
       store
@@ -64,6 +62,32 @@ export const CombatStore = signalStore(
           activeGambit: e.activeGambit ?? null,
           damageImmunityTimer: e.damageImmunityTimer ?? 0
         }))
+    ),
+
+    /** True once combat time reaches the contract's Overdrive threshold. */
+    isOverdriveActive: computed(
+      () => store.overdriveStartSeconds() > 0 && store.timeElapsed() >= store.overdriveStartSeconds()
+    ),
+
+    /** Current Overdrive escalation tier (0 before Overdrive, 1 at start, +1 every 10s). */
+    overdriveStep: computed(() => {
+      const start = store.overdriveStartSeconds();
+      if (start <= 0 || store.timeElapsed() < start) return 0;
+      return Math.floor((store.timeElapsed() - start) / COMBAT_CONFIG.PHYSICS.OVERDRIVE_STEP_SECONDS) + 1;
+    }),
+
+    /** Global combat damage multiplier (1.0 before Overdrive, 1.25x+ during Overdrive). */
+    overdriveDamageMult: computed(() => {
+      const start = store.overdriveStartSeconds();
+      if (start <= 0 || store.timeElapsed() < start) return 1;
+      const step =
+        Math.floor((store.timeElapsed() - start) / COMBAT_CONFIG.PHYSICS.OVERDRIVE_STEP_SECONDS) + 1;
+      return 1 + step * COMBAT_CONFIG.PHYSICS.OVERDRIVE_DAMAGE_STEP;
+    }),
+
+    /** Seconds remaining until Sudden-Death Overdrive engages. */
+    secondsUntilOverdrive: computed(() =>
+      Math.max(0, store.overdriveStartSeconds() - store.timeElapsed())
     )
   })),
   withMethods((store) => ({
@@ -138,6 +162,11 @@ export const CombatStore = signalStore(
       >
     ): void {
       patchState(store, wavePatch);
+    },
+
+    /** Sets the Sudden-Death Overdrive threshold in seconds. */
+    setOverdriveStartSeconds(overdriveStartSeconds: number): void {
+      patchState(store, { overdriveStartSeconds: Math.max(1, overdriveStartSeconds) });
     },
 
     /** Resets combat state for a fresh encounter. */

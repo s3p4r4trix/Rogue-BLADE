@@ -82,54 +82,6 @@ export const PlayerStore = signalStore(
   })),
 
   withMethods((store) => ({
-    addCredits(amount: number): void {
-      patchState(store, (state) => ({
-        resources: { ...state.resources, credits: Math.max(0, state.resources.credits + amount) }
-      }));
-    },
-
-    spendCredits(amount: number): boolean {
-      if (store.resources().credits >= amount) {
-        patchState(store, (state) => ({
-          resources: { ...state.resources, credits: state.resources.credits - amount }
-        }));
-        return true;
-      }
-      return false;
-    },
-
-    addPolymer(amount: number): void {
-      patchState(store, (state) => ({
-        resources: { ...state.resources, polymer: Math.max(0, state.resources.polymer + amount) }
-      }));
-    },
-
-    spendPolymer(amount: number): boolean {
-      if (store.resources().polymer >= amount) {
-        patchState(store, (state) => ({
-          resources: { ...state.resources, polymer: state.resources.polymer - amount }
-        }));
-        return true;
-      }
-      return false;
-    },
-
-    addScrap(amount: number): void {
-      patchState(store, (state) => ({
-        resources: { ...state.resources, scrap: Math.max(0, state.resources.scrap + amount) }
-      }));
-    },
-
-    spendScrap(amount: number): boolean {
-      if (store.resources().scrap >= amount) {
-        patchState(store, (state) => ({
-          resources: { ...state.resources, scrap: state.resources.scrap - amount }
-        }));
-        return true;
-      }
-      return false;
-    },
-
     addResources(rewards: { polymer: number; scrap: number; credits: number }): void {
       patchState(store, (state) => ({
         resources: {

@@ -127,6 +127,7 @@ export interface CombatEntity {
     maxEnergy: number;
     energyRegen: number;
     energyDrain: number;
+    bladeEnergyCost?: number;
     speed: number;
     maxSpeed: number;
     acceleration: number;
@@ -217,6 +218,7 @@ export interface CombatState {
   pulses: PulseEffect[];
   deltaTime: number;
   timeElapsed: number;
+  overdriveStartSeconds: number;
   isFinished: boolean;
   success: boolean;
   logs: string[];

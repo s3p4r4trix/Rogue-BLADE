@@ -105,12 +105,18 @@ import { ComputedShurikenStats } from '../services/shuriken-stats.service';
             <span class="font-bold text-cyan-300">{{ stats().maxEnergy }} EU</span>
           </div>
           <div class="flex justify-between">
-            <span class="text-gray-400">Regen / Drain</span>
+            <span class="text-gray-400">Net Energy (Regen/Drain)</span>
             <span class="font-bold"
-                  [ngClass]="stats().energyRegen >= stats().energyDrain ? 'text-green-400' : 'text-yellow-400'">
-              +{{ stats().energyRegen }} / -{{ stats().energyDrain }} /s
+                  [ngClass]="netEnergyPerSec() >= 0 ? 'text-green-400' : 'text-yellow-400'">
+              +{{ stats().energyRegen }} / -{{ stats().energyDrain }} ({{ netEnergyPerSec() >= 0 ? '+' : '' }}{{ netEnergyPerSec() }}/s)
             </span>
           </div>
+          @if (stats().bladeEnergyCost > 0) {
+            <div class="flex justify-between">
+              <span class="text-gray-400">Blade Hit Cost</span>
+              <span class="font-bold text-cyan-300">-{{ stats().bladeEnergyCost }} EU/hit</span>
+            </div>
+          }
         </div>
 
         <!-- Compute & Sensors -->
@@ -152,5 +158,9 @@ export class DroneDiagnosticsPanel {
 
   weightPercent(): number {
     return Math.min(100, (this.stats().weight / this.maxWeight) * 100);
+  }
+
+  netEnergyPerSec(): number {
+    return this.stats().energyRegen - this.stats().energyDrain;
   }
 }

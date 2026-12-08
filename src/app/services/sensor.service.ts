@@ -101,14 +101,4 @@ export class SensorService {
     detected.sort((a, b) => a.dist - b.dist);
     return detected.map((entry) => entry.candidate);
   }
-
-  /**
-   * Checks if a target is within melee strike range.
-   */
-  isInMeleeRange(entity: CombatEntity, target: CombatEntity): boolean {
-    const meleeRange =
-      entity.radius + target.radius + COMBAT_CONFIG.RANGES.MELEE_RANGE_BUFFER;
-    const dist = VectorMath.dist(entity.position, target.position);
-    return dist <= meleeRange;
-  }
 }

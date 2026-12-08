@@ -2,8 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CombatEntity } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
+import { AVAILABLE_ACTIONS, AVAILABLE_TRIGGERS } from '../data/hardware-inventory.data';
 import { CombatEngineService } from './combat-engine.service';
 import { CombatStore } from './combat-store';
+import { CollisionResolverService } from './collision-resolver.service';
+import { ProjectileManagerService } from './projectile-manager.service';
+import { SensorService } from './sensor.service';
 
 describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
   let engine: CombatEngineService;
@@ -100,7 +104,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
 
     // Simulate Wave 1 enemy defeat via lethal player projectile + an unrelated stale projectile
     const wave1Enemy = store.enemyEntities()[0];
-    store.updateEntity(wave1Enemy.id, { stats: { ...wave1Enemy.stats, hp: 1, maxShields: 0, shields: 0 } });
+    store.updateEntity(wave1Enemy.id, { stats: { ...wave1Enemy.stats, hp: 1, maxShields: 0, shields: 0, evasionRate: 0 } });
     store.setProjectiles([
       {
         id: 'kill-proj',
@@ -139,7 +143,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
 
     // Defeat Wave 2 via lethal projectiles -> Victory
     const wave2Projectiles = store.enemyEntities().map((enemy, idx) => {
-      store.updateEntity(enemy.id, { stats: { ...enemy.stats, hp: 1, maxShields: 0, shields: 0 } });
+      store.updateEntity(enemy.id, { stats: { ...enemy.stats, hp: 1, maxShields: 0, shields: 0, evasionRate: 0 } });
       return {
         id: `kill-w2-${idx}`,
         position: { ...enemy.position },
@@ -279,5 +283,205 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
     engine.updateTick(0.016);
     const updatedEnemy2 = store.enemyEntities().find((e) => e.id === enemy2.id)!;
     expect(updatedEnemy2.stats.hp).toBe(enemy2.stats.maxHp);
+  });
+
+  /**
+   * WHY: Master death must immediately clear Slave activeGambit/evasionBonus/iffGlitchTimer,
+   * keep Gambits suspended mid-countdown, resume after 5.0s SOLO revert, and leave SOLO/WITHDRAWN/
+   * dead/other-Master drones untouched.
+   */
+  it('should isolate Chaos Mode state wipe and 5.0s Gambit resumption to living Slaves of the fallen Master', () => {
+    const gambits = [
+      {
+        priority: 1,
+        trigger: AVAILABLE_TRIGGERS.find((t) => t.id === 'trig_target_acquired')!,
+        action: AVAILABLE_ACTIONS.find((a) => a.id === 'act_evasive_orbit')!
+      }
+    ];
+    const masterA = createDrone('master-a', { squadRole: 'MASTER', iffAccuracy: 95, position: { x: 150, y: 700 } });
+    const masterB = createDrone('master-b', { squadRole: 'MASTER', iffAccuracy: 95, position: { x: 600, y: 700 } });
+    const slaveA = createDrone('slave-a', {
+      squadRole: 'SLAVE',
+      masterId: 'master-a',
+      position: { x: 400, y: 250 },
+      gambitEvalTimer: 0,
+      iffGlitchTimer: 0.4,
+      evasionBonus: 0.25,
+      activeGambit: { actionId: 'act_evasive_orbit', remainingDuration: 1.5 },
+      gambits,
+      stats: { ...createDrone('sa').stats, sensorRange: 2000 }
+    });
+    const withdrawnSlaveA = createDrone('slave-a-out', {
+      squadRole: 'SLAVE',
+      masterId: 'master-a',
+      state: 'WITHDRAWN',
+      position: { x: 15, y: 400 }
+    });
+    const slaveB = createDrone('slave-b', { squadRole: 'SLAVE', masterId: 'master-b', position: { x: 500, y: 700 }, gambits });
+    const solo = createDrone('solo', { squadRole: 'SOLO', position: { x: 350, y: 700 }, gambits });
+
+    engine.initializeEncounter(
+      [masterA, masterB, slaveA, withdrawnSlaveA, slaveB, solo],
+      sampleMission,
+      0,
+      [],
+      [['SCYTHE_DRONE']]
+    );
+
+    const enemy = store.enemyEntities()[0];
+    store.updateEntity(enemy.id, { stats: { ...enemy.stats, hp: 5000, maxHp: 5000 } });
+    store.updateEntity('master-a', { stats: { ...masterA.stats, hp: 1 } });
+    store.setProjectiles([
+      {
+        id: 'kill-master-a',
+        position: { ...masterA.position },
+        velocity: { x: 0, y: 0 },
+        damage: 50,
+        damageType: 'ENERGY',
+        sourceId: enemy.id,
+        sourceType: 'ENEMY',
+        radius: 5
+      }
+    ]);
+
+    engine.updateTick(0.1);
+    const midSlaveA = store.entities().find((e) => e.id === 'slave-a')!;
+    expect(midSlaveA.chaosTimer).toBe(5.0);
+    expect(midSlaveA.activeGambit).toBeNull();
+    expect(midSlaveA.evasionBonus).toBe(0);
+    expect(midSlaveA.iffGlitchTimer).toBe(0);
+    expect(store.entities().find((e) => e.id === 'slave-a-out')!.chaosTimer ?? 0).toBe(0);
+    expect(store.entities().find((e) => e.id === 'slave-b')!.chaosTimer ?? 0).toBe(0);
+    expect(store.entities().find((e) => e.id === 'solo')!.chaosTimer ?? 0).toBe(0);
+
+    // Mid-countdown (2.5s): Gambits still suspended
+    engine.updateTick(2.5);
+    const halfChaos = store.entities().find((e) => e.id === 'slave-a')!;
+    expect(halfChaos.chaosTimer).toBeCloseTo(2.5, 2);
+    expect(halfChaos.activeGambit).toBeNull();
+
+    // Expire remaining 2.5s -> reverts to SOLO, then next tick resumes Gambit evaluation
+    engine.updateTick(2.6);
+    engine.updateTick(0.25);
+    const recovered = store.entities().find((e) => e.id === 'slave-a')!;
+    expect(recovered.chaosTimer).toBe(0);
+    expect(recovered.squadRole).toBe('SOLO');
+    expect(recovered.activeGambit?.actionId).toBe('act_evasive_orbit');
+  });
+
+  /**
+   * WHY: Emergency withdrawal must not fire at exact 20% HP, must wait for <=30u edge distance,
+   * must prevent simultaneous extraction of the last 2 active drones, and WITHDRAWN drones must
+   * remain immune to sensors/projectiles/AoE/collisions across waves until defeat at 0 active.
+   */
+  it('should enforce withdrawal thresholds, simultaneous guard, WITHDRAWN immunity, wave regen, and mid-wave defeat', () => {
+    const sensorService = TestBed.inject(SensorService);
+    const projectileManager = TestBed.inject(ProjectileManagerService);
+    const collisionResolver = TestBed.inject(CollisionResolverService);
+
+    const exact20 = createDrone('p1', {
+      position: { x: 400, y: 400 },
+      stats: { ...createDrone('p1').stats, hp: 20, maxHp: 100 }
+    });
+    const lowMidArena = createDrone('p2', {
+      position: { x: 400, y: 400 },
+      stats: { ...createDrone('p2').stats, hp: 19, maxHp: 100 }
+    });
+    engine.initializeEncounter([exact20, lowMidArena], sampleMission, 0, [], [['SCYTHE_DRONE'], ['SCYTHE_DRONE']]);
+
+    engine.updateTick(0.05);
+    expect(store.entities().find((e) => e.id === 'p1')!.state).not.toBe('FLEEING');
+    expect(store.entities().find((e) => e.id === 'p2')!.state).toBe('FLEEING');
+
+    // Simultaneous fleeing guard: both at edge -> only first extracts, second cancels to PATROLLING
+    store.updateEntity('p1', { state: 'FLEEING', position: { x: 15, y: 400 }, stats: { ...exact20.stats, hp: 10 } });
+    store.updateEntity('p2', { state: 'FLEEING', position: { x: 15, y: 420 }, stats: { ...lowMidArena.stats, hp: 10 } });
+    engine.updateTick(0.05);
+    const p1After = store.entities().find((e) => e.id === 'p1')!;
+    const p2After = store.entities().find((e) => e.id === 'p2')!;
+    expect([p1After.state, p2After.state].sort()).toEqual(['PATROLLING', 'WITHDRAWN']);
+
+    const withdrawn = p1After.state === 'WITHDRAWN' ? p1After : p2After;
+    const active = p1After.state === 'WITHDRAWN' ? p2After : p1After;
+    const enemy = store.enemyEntities()[0];
+
+    // WITHDRAWN immunity across SensorService, ProjectileManagerService (projectile + AoE), CollisionResolverService
+    expect(sensorService.getEnemiesInRadar(withdrawn, [withdrawn, enemy], [])).toHaveLength(0);
+    expect(sensorService.getEnemiesInRadar(enemy, [withdrawn, enemy], [])).toHaveLength(0);
+
+    store.setProjectiles([
+      {
+        id: 'p-w',
+        position: { ...withdrawn.position },
+        velocity: { x: 0, y: 0 },
+        damage: 50,
+        damageType: 'ENERGY',
+        sourceId: enemy.id,
+        sourceType: 'ENEMY',
+        radius: 10
+      }
+    ]);
+    const projRes = projectileManager.updateProjectiles([withdrawn], 0.016);
+    expect(projRes[0].stats.hp).toBe(withdrawn.stats.hp);
+    const aoeRes = projectileManager.executeAoEPulse(
+      { ...enemy, position: { ...withdrawn.position } },
+      150,
+      [withdrawn]
+    );
+    expect(aoeRes[0].state).toBe('WITHDRAWN');
+    const collidingPair = [withdrawn, { ...enemy, position: { ...withdrawn.position } }];
+    const colRes = collisionResolver.resolvePhysicalCollisions(collidingPair, collidingPair);
+    expect(colRes[0].stats.hp).toBe(withdrawn.stats.hp);
+
+    // Clear Wave 1 via lethal player projectile and verify energy/shield regen during 1.5s beat + WITHDRAWN persistence into Wave 2
+    store.updateEntity(active.id, {
+      stats: { ...active.stats, energy: 10, maxEnergy: 100, energyRegen: 30, shields: 0, maxShields: 50, shieldRegenRate: 10, shieldEnergyCostPerRegen: 1 }
+    });
+    store.updateEntity(enemy.id, { stats: { ...enemy.stats, hp: 1, shields: 0, maxShields: 0, evasionRate: 0 } });
+    store.setProjectiles([
+      {
+        id: 'kill-wave1',
+        position: { ...enemy.position },
+        velocity: { x: 0, y: 0 },
+        damage: 50,
+        damageType: 'ENERGY',
+        sourceId: active.id,
+        sourceType: 'PLAYER',
+        radius: 5
+      }
+    ]);
+    engine.updateTick(0.1);
+    expect(store.waveTransitionTimer()).toBeCloseTo(1.5, 5);
+
+    engine.updateTick(0.5);
+    const midBeatActive = store.entities().find((e) => e.id === active.id)!;
+    expect(midBeatActive.stats.energy).toBeGreaterThan(10);
+    expect(midBeatActive.stats.shields).toBeGreaterThan(0);
+
+    engine.updateTick(1.1);
+    expect(store.currentWave()).toBe(2);
+    expect(store.wavesCleared()).toBe(1);
+    expect(store.entities().find((e) => e.id === withdrawn.id)!.state).toBe('WITHDRAWN');
+
+    // Kill last active drone in Wave 2 -> defeat with wavesCleared === 1
+    const wave2Enemy = store.enemyEntities()[0];
+    const latestActive = store.entities().find((e) => e.id === active.id)!;
+    store.updateEntity(active.id, { stats: { ...latestActive.stats, hp: 1, shields: 0, maxShields: 0 } });
+    store.setProjectiles([
+      {
+        id: 'kill-last',
+        position: { ...latestActive.position },
+        velocity: { x: 0, y: 0 },
+        damage: 50,
+        damageType: 'ENERGY',
+        sourceId: wave2Enemy.id,
+        sourceType: 'ENEMY',
+        radius: 5
+      }
+    ]);
+    engine.updateTick(0.05);
+    expect(store.isFinished()).toBe(true);
+    expect(store.success()).toBe(false);
+    expect(store.wavesCleared()).toBe(1);
   });
 });

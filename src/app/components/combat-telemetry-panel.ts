@@ -41,7 +41,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
                   HP {{ ceilVal(enemy.stats.hp) }}/{{ enemy.stats.maxHp }}
                 </div>
                 <div class="w-full h-1.5 bg-red-950/50 rounded overflow-hidden">
-                  <div class="h-full bg-red-500 transition-all duration-200"
+                  <div class="h-full bg-red-500"
                        [style.width.%]="percent(enemy.stats.hp, enemy.stats.maxHp)"></div>
                 </div>
               </div>
@@ -51,7 +51,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
                     SH {{ ceilVal(enemy.stats.shields) }}/{{ enemy.stats.maxShields }}
                   </div>
                   <div class="w-full h-1.5 bg-blue-950/50 rounded overflow-hidden">
-                    <div class="h-full bg-blue-400 transition-all duration-200"
+                    <div class="h-full bg-blue-400"
                          [style.width.%]="percent(enemy.stats.shields, enemy.stats.maxShields)"></div>
                   </div>
                 </div>
@@ -107,7 +107,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
                   HP {{ ceilVal(drone.hp) }}/{{ drone.maxHp }}
                 </div>
                 <div class="w-full h-1.5 bg-gray-900 rounded overflow-hidden">
-                  <div class="h-full bg-green-500 transition-all duration-200"
+                  <div class="h-full bg-green-500"
                        [style.width.%]="percent(drone.hp, drone.maxHp)"></div>
                 </div>
               </div>
@@ -117,7 +117,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
                   {{ drone.maxShields > 0 ? 'SH ' + ceilVal(drone.shields) + '/' + drone.maxShields : 'SH --' }}
                 </div>
                 <div class="w-full h-1.5 bg-gray-900 rounded overflow-hidden">
-                  <div class="h-full bg-blue-400 transition-all duration-200"
+                  <div class="h-full bg-blue-400"
                        [style.width.%]="drone.maxShields > 0 ? percent(drone.shields, drone.maxShields) : 0"></div>
                 </div>
               </div>
@@ -127,7 +127,7 @@ import { getBayNumber } from '../utils/squad-link.utils';
                   EN {{ ceilVal(drone.energy) }}/{{ drone.maxEnergy }}
                 </div>
                 <div class="w-full h-1.5 bg-gray-900 rounded overflow-hidden">
-                  <div class="h-full bg-cyan-400 transition-all duration-200"
+                  <div class="h-full bg-cyan-400"
                        [style.width.%]="percent(drone.energy, drone.maxEnergy)"></div>
                 </div>
               </div>

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DEFAULT_RESEARCH_PROJECT_DEFINITIONS } from '../data/research-projects.data';
+import { HARDWARE_INVENTORY, STARTER_UNLOCKED_COMPONENT_IDS } from '../data/hardware-inventory.data';
 import { SAVE_KEYS, SAVE_SCHEMA_VERSION } from '../utils/storage.utils';
 import { PlayerStore } from './player.store';
 import { ResearchService } from './research.service';
@@ -143,5 +144,62 @@ describe('ResearchService', () => {
     expect(rs.activeProjectId()).toBeNull();
     expect(rs.projects().find((p) => p.id === 'res-carbon')?.progressPercent).toBe(0);
     expect(rs.projects().find((p) => p.id === 'res-hauler')?.progressPercent).toBe(100);
+  });
+
+  /**
+   * WHY: Every non-starter hardware component, Drone Bay 2–5, and Semi-AI must be reachable
+   * through an acyclic Genesis research prerequisite DAG with zero dead/overlapping IDs.
+   */
+  it('should cover 100% of non-starter hardware, Drone Bays 2–5, and Semi-AIs via an acyclic DAG', () => {
+    const allHardwareIds = [
+      ...HARDWARE_INVENTORY.engines,
+      ...HARDWARE_INVENTORY.energyCells,
+      ...HARDWARE_INVENTORY.reactors,
+      ...HARDWARE_INVENTORY.sensors,
+      ...HARDWARE_INVENTORY.blades,
+      ...HARDWARE_INVENTORY.formDesigns,
+      ...HARDWARE_INVENTORY.hulls,
+      ...HARDWARE_INVENTORY.processors,
+      ...HARDWARE_INVENTORY.semiAIs,
+      ...HARDWARE_INVENTORY.shields
+    ].map((c) => c.id);
+
+    const starterSet = new Set(STARTER_UNLOCKED_COMPONENT_IDS);
+    const nonStarterIds = allHardwareIds.filter((id) => !starterSet.has(id));
+    const unlockedByResearch = DEFAULT_RESEARCH_PROJECT_DEFINITIONS.map((p) => p.unlockedComponentId).filter(
+      (id): id is string => !!id
+    );
+
+    expect(new Set(unlockedByResearch).size).toBe(unlockedByResearch.length);
+    expect(unlockedByResearch.sort()).toEqual([...nonStarterIds].sort());
+    expect(unlockedByResearch.some((id) => starterSet.has(id))).toBe(false);
+    expect(unlockedByResearch).toContain('semi-feral');
+    expect(unlockedByResearch).toContain('semi-guardian');
+
+    const unlockedBays = DEFAULT_RESEARCH_PROJECT_DEFINITIONS.map((p) => p.unlockedBayNumber)
+      .filter((n): n is number => typeof n === 'number')
+      .sort();
+    expect(unlockedBays).toEqual([2, 3, 4, 5]);
+
+    // Topological BFS from zero-prerequisite roots must reach 100% of projects
+    const byId = new Map(DEFAULT_RESEARCH_PROJECT_DEFINITIONS.map((p) => [p.id, p]));
+    for (const project of DEFAULT_RESEARCH_PROJECT_DEFINITIONS) {
+      for (const prereq of project.prerequisites) {
+        expect(byId.has(prereq)).toBe(true);
+      }
+    }
+
+    const completed = new Set<string>();
+    let progressed = true;
+    while (progressed) {
+      progressed = false;
+      for (const project of DEFAULT_RESEARCH_PROJECT_DEFINITIONS) {
+        if (!completed.has(project.id) && project.prerequisites.every((req) => completed.has(req))) {
+          completed.add(project.id);
+          progressed = true;
+        }
+      }
+    }
+    expect(completed.size).toBe(DEFAULT_RESEARCH_PROJECT_DEFINITIONS.length);
   });
 });

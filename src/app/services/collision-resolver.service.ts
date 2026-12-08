@@ -95,9 +95,10 @@ export class CollisionResolverService {
             const defender = resolvedCollisions[defenderIdx];
 
             if (attacker.type === 'PLAYER' && attacker.state !== 'STRIKING') {
+              const bladeImpact = this.applyBladeEnergyCost(attacker, attacker.stats.baseDamage);
               const damageResult = resolveIncomingDamage(
                 defender,
-                attacker.stats.baseDamage,
+                bladeImpact.grossDamage * this.store.overdriveDamageMult(),
                 attacker.stats.damageType
               );
 
@@ -144,6 +145,7 @@ export class CollisionResolverService {
 
               resolvedCollisions[attackerIdx] = {
                 ...attacker,
+                stats: { ...attacker.stats, energy: bladeImpact.nextEnergy },
                 state: 'ORBITING',
                 stateTimer: 0,
                 velocity: deflectedVelocity
@@ -206,9 +208,10 @@ export class CollisionResolverService {
               grossDamage *= momentumMultiplier;
             }
 
+            const bladeImpact = this.applyBladeEnergyCost(attacker, grossDamage);
             const damageResult = resolveIncomingDamage(
               target,
-              grossDamage,
+              bladeImpact.grossDamage * this.store.overdriveDamageMult(),
               attacker.stats.damageType
             );
 
@@ -252,6 +255,7 @@ export class CollisionResolverService {
 
             resolvedEntities[i] = {
               ...attacker,
+              stats: { ...attacker.stats, energy: bladeImpact.nextEnergy },
               velocity: deflectedVelocity,
               state: 'ORBITING',
               stateTimer: 0
@@ -262,5 +266,26 @@ export class CollisionResolverService {
     }
 
     return resolvedEntities;
+  }
+
+  /**
+   * Applies per-hit blade energy cost or falls back to unpowered 0.5x damage without
+   * depleting energy to zero and triggering a surprise Emergency Reboot.
+   */
+  private applyBladeEnergyCost(
+    attacker: CombatEntity,
+    grossDamage: number
+  ): { grossDamage: number; nextEnergy: number } {
+    const bladeCost = attacker.stats.bladeEnergyCost || 0;
+    if (bladeCost <= 0) {
+      return { grossDamage, nextEnergy: attacker.stats.energy };
+    }
+    if (attacker.stats.energy >= bladeCost) {
+      return { grossDamage, nextEnergy: attacker.stats.energy - bladeCost };
+    }
+    return {
+      grossDamage: grossDamage * COMBAT_CONFIG.PHYSICS.UNPOWERED_BLADE_DAMAGE_MULT,
+      nextEnergy: attacker.stats.energy
+    };
   }
 }

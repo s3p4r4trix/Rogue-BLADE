@@ -71,6 +71,7 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
     pulses: [],
     deltaTime: 0.1,
     timeElapsed: 1.0,
+    overdriveStartSeconds: 60,
     isFinished: false,
     success: false,
     logs: [],
@@ -159,7 +160,7 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
         {
           priority: 2,
           trigger: findTrigger('trig_target_acquired'),
-          action: findAction('act_evasive_orbit') // 0 energy fallback
+          action: findAction('act_evasive_orbit') // 8 energy fallback
         }
       ]
     });
@@ -354,5 +355,120 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
     );
     expect(chaosTick.entity.activeGambit).toBeNull();
     expect(chaosTick.desiredVelocity).toBeNull();
+  });
+
+  /**
+   * WHY: trig_ally_critical must ignore self and low-HP enemies; act_focus_master_target must skip
+   * on MASTER or when Master lacks a living target; Guardian 95% / Feral 70% IFF boundaries and
+   * multi-tick iffGlitchTimer expiry must steer to the nearest living enemy.
+   */
+  it('should enforce trig_ally_critical self/enemy exclusion, Focus Fire skips, IFF boundaries, and glitch expiry', () => {
+    const selfCritical = createEntity({
+      id: 'shuriken-01',
+      squadRole: 'SOLO',
+      stats: { ...createEntity().stats, hp: 10, maxHp: 100 }
+    });
+    const enemyCritical = createEntity({
+      id: 'enemy-low',
+      type: 'ENEMY',
+      position: { x: 200, y: 100 },
+      stats: { ...createEntity().stats, hp: 10, maxHp: 100 }
+    });
+    expect(
+      service.evaluateTrigger('trig_ally_critical', selfCritical, createContext(enemyCritical, { entities: [selfCritical, enemyCritical] }))
+    ).toBe(false);
+
+    // act_focus_master_target skip cases: MASTER, SLAVE with no Master target, dead Master target, WITHDRAWN Master
+    const nearEnemy = createEntity({ id: 'enemy-near', type: 'ENEMY', position: { x: 250, y: 100 } });
+    const deadEnemy = createEntity({
+      id: 'enemy-dead',
+      type: 'ENEMY',
+      position: { x: 180, y: 100 },
+      stats: { ...createEntity().stats, hp: 0, maxHp: 100 }
+    });
+    const fallbackGambits = [
+      { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction('act_focus_master_target') },
+      { priority: 2, trigger: findTrigger('trig_target_acquired'), action: findAction('act_hit_and_run') }
+    ];
+    const masterSelf = createEntity({
+      id: 'master-1',
+      squadRole: 'MASTER',
+      iffAccuracy: 95,
+      targetId: 'enemy-near',
+      gambits: fallbackGambits
+    });
+    expect(
+      service.executeGambitTick(masterSelf, createContext(nearEnemy, { entities: [masterSelf, nearEnemy] }))
+        .entity.activeGambit?.actionId
+    ).toBe('act_hit_and_run');
+
+    const slave = createEntity({
+      id: 'slave-1',
+      squadRole: 'SLAVE',
+      masterId: 'master-1',
+      velocity: { x: 30, y: 10 },
+      gambits: fallbackGambits
+    });
+    for (const badMaster of [
+      { ...masterSelf, targetId: undefined },
+      { ...masterSelf, targetId: 'enemy-dead' },
+      { ...masterSelf, state: 'WITHDRAWN' as const }
+    ]) {
+      const res = service.executeGambitTick(
+        slave,
+        createContext(nearEnemy, { entities: [badMaster, slave, nearEnemy, deadEnemy] })
+      );
+      expect(res.entity.activeGambit?.actionId).toBe('act_hit_and_run');
+    }
+
+    // Exact boundary rolls: Feral 70% (0.70 pass, 0.71 fail) & Guardian 95% (0.95 pass, 0.96 fail)
+    const farEnemy = createEntity({ id: 'enemy-far', type: 'ENEMY', position: { x: 500, y: 100 } });
+    const feralMaster = { ...masterSelf, iffAccuracy: 70, targetId: 'enemy-far' };
+    const guardianMaster = { ...masterSelf, iffAccuracy: 95, targetId: 'enemy-far' };
+
+    vi.spyOn(Math, 'random').mockReturnValue(0.70);
+    expect(
+      service.executeGambitTick(slave, createContext(nearEnemy, { entities: [feralMaster, slave, nearEnemy, farEnemy] }))
+        .entity.iffGlitchTimer
+    ).toBe(0);
+
+    vi.spyOn(Math, 'random').mockReturnValue(0.71);
+    expect(
+      service.executeGambitTick(slave, createContext(nearEnemy, { entities: [feralMaster, slave, nearEnemy, farEnemy] }))
+        .entity.iffGlitchTimer
+    ).toBe(0.5);
+
+    vi.spyOn(Math, 'random').mockReturnValue(0.95);
+    expect(
+      service.executeGambitTick(slave, createContext(nearEnemy, { entities: [guardianMaster, slave, nearEnemy, farEnemy] }))
+        .entity.iffGlitchTimer
+    ).toBe(0);
+
+    vi.spyOn(Math, 'random').mockReturnValue(0.96);
+    const glitchStart = service.executeGambitTick(
+      slave,
+      createContext(nearEnemy, { entities: [guardianMaster, slave, deadEnemy, nearEnemy, farEnemy] })
+    );
+    expect(glitchStart.entity.iffGlitchTimer).toBe(0.5);
+    // Nearest living enemy selected even when deadEnemy is closer
+    expect(glitchStart.entity.targetId).toBe('enemy-near');
+    expect(glitchStart.desiredVelocity).toEqual({ x: 30, y: 10 });
+
+    // While iffGlitchTimer > 0 on subsequent ticks, velocity remains held; once 0, steers toward fallback
+    const midGlitch = service.executeGambitTick(
+      { ...glitchStart.entity, iffGlitchTimer: 0.25 },
+      createContext(nearEnemy, { entities: [guardianMaster, glitchStart.entity, nearEnemy, farEnemy] })
+    );
+    expect(midGlitch.desiredVelocity).toEqual({ x: 30, y: 10 });
+
+    const postGlitch = service.executeGambitTick(
+      { ...glitchStart.entity, iffGlitchTimer: 0 },
+      createContext(nearEnemy, { entities: [guardianMaster, glitchStart.entity, nearEnemy, farEnemy] })
+    );
+    expect(postGlitch.desiredVelocity!.x).toBeGreaterThan(0);
+    expect(Math.hypot(postGlitch.desiredVelocity!.x, postGlitch.desiredVelocity!.y)).toBeCloseTo(
+      slave.stats.maxSpeed * 1.15,
+      1
+    );
   });
 });

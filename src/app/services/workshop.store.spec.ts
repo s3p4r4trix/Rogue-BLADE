@@ -302,4 +302,111 @@ describe('WorkshopStore', () => {
     // trig_ally_critical requires Radar Array, while shuriken-01 has Proximity Array -> invalid
     expect(squadStore.isSystemValid()).toBe(false);
   });
+
+  /**
+   * WHY: Drone Bays 2–5, Semi-AI assignments, Master/Slave links, and active bay selection
+   * must survive a full store reload, enforce 2..5 bounds, bootstrap mvp-1 saves, and normalize
+   * invalid Master/Slave links on load or demotion.
+   */
+  it('should persist Bays 2–5 across reload, bootstrap mvp-1 saves, and normalize invalid Master/Slave links', () => {
+    // 1. Out-of-bounds bay numbers rejected
+    store.unlockDroneBay(0);
+    store.unlockDroneBay(1);
+    store.unlockDroneBay(6);
+    expect(store.unlockedBayCount()).toBe(1);
+
+    // 2. Unlock Bays 2–5, verify starter hardware + 2 default routines on each, equip Semi-AI + roles
+    const sharedStorage = createMemoryStorage({
+      [SAVE_KEYS.schemaVersion]: SAVE_SCHEMA_VERSION,
+      [SAVE_KEYS.unlockedComponents]: JSON.stringify([
+        ...STARTER_UNLOCKED_COMPONENT_IDS,
+        'semi-feral',
+        'semi-guardian'
+      ])
+    });
+    vi.stubGlobal('localStorage', sharedStorage);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [WorkshopStore] });
+    const firstSession = TestBed.inject(WorkshopStore);
+
+    for (const bay of [2, 3, 4, 5]) {
+      firstSession.unlockDroneBay(bay);
+    }
+    expect(firstSession.unlockedBayCount()).toBe(5);
+    expect(firstSession.availableShurikens().map((s: any) => s.id)).toEqual([
+      'shuriken-01',
+      'shuriken-02',
+      'shuriken-03',
+      'shuriken-04',
+      'shuriken-05'
+    ]);
+    for (const id of ['shuriken-02', 'shuriken-03', 'shuriken-04', 'shuriken-05']) {
+      firstSession.setActiveShuriken(id);
+      expect(firstSession.routines().length).toBe(2);
+      expect(firstSession.activeShuriken()?.engine?.id).toBe('eng-drifter');
+    }
+
+    firstSession.setActiveShuriken('shuriken-01');
+    const feral = HARDWARE_INVENTORY.semiAIs.find((a) => a.id === 'semi-feral')!;
+    firstSession.equipComponent('shuriken-01', 'semiAI', feral);
+    firstSession.setCoordination('shuriken-01', 'MASTER');
+    firstSession.setCoordination('shuriken-02', 'SLAVE', 'shuriken-01');
+    firstSession.setCoordination('shuriken-03', 'SLAVE', 'shuriken-01');
+    firstSession.setActiveShuriken('shuriken-03');
+    TestBed.flushEffects();
+
+    // Reload WorkshopStore against the exact same localStorage
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [WorkshopStore] });
+    const reloaded = TestBed.inject(WorkshopStore);
+
+    expect(sharedStorage.getItem(SAVE_KEYS.schemaVersion)).toBe(SAVE_SCHEMA_VERSION);
+    expect(reloaded.unlockedBayCount()).toBe(5);
+    expect(reloaded.activeShurikenId()).toBe('shuriken-03');
+    const reloadedMaster = reloaded.availableShurikens().find((s: any) => s.id === 'shuriken-01')!;
+    const reloadedSlave2 = reloaded.availableShurikens().find((s: any) => s.id === 'shuriken-02')!;
+    expect(reloadedMaster.semiAI?.id).toBe('semi-feral');
+    expect(reloadedMaster.coordinationMode).toBe('MASTER');
+    expect(reloadedSlave2.coordinationMode).toBe('SLAVE');
+    expect(reloadedSlave2.masterId).toBe('shuriken-01');
+
+    // Demoting Master cleanly unlinks Slaves
+    reloaded.setCoordination('shuriken-01', 'SOLO');
+    expect(reloaded.availableShurikens().find((s: any) => s.id === 'shuriken-02')!.coordinationMode).toBe('SOLO');
+    expect(reloaded.availableShurikens().find((s: any) => s.id === 'shuriken-02')!.masterId).toBeUndefined();
+
+    // 3. Full WorkshopStore bootstrap on mvp-1 save + normalization of broken MASTER/SLAVE links
+    TestBed.resetTestingModule();
+    vi.stubGlobal(
+      'localStorage',
+      createMemoryStorage({
+        [SAVE_KEYS.schemaVersion]: 'mvp-1',
+        [SAVE_KEYS.unlockedComponents]: JSON.stringify([...STARTER_UNLOCKED_COMPONENT_IDS, 'hull-durasteel']),
+        [SAVE_KEYS.shurikens]: JSON.stringify([{ id: 'shuriken-01', name: 'MvpUnit' }])
+      })
+    );
+    TestBed.configureTestingModule({ providers: [WorkshopStore] });
+    const mvpBoot = TestBed.inject(WorkshopStore);
+    expect(mvpBoot.unlockedComponentIds()).toContain('hull-durasteel');
+    expect(mvpBoot.availableShurikens()[0].name).toBe('MvpUnit');
+    expect(mvpBoot.availableShurikens()[0].coordinationMode).toBe('SOLO');
+
+    TestBed.resetTestingModule();
+    vi.stubGlobal(
+      'localStorage',
+      createMemoryStorage({
+        [SAVE_KEYS.schemaVersion]: SAVE_SCHEMA_VERSION,
+        [SAVE_KEYS.shurikens]: JSON.stringify([
+          { id: 'shuriken-01', name: 'BadMaster', semiAI: null, coordinationMode: 'MASTER' },
+          { id: 'shuriken-02', name: 'SelfSlave', semiAI: null, coordinationMode: 'SLAVE', masterId: 'shuriken-02' },
+          { id: 'shuriken-03', name: 'OrphanSlave', semiAI: null, coordinationMode: 'SLAVE', masterId: 'missing-id' }
+        ])
+      })
+    );
+    TestBed.configureTestingModule({ providers: [WorkshopStore] });
+    const normalized = TestBed.inject(WorkshopStore);
+    expect(normalized.availableShurikens().map((s: any) => s.coordinationMode)).toEqual(['SOLO', 'SOLO', 'SOLO']);
+    expect(normalized.availableShurikens()[1].masterId).toBeUndefined();
+    expect(normalized.availableShurikens()[2].masterId).toBeUndefined();
+  });
 });
