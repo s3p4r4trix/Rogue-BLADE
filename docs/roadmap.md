@@ -27,6 +27,32 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ---
 
+## Milestone 2.6: Substrata Visual Identity, Room Hubs & Chassis Rigs
+
+### Visual References
+- Rogue OS HUD & Substrata bunker mood: `docs/references/mockup-rogue-os.jpg` (drop quadcopters & branching node graph; adopt emerald/amber holographic overlay & wireframe telemetry).
+- Genesis Chamber monolith & canisters: `docs/references/mockup-genesis-chamber.jpg`.
+- Hardware Workshop & 5 canonical chassis silhouettes (`Shuriken`, `Disc`, `Dagger`, `Sphere`, `Ion-Edge`): `docs/references/mockup-hardware-workshop.jpg`.
+
+### Locked M2.6 Decisions
+- **Single Canonical Substrata Theme:** Retire the 3-theme switcher (`Zenith Glass`, `Ripperdoc Terminal`, `Neuromancer Deck`) in `Settings` and unify on one dark underground bunker + translucent emerald/cyan/amber holographic HUD aesthetic. Keep a single `Room Backdrops: ON/OFF` toggle in Settings for pure-terminal / low-battery contrast mode (migrate persisted `theme` cleanly via `rogueBlade_saveVersion`).
+- **4 Clean Text-Free 2D WebP Room Backdrops:** Generate 4 clean, watermark-free, text-free WebP backdrops (`Rogue OS`, `Hardware Workshop`, `Genesis Chamber`, `Liberation Strike`) derived from the concept mockups so all labels stay crisp responsive HTML/CSS behind dark readability scrims.
+- **Illustrated Resistance HQ Hub:** Upgrade the 4 Hub cards into Illustrated Room Portal Cards with cropped room art previews, subtle hover lighting, and live status telemetry (active decode progress, unlocked bays, squad readiness, threat status).
+- **Procedural 5-Chassis Silhouette Upgrade (No Quadcopters):** Upgrade `UnitMeshFactoryService` procedural Three.js geometry and PBR materials to match the 5 canonical workbench silhouettes (`Shuriken` swept gunmetal/silver blades, `Disc` segmented gold/gunmetal saucer, `Dagger` carbon/crimson piercing needle, `Sphere` armored dark/amber orb, `Ion-Edge` brushed metallic disc with glowing cyan plasma ring) while preserving dynamic Hull Tier, Blade damage, and Squad Role tinting. Reject quadcopter designs for player Smart-Shurikens.
+- **Holographic Workbench Stage (Hardware Workshop):** Switch `DroneTurntableComponent` to transparent background (`alpha: true`) over the Workshop backdrop, replace the Chassis Form `<select>` with a visual 5-chassis selector strip, style Diagnostics as an overhead blueprint schematic HUD, and retain fast compact pickers for the 8 hardware slots.
+- **Linear Flow Rail + Wireframe Telemetry (Rogue OS):** Preserve the locked 1–5 linear top-down Gambit stack (no branching node graph); connect slots down to `DEFAULT FALLBACK` with a glowing emerald/amber vertical priority rail and reuse `DroneTurntableComponent` in a compact wireframe hologram mode for live Shuriken telemetry (desktop left panel, collapsible on mobile).
+- **Animated Monolith Decoder & Canister Bridge (Genesis Chamber):** Upgrade the Active Decoder into a framed Zenith monolith stage (pulsing cyan/emerald scanlines and progress telemetry while decoding, dormant when idle) plus a compact containment canister strip tracking Blueprint/Bay progress (bridging directly into M3 Reverse-Engineering).
+
+### M2.6 Checklist
+- [ ] Generate and compress 4 text-free, watermark-free WebP room backdrops (`public/assets/rooms/` — `rogue-os`, `workshop`, `genesis`, `liberation`) sized for crisp desktop + `375x812` mobile framing.
+- [ ] Consolidate `styles.scss`, `PlayerStore`, and `Settings` to the single canonical Substrata holographic theme + `Room Backdrops: ON/OFF` toggle with versioned save migration.
+- [ ] Upgrade `Hub` into Illustrated Room Portal Cards with live telemetry badges (`ResearchService`, `WorkshopStore`, `MissionStore`).
+- [ ] Upgrade procedural 5-chassis meshes/materials in `UnitMeshFactoryService` and add transparent (`alpha: true`) + wireframe hologram modes to `DroneTurntableComponent`.
+- [ ] Upgrade `HardwareWorkshop` (transparent turntable stage, 5-chassis visual card strip, overhead schematic Diagnostics HUD), `RoutineCompiler` (emerald/amber vertical priority flow rail + wireframe Shuriken HUD), and `GenesisChamber` (animated Monolith Decoder viewport + containment canister strip).
+- [ ] Verify mobile (`375x812`) and desktop readability, zero horizontal overflow, backdrop toggle fallback, `npm run check`, `npm run build`, and live `/verify`.
+
+---
+
 ## Milestone 3: Full Roguelite & Sector Campaign
 
 - [ ] **Persistent Hull Damage & Polymer Repair Deck:** Retain post-strike hull damage across runs; spend Polymer at the Ripperdoc Repair Deck to restore hulls between strikes.
@@ -39,6 +65,7 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ## Milestone 4: Onboarding, PWA & Endgame Polish
 
+- [ ] **Optional `.glb` 3D Chassis Pipeline:** Add lazy Draco-compressed `.glb` mesh swap-in through `UnitMeshFactoryService` (`UnitVisualRig` anchors) with dynamic Hull Tier, Blade damage, and future cosmetic skin material hooks.
 - [ ] **UI Audio & Ambient Polish:** Expand procedural WebAudio with subtle UI feedback and ambient workshop/arena layers.
 - [ ] **Onboarding & Late-Game Balance:** Concise first-run Gambit/Workshop walkthrough and full campaign economy/difficulty tuning across M3 Sectors.
 - [ ] **Mobile PWA & Ergonomics:** Installable PWA manifest, refined mobile touch targets, and save export/import in Settings.
