@@ -47,14 +47,14 @@ interface GambitPop {
           <h2 class="text-cyan-400 font-bold text-sm sm:text-base tracking-wide uppercase truncate">
             {{ mission()?.targetName || 'Tactical Arena' }}
           </h2>
-          <p class="text-xs text-cyan-600 font-mono">
-            800x800 // 3D {{ cameraMode() }} VIEW
+          <p class="text-xs text-cyan-600">
+            {{ cameraMode() === 'ISO' ? 'Isometric view' : 'Top-down view' }}
           </p>
         </div>
         <div class="px-2.5 py-1 bg-cyan-900/30 border border-cyan-500/50 rounded-full flex items-center gap-2 shrink-0">
           <span class="w-2 h-2 bg-cyan-400 rounded-full animate-pulse"></span>
-          <span class="text-cyan-300 text-xs font-mono uppercase">
-            {{ store.isPaused() ? 'PAUSED' : 'LIVE ' + store.simulationSpeed() + 'X' }}
+          <span class="text-cyan-300 text-xs">
+            {{ store.isPaused() ? 'Paused' : 'Live · ' + store.simulationSpeed() + 'x' }}
           </span>
         </div>
       </div>
@@ -69,11 +69,11 @@ interface GambitPop {
 
         <div data-testid="arena-wave-counter"
              class="pointer-events-none absolute top-2 left-2 text-xs font-mono bg-black/75 border border-red-500/50 text-red-300 px-2 py-0.5">
-          WAVE {{ store.currentWave() }}/{{ store.totalWaves() }}{{ store.waveTransitionTimer() > 0 ? ' // CLEAR' : '' }}
+          Wave {{ store.currentWave() }}/{{ store.totalWaves() }}{{ store.waveTransitionTimer() > 0 ? ' · Cleared' : '' }}
         </div>
         <div data-testid="arena-squad-counter"
              class="pointer-events-none absolute top-2 right-2 text-xs font-mono bg-black/75 border border-cyan-500/50 text-cyan-300 px-2 py-0.5">
-          SQUAD {{ store.activePlayerEntities().length }}/{{ totalPlayerCount() }}
+          Squad {{ store.activePlayerEntities().length }}/{{ totalPlayerCount() }}
         </div>
 
         <!-- Wave Transition Banner -->
@@ -81,7 +81,7 @@ interface GambitPop {
           <div data-testid="arena-wave-banner"
                class="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 flex justify-center">
             <div class="bg-black/85 border border-cyan-400/80 px-4 py-2 text-center shadow-lg">
-              <div class="text-xs sm:text-sm font-mono font-black tracking-wide uppercase text-cyan-300">
+              <div class="text-xs sm:text-sm font-bold tracking-wide text-cyan-300">
                 {{ banner }}
               </div>
             </div>
@@ -131,10 +131,10 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     const wave = this.store.currentWave();
     const total = this.store.totalWaves();
     if (transition > 0 && wave < total) {
-      return `WAVE ${wave} CLEARED // WAVE ${wave + 1} INBOUND`;
+      return `Wave ${wave} cleared · Wave ${wave + 1} inbound`;
     }
     if (this.inboundBannerTimer() > 0 && wave > 1) {
-      return `WAVE ${wave}/${total} HOSTILES ENGAGED`;
+      return `Wave ${wave}/${total} · Hostiles engaged`;
     }
     return null;
   });

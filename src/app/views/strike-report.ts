@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, effect, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { CombatArenaComponent } from '../components/combat-arena';
 import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
@@ -12,6 +12,7 @@ import { StrikeRewardService } from '../services/strike-reward.service';
 import { WorkshopStore } from '../services/workshop.store';
 import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
 import { getBayNumber } from '../utils/squad-link.utils';
+import { LeaveConfirmable } from '../utils/leave-confirm.guard';
 
 @Component({
   selector: 'app-strike-report',
@@ -24,8 +25,9 @@ import { getBayNumber } from '../utils/squad-link.utils';
         <header class="border-b border-green-900 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-3">
             <a routerLink="/hub"
-               class="text-green-400 border border-green-800 hover:bg-green-900/40 px-3 py-2 text-xs uppercase min-h-[40px] inline-flex items-center">
-              &lt; Base
+               data-testid="strike-leave-base"
+               class="text-green-400 border border-green-800 hover:bg-green-900/40 px-3 py-2 text-xs min-h-[40px] inline-flex items-center">
+              ← Base
             </a>
             <div>
               <h1 class="text-lg sm:text-xl font-black uppercase text-red-400">
@@ -35,8 +37,8 @@ import { getBayNumber } from '../utils/squad-link.utils';
                 <span>{{ mission()?.difficulty }} | Elapsed: {{ formatTime(combatStore.timeElapsed()) }}</span>
                 @if (combatStore.isOverdriveActive()) {
                   <span data-testid="overdrive-badge"
-                        class="px-1.5 py-0.5 text-xs font-black uppercase border border-red-500 bg-red-950/60 text-red-300 animate-pulse">
-                    OVERDRIVE {{ combatStore.overdriveDamageMult().toFixed(2) }}X // NO SH REGEN
+                        class="px-1.5 py-0.5 text-xs font-bold border border-red-500 bg-red-950/60 text-red-300 animate-pulse">
+                    Overdrive {{ combatStore.overdriveDamageMult().toFixed(2) }}x · No shield regen
                   </span>
                 } @else {
                   <span class="text-amber-400">| Overdrive in {{ formatTime(combatStore.secondsUntilOverdrive()) }}</span>
@@ -48,28 +50,29 @@ import { getBayNumber } from '../utils/squad-link.utils';
           <div class="flex flex-wrap items-center gap-2">
             <button (click)="togglePause()"
                     [disabled]="combatStore.isFinished()"
-                    class="px-3 py-2 text-xs font-bold uppercase border border-cyan-700 text-cyan-300 hover:bg-cyan-900/30 disabled:opacity-40 min-h-[40px]">
-              {{ combatStore.isPaused() ? 'RESUME' : 'PAUSE' }}
+                    class="px-3 py-2 text-xs font-bold border border-cyan-700 text-cyan-300 hover:bg-cyan-900/30 disabled:opacity-40 min-h-[40px]">
+              {{ combatStore.isPaused() ? 'Resume' : 'Pause' }}
             </button>
             <button (click)="toggleSpeed()"
                     [disabled]="combatStore.isFinished()"
-                    class="px-3 py-2 text-xs font-bold uppercase border border-blue-700 text-blue-300 hover:bg-blue-900/30 disabled:opacity-40 min-h-[40px]">
-              SPEED: {{ combatStore.simulationSpeed() }}X
+                    class="px-3 py-2 text-xs font-bold border border-blue-700 text-blue-300 hover:bg-blue-900/30 disabled:opacity-40 min-h-[40px]">
+              Speed {{ combatStore.simulationSpeed() }}x
             </button>
             <button (click)="toggleOverlays()"
-                    class="px-3 py-2 text-xs font-bold uppercase border border-purple-700 text-purple-300 hover:bg-purple-900/30 min-h-[40px]"
+                    class="px-3 py-2 text-xs font-bold border border-purple-700 text-purple-300 hover:bg-purple-900/30 min-h-[40px]"
                     [ngClass]="showOverlays() ? 'bg-purple-900/40' : ''">
-              OVERLAYS: {{ showOverlays() ? 'ON' : 'OFF' }}
+              Overlays {{ showOverlays() ? 'on' : 'off' }}
             </button>
             <button (click)="toggleCameraMode()"
                     data-testid="camera-mode-toggle"
-                    class="px-3 py-2 text-xs font-bold uppercase border border-amber-700 text-amber-300 hover:bg-amber-900/30 min-h-[40px]">
-              CAM: {{ cameraMode() }}
+                    class="px-3 py-2 text-xs font-bold border border-amber-700 text-amber-300 hover:bg-amber-900/30 min-h-[40px]">
+              Camera {{ cameraMode() === 'ISO' ? 'iso' : 'top' }}
             </button>
             @if (!combatStore.isFinished()) {
               <button (click)="abandon()"
-                      class="px-3 py-2 text-xs font-bold uppercase border border-red-800 text-red-400 hover:bg-red-900/40 min-h-[40px]">
-                RETREAT
+                      data-testid="strike-retreat"
+                      class="px-3 py-2 text-xs font-bold border border-red-800 text-red-400 hover:bg-red-900/40 min-h-[40px]">
+                Retreat
               </button>
             }
           </div>
@@ -174,10 +177,44 @@ import { getBayNumber } from '../utils/squad-link.utils';
         </div>
       </div>
     </div>
+
+    <!-- Leave confirmation: any exit mid-fight (Base link, browser Back) counts as a retreat -->
+    @if (leaveConfirmOpen()) {
+      <div class="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4"
+           (keydown.escape)="stayInFight()">
+        <div role="alertdialog"
+             aria-modal="true"
+             aria-labelledby="leave-confirm-title"
+             aria-describedby="leave-confirm-text"
+             data-testid="leave-confirm"
+             class="substrata-panel sx-accent-rose border border-rose-500/60 bg-[#05090c] p-5 w-full max-w-sm space-y-4">
+          <h2 id="leave-confirm-title" class="text-lg font-semibold text-white">Leave the mission?</h2>
+          <p id="leave-confirm-text" class="text-sm text-slate-300">
+            Leaving counts as a retreat: the mission fails and you keep only emergency salvage.
+            The fight is paused until you choose.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button #stayButton
+                    type="button"
+                    data-testid="leave-confirm-stay"
+                    (click)="stayInFight()"
+                    class="sx-btn min-h-[44px] px-4 text-sm font-semibold border border-cyan-500 text-cyan-100 bg-cyan-950/60 hover:bg-cyan-900/60">
+              Stay and fight
+            </button>
+            <button type="button"
+                    data-testid="leave-confirm-retreat"
+                    (click)="retreatAndLeave()"
+                    class="sx-btn min-h-[44px] px-4 text-sm font-semibold border border-rose-400 text-black bg-rose-500 hover:bg-rose-400">
+              Retreat and leave
+            </button>
+          </div>
+        </div>
+      </div>
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class StrikeReport implements OnInit {
+export class StrikeReport implements OnInit, LeaveConfirmable {
   private readonly router = inject(Router);
   private readonly missionStore = inject(MissionStore);
   private readonly workshopStore = inject(WorkshopStore);
@@ -193,6 +230,21 @@ export class StrikeReport implements OnInit {
   readonly settlement = signal<StrikeSettlement | null>(null);
 
   private isSettled = false;
+  /** Set once the strike is cleared from MissionStore, so leaving twice never rerolls contracts twice. */
+  private isStrikeReleased = false;
+
+  /** Whether the in-page "Leave the mission?" dialog is showing. */
+  readonly leaveConfirmOpen = signal(false);
+  /** Answers the pending guard call once the player picks Stay or Retreat. */
+  private resolvePendingLeave: ((mayLeave: boolean) => void) | null = null;
+  /** Pause state before the dialog opened, restored when the player chooses to stay. */
+  private wasPausedBeforeConfirm = false;
+  private readonly stayButton = viewChild<ElementRef<HTMLButtonElement>>('stayButton');
+
+  constructor() {
+    // Move focus into the dialog when it opens so keyboard and screen-reader players land on the safe choice.
+    effect(() => this.stayButton()?.nativeElement.focus());
+  }
 
   ngOnInit(): void {
     if (!this.mission()) {
@@ -231,9 +283,61 @@ export class StrikeReport implements OnInit {
   }
 
   finalize(route: '/liberation' | '/genesis' | '/hardware'): void {
+    this.releaseStrike();
+    this.router.navigate([route]);
+  }
+
+  /**
+   * Called by `leaveConfirmGuard` for every navigation away. WHY: before this, the Base link
+   * left mid-fight without settling, so the strike stayed active and no retreat was recorded.
+   * Mid-fight the game now pauses and asks; leaving means retreating (game_design §12.6). After
+   * the fight is settled, leaving is free and just clears the finished strike.
+   */
+  confirmLeave(): boolean | Promise<boolean> {
+    if (!this.mission()) return true;
+    if (this.isSettled) {
+      this.releaseStrike();
+      return true;
+    }
+    if (this.resolvePendingLeave) {
+      // A second exit attempt while the dialog is open (e.g. Back pressed twice) is refused; the dialog stays.
+      return false;
+    }
+    this.wasPausedBeforeConfirm = this.combatStore.isPaused();
+    this.combatStore.setPaused(true);
+    this.leaveConfirmOpen.set(true);
+    return new Promise<boolean>((resolve) => {
+      this.resolvePendingLeave = resolve;
+    });
+  }
+
+  /** Closes the dialog and resumes the fight exactly as it was (paused stays paused). */
+  stayInFight(): void {
+    this.leaveConfirmOpen.set(false);
+    this.combatStore.setPaused(this.wasPausedBeforeConfirm);
+    this.answerPendingLeave(false);
+  }
+
+  /** Retreats (settling emergency salvage as the Retreat button does), then lets navigation continue. */
+  retreatAndLeave(): void {
+    this.leaveConfirmOpen.set(false);
+    this.abandon();
+    this.releaseStrike();
+    this.answerPendingLeave(true);
+  }
+
+  private answerPendingLeave(mayLeave: boolean): void {
+    const resolve = this.resolvePendingLeave;
+    this.resolvePendingLeave = null;
+    resolve?.(mayLeave);
+  }
+
+  /** Rerolls contracts and clears the active strike once, whichever exit the player takes. */
+  private releaseStrike(): void {
+    if (this.isStrikeReleased) return;
+    this.isStrikeReleased = true;
     this.missionStore.refreshContracts();
     this.missionStore.clearStrike();
-    this.router.navigate([route]);
   }
 
   getBayNum(id: string, fallbackIndex: number): number {

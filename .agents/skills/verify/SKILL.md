@@ -55,7 +55,7 @@ Drive the running app with Antigravity's `browser` subagent (`Model: "flash"`). 
 
 - **Entry URL:** `http://127.0.0.1:4299/hub`
 - **Routes:** `/hub`, `/hardware`, `/routine`, `/genesis`, `/liberation`, `/strike-report`, `/settings`
-- **Stable Handles:** Prefer the room navigation (top bar on desktop, bottom tab bar `data-testid="room-tab-bar"` on phones: `Base`, `Workshop`, `Gambits`, `Research`, `Missions`) and the `Settings` gear, button labels (`Deploy to <contract>` / `data-testid="deploy-strike"`, `RETREAT`, `PAUSE`, `RESUME`, `SPEED: 1X`, `OVERLAYS: OFF`, `Start · Ns`, `+ Add rule`, `Reset save data`, `Yes, erase everything`), and form labels (`Drone name`, `AI module`, `Engine`, `Hull`, `Blade`, `Energy Cell`, `Reactor`, `Processor`, `Sensor`, `Shield`, `If`, `Then`).
+- **Stable Handles:** Prefer the room navigation (top bar on desktop, bottom tab bar `data-testid="room-tab-bar"` on phones: `Base`, `Workshop`, `Gambits`, `Research`, `Missions`) and the `Settings` gear, button labels (`Deploy to <contract>` / `data-testid="deploy-strike"`, `Retreat`, `Pause`, `Resume`, `Speed 1x`, `Overlays off`, `← Base`, `Stay and fight`, `Retreat and leave`, `Start · Ns`, `+ Add rule`, `Reset save data`, `Yes, erase everything`), and form labels (`Drone name`, `AI module`, `Engine`, `Hull`, `Blade`, `Energy Cell`, `Reactor`, `Processor`, `Sensor`, `Shield`, `If`, `Then`).
 - **Viewports:** Test at mobile `375x812` (`document.documentElement.scrollWidth <= window.innerWidth`) and desktop `1280x800` as required by the feature recipe.
 - **State Reset:** To start from a clean starter kit (`CR: 0`, `PLY: 0`, `SCR: 0`), run `localStorage.clear(); location.reload();` in the browser or click the `Settings` gear -> `Reset save data` -> `Yes, erase everything`.
 

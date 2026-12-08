@@ -281,6 +281,7 @@ Since this is a 100% passive auto-battler driven by Workshop Gambits, the Tactic
 *   **Sensor Range Wireframe**: Toggleable faint dashed circle showing `sensorRange` around each drone.
 *   **LOS Raycast Line**: Toggleable line drawn from each drone to its target.
 *   **Tactical Telemetry**: Unit HP, Shields, Energy, and Active Gambit badges are monitored in the **Telemetry Panel** to preserve canvas clarity.
+*   **Leaving Mid-Fight = Retreat**: Every exit from an unsettled strike (the `Base` link, browser Back) pauses the fight and asks for confirmation. Confirming is the same as pressing `Retreat`: the mission fails and settles emergency salvage (`core_mechanics.md` §6 defeat salvage). Staying restores the previous pause state. After settlement, leaving is free. This is a navigation rule, not a combat control, so the passive auto-battler constraint above is unchanged.
 
 ## 12.7 Architecture, Telemetry & Synchronization
 To avoid spaghetti code, the real-time AI and physics rely on a strongly decoupledAngular Entity-Component-System (ECS-lite) Architecture, synchronized via acentralized CombatStore (NgRx SignalStore):
