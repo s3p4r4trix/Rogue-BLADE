@@ -13,7 +13,7 @@ The Missions room (route `/liberation`, eyebrow `Liberation Strike`) lets a play
 ## How to get to it (user POV)
 
 - Click `Missions` in the top-bar navigation (desktop) or the bottom tab bar (phone).
-- Click the `Missions` room card, or `Choose a mission` on the `Next step` banner, on `/hub`.
+- Click the `Missions` room card on `/hub`.
 - Click `choose a mission` in the `/hardware` or `/routine` footer.
 
 ## Driving it with browser

@@ -9,15 +9,14 @@ import { ResearchService } from '../services/research.service';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
 
-/** The one action the Base screen recommends. Blockers (amber) come before progress. */
+/** Conditional guidance banner shown on /hub only when a build issue or gambit tip applies. */
 interface HubNextStep {
+  readonly eyebrow: string;
+  readonly severity: 'issue' | 'tip';
   readonly title: string;
   readonly detail: string;
   readonly path: string;
   readonly actionLabel: string;
-  readonly isBlocker: boolean;
-  /** Optional lighter follow-up, e.g. giving a gambit-less drone rules. Never blocks launch. */
-  readonly secondaryAction?: { readonly path: string; readonly label: string };
 }
 
 interface HubRoomCard {
@@ -46,31 +45,28 @@ interface HubRoomCard {
                          eyebrow="Resistance HQ"
                          summary="Build drones, program how they fight, then send them on missions." />
 
-        <!-- Next step: the single most useful action right now -->
-        @let step = nextStep();
-        <section data-testid="hub-next-step"
-                 class="substrata-panel border p-5 flex flex-col sm:flex-row sm:items-center gap-4 justify-between"
-                 [ngClass]="step.isBlocker ? 'sx-accent-amber border-amber-400/50' : 'border-emerald-400/50'">
-          <div>
-            <p class="sx-label" [ngClass]="step.isBlocker ? 'text-amber-300' : 'text-emerald-300'">Next step</p>
-            <h2 class="mt-1 text-lg font-semibold text-white">{{ step.title }}</h2>
-            <p class="mt-0.5 text-sm text-slate-300">{{ step.detail }}</p>
-          </div>
-          <div class="flex flex-col sm:items-end gap-2 shrink-0">
-            <a [routerLink]="step.path"
-               data-testid="hub-next-step-action"
-               class="sx-btn inline-flex items-center justify-center min-h-[44px] px-5 text-sm font-semibold border bg-emerald-500 text-black border-emerald-400 hover:bg-emerald-400">
-              {{ step.actionLabel }}
-            </a>
-            @if (step.secondaryAction; as secondary) {
-              <a [routerLink]="secondary.path"
-                 data-testid="hub-next-step-secondary"
-                 class="text-sm text-emerald-300 underline hover:text-emerald-200 min-h-[44px] inline-flex items-center justify-center">
-                {{ secondary.label }}
+        <!-- Conditional banner: shown only for broken builds or gambit-less drones -->
+        @if (nextStep(); as step) {
+          <section data-testid="hub-next-step"
+                   class="substrata-panel border p-5 flex flex-col sm:flex-row sm:items-center gap-4 justify-between"
+                   [ngClass]="step.severity === 'issue' ? 'sx-accent-amber border-amber-400/50' : 'border-emerald-400/40'">
+            <div>
+              <p class="sx-label" [ngClass]="step.severity === 'issue' ? 'text-amber-300' : 'text-emerald-300'">{{ step.eyebrow }}</p>
+              <h2 class="mt-1 text-lg font-semibold text-white">{{ step.title }}</h2>
+              <p class="mt-0.5 text-sm text-slate-300">{{ step.detail }}</p>
+            </div>
+            <div class="flex flex-col sm:items-end gap-2 shrink-0">
+              <a [routerLink]="step.path"
+                 data-testid="hub-next-step-action"
+                 class="sx-btn inline-flex items-center justify-center min-h-[44px] px-5 text-sm font-semibold border"
+                 [ngClass]="step.severity === 'issue'
+                   ? 'bg-amber-500 text-black border-amber-300 hover:bg-amber-400'
+                   : 'border-emerald-400/70 bg-emerald-950/60 text-emerald-100 hover:bg-emerald-900/60'">
+                {{ step.actionLabel }}
               </a>
-            }
-          </div>
-        </section>
+            </div>
+          </section>
+        }
 
         <!-- Room cards: one purpose line and one status line each -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -136,44 +132,38 @@ export class Hub {
   });
 
   /**
-   * Picks the single recommended action. WHY: the old hub showed four equal portals covered in
-   * counters and never said what to do. Order: a broken build first (that drone stays home, and
-   * it blocks launch when no drone can deploy), then a drone with no gambits as a soft hint (it
-   * still deploys on the Base AI, so it never blocks), otherwise the squad is ready for a mission.
+   * Surfaces a conditional banner only when something needs attention. WHY: the Missions room card
+   * already links to /liberation, so showing a steady-state "Choose a mission" banner duplicated it.
+   * Priority: a broken build first (amber issue -> Workshop), then a drone with no gambits (soft
+   * tip -> Gambits; it still deploys on Base AI), otherwise null so the four room cards stay clean.
    */
-  readonly nextStep = computed<HubNextStep>(() => {
+  readonly nextStep = computed<HubNextStep | null>(() => {
     const readiness = this.droneReadiness();
     const brokenBuild = readiness.find((drone) => drone.buildProblem);
     if (brokenBuild) {
       return {
+        eyebrow: 'Build issue',
+        severity: 'issue',
         title: `Fix ${brokenBuild.name}'s build`,
         detail: this.readyDroneCount() === 0
           ? brokenBuild.buildProblem!
           : `${brokenBuild.buildProblem!} It stays home until fixed.`,
         path: '/hardware',
         actionLabel: 'Open Workshop',
-        isBlocker: this.readyDroneCount() === 0,
       };
     }
-    const readyLine = `${this.readyDroneCount()} drone${this.readyDroneCount() === 1 ? '' : 's'} ready to deploy.`;
     const withoutGambits = readiness.find((drone) => drone.validGambitCount === 0);
     if (withoutGambits) {
       return {
-        title: 'Your squad is ready',
-        detail: `${readyLine} ${withoutGambits.name} has no gambits and will use default behavior only.`,
-        path: '/liberation',
-        actionLabel: 'Choose a mission',
-        isBlocker: false,
-        secondaryAction: { path: '/routine', label: `Give ${withoutGambits.name} a gambit` },
+        eyebrow: 'Tip',
+        severity: 'tip',
+        title: `${withoutGambits.name} has no gambits`,
+        detail: `${withoutGambits.name} still deploys on default behavior only. Add a gambit to control how it fights.`,
+        path: '/routine',
+        actionLabel: `Give ${withoutGambits.name} a gambit`,
       };
     }
-    return {
-      title: 'Your squad is ready',
-      detail: `${readyLine} Pick a mission to earn resources.`,
-      path: '/liberation',
-      actionLabel: 'Choose a mission',
-      isBlocker: false,
-    };
+    return null;
   });
 
   readonly roomCards = computed<HubRoomCard[]>(() => {
@@ -197,6 +187,12 @@ export class Hub {
         }) === 'available',
     ).length;
     const contractCount = this.missionStore.availableContracts().length;
+    const readyCount = this.readyDroneCount();
+    const readinessStatus = readyCount === 0
+      ? 'No drones ready'
+      : readyCount === readiness.length
+        ? 'Squad ready'
+        : `${readyCount} of ${readiness.length} drones ready`;
 
     return [
       {
@@ -205,7 +201,7 @@ export class Hub {
         title: 'Workshop',
         eyebrow: 'Hardware bay',
         purpose: 'Equip parts and pick a chassis for each drone.',
-        status: `${this.readyDroneCount()} of ${readiness.length} drones ready · ${this.workshopStore.unlockedComponentIds().length} parts unlocked`,
+        status: `${readyCount} of ${readiness.length} drones ready · ${this.workshopStore.unlockedComponentIds().length} parts unlocked`,
         backdrop: 'workshop.webp',
         accentClasses: 'sx-accent-cyan border-cyan-500/45 hover:border-cyan-300',
       },
@@ -237,7 +233,7 @@ export class Hub {
         title: 'Missions',
         eyebrow: 'Liberation Strike',
         purpose: 'Send your squad into the city to earn resources.',
-        status: `${contractCount} contract${contractCount === 1 ? '' : 's'} available`,
+        status: `${readinessStatus} · ${contractCount} contract${contractCount === 1 ? '' : 's'} available`,
         backdrop: 'liberation.webp',
         accentClasses: 'sx-accent-rose border-rose-500/45 hover:border-rose-300',
       },

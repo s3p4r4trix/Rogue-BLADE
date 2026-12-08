@@ -21,10 +21,10 @@ describe('Base next step', () => {
 
   /**
    * WHY: A drone with no gambits still deploys and fights on the documented Base AI
-   * (core_mechanics §3, §7). The Base screen must not block the player behind a gambit, but it
-   * should still offer Gambits as a lighter follow-up so default-only drones are a choice.
+   * (core_mechanics §3, §7). The conditional banner surfaces a soft Tip linking directly to
+   * Gambits without duplicating the Missions room card link to /liberation.
    */
-  it('keeps recommending a mission and offers Gambits when the active drone has no rules', () => {
+  it('shows a Gambits tip without duplicating Missions when the active drone has no rules', () => {
     const workshop = TestBed.inject(WorkshopStore);
     while (workshop.routines().length > 0) {
       workshop.removeRoutine(0);
@@ -33,37 +33,41 @@ describe('Base next step', () => {
     fixture.detectChanges();
     const step = fixture.nativeElement.querySelector('[data-testid="hub-next-step"]') as HTMLElement;
     const action = fixture.nativeElement.querySelector('[data-testid="hub-next-step-action"]') as HTMLAnchorElement;
-    const secondary = fixture.nativeElement.querySelector('[data-testid="hub-next-step-secondary"]') as HTMLAnchorElement;
+    expect(step.textContent).toContain('Tip');
     expect(step.textContent).toContain('default behavior only');
-    expect(action.getAttribute('href')).toBe('/liberation');
-    expect(secondary.getAttribute('href')).toBe('/routine');
-    expect(secondary.textContent).toContain('a gambit');
+    expect(action.getAttribute('href')).toBe('/routine');
+    expect(action.textContent).toContain('a gambit');
   });
 
   /**
    * WHY: A broken build is the one thing that keeps a drone home. With a single bay and a broken
-   * build no drone can deploy, so the Base screen must send the player to the Workshop.
+   * build no drone can deploy, so the Base screen shows an amber Build issue pointing to Workshop
+   * and updates the Missions card status to "No drones ready".
    */
-  it('points to the Workshop when the only drone has a broken build', () => {
+  it('points to the Workshop with a Build issue banner when the only drone has a broken build', () => {
     const workshop = TestBed.inject(WorkshopStore);
     workshop.equipComponent(workshop.activeShuriken().id, 'engine', null);
     const fixture = TestBed.createComponent(Hub);
     fixture.detectChanges();
+    const step = fixture.nativeElement.querySelector('[data-testid="hub-next-step"]') as HTMLElement;
     const action = fixture.nativeElement.querySelector('[data-testid="hub-next-step-action"]') as HTMLAnchorElement;
+    const missionsTelemetry = fixture.nativeElement.querySelector('[data-testid="hub-telemetry-liberation"]') as HTMLElement;
+    expect(step.textContent).toContain('Build issue');
     expect(action.getAttribute('href')).toBe('/hardware');
-    expect(fixture.nativeElement.querySelector('[data-testid="hub-next-step-secondary"]')).toBeNull();
+    expect(missionsTelemetry.textContent).toContain('No drones ready');
   });
 
   /**
-   * WHY: The starter kit ships with a flight-ready build and starter gambits, so a fresh save
-   * must recommend choosing a mission.
+   * WHY: The starter kit ships with a flight-ready build and starter gambits, so the conditional
+   * banner hides completely (no duplicate /liberation link) while the Missions card reports readiness.
    */
-  it('recommends a mission for the starter squad', () => {
+  it('hides the conditional banner and shows squad readiness on the Missions card for the starter squad', () => {
     const fixture = TestBed.createComponent(Hub);
     fixture.detectChanges();
-    const action = fixture.nativeElement.querySelector('[data-testid="hub-next-step-action"]') as HTMLAnchorElement;
-    expect(action.textContent).toContain('Choose a mission');
-    expect(action.getAttribute('href')).toBe('/liberation');
+    expect(fixture.nativeElement.querySelector('[data-testid="hub-next-step"]')).toBeNull();
+    const missionsTelemetry = fixture.nativeElement.querySelector('[data-testid="hub-telemetry-liberation"]') as HTMLElement;
+    expect(missionsTelemetry.textContent).toContain('Squad ready');
+    expect(missionsTelemetry.textContent).toContain('contracts available');
   });
 });
 
