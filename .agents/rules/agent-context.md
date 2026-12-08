@@ -8,7 +8,7 @@ You are an expert Game Developer, Software Architect, and Senior Frontend Engine
 
 The core gameplay loop is divided into two strict phases:
 *   **Phase 1 (Active - The Workshop):** A UI-heavy management phase. The player builds, repairs, and programs flying high-tech drones (the "Smart-Shurikens").
-*   **Phase 2 (Passive - The Run):** A 2D auto-battler simulation. The Shurikens fight waves of enemies completely autonomously based on the hardware and programming the player assigned in Phase 1.
+*   **Phase 2 (Passive - The Run):** A real-time auto-battler simulation rendered as a Three.js 3D isometric diorama over a 2D/Z physics plane. Shurikens fight waves of enemies autonomously based on Phase 1 hardware and Gambits.
 
 ## 3. Technology Stack
 *   **Framework:** Angular (latest stable version only)
@@ -16,22 +16,10 @@ The core gameplay loop is divided into two strict phases:
 *   **Styling:** Tailwind CSS
 *   **UI Interactions:** `@angular/cdk/drag-drop` (for the programming interface)
 *   **State Management:** Modern Angular Signals and RxJS usage. Strictly utilize `signalStore`.
-*   **Game Engine (Phase 2):** HTML5 Canvas API (custom loop).
+*   **Game Engine (Phase 2):** Lazy-loaded Three.js WebGL 3D isometric renderer (`ThreeArenaRendererService`) over a decoupled TypeScript simulation loop (`CombatEngineService`).
 
 ## 4. Core Domain Logic
-### A. Hardware System (The Stats)
-A Shuriken is a composite object made of modular hardware:
-1.  **Anti-Grav Engines:** Determines `speed`, `stealth`, `energyConsumption`, and `evasionRate`.
-2.  **Hull Materials:** Determines `hp`, `armor`, `weight`, and resistances.
-3.  **Energy Cells:** Determines `maxEnergy`, `regenRate`, and `maxOutput`.
-4.  **Sensors:** Unlocks specific software triggers (e.g., Radar, EM-Sensor, Terahertz).
-5.  **Blades/Edges:** Determines damage type (Kinetic, Armor-Piercing, Shield-Breaking).
-
-### B. Software System (The Gambit Compiler)
-The programming relies on a "Gambit" system (Slot-based priority list).
-*   **Trigger (IF):** e.g., "Enemy in range", "Self HP < 20%".
-*   **Action (THEN):** e.g., "Kinetic Ram", "Parry projectile".
-*   **Routine:** A combination of 1 Trigger and 1 Action assigned to a Priority Slot.
+Hardware slots, component stats, Gambit triggers/actions, and all combat math are defined in `docs/core_mechanics.md` (the Single Source of Truth) and `docs/game_design.md`.
 
 ## 5. Current Development Goal
 See `docs/roadmap.md` for active milestones, waves, and locked baseline constraints.

@@ -12,4 +12,4 @@ if (completedMatches && completedMatches.length > 0) {
 console.log('[check] docs/roadmap.md contains zero completed checkboxes.');
 
 execSync('npx vitest run', { stdio: 'inherit' });
-execSync('npx ng build --configuration development', { stdio: 'inherit' });
+execSync('npx ng build', { stdio: 'inherit' });

@@ -1,11 +1,11 @@
 ---
 name: verify
-description: "Verify Rogue:BLADE end-to-end through its live Angular 21 Web UI and 2D Canvas arena. Use to launch an isolated dev server, run health checks, drive real user journeys (Hub, Hardware Workshop, Rogue OS Gambits, Genesis Chamber, Liberation Strike, Settings), capture persistent proof, and tear down cleanly."
+description: "Verify Rogue:BLADE end-to-end through its live Angular 21 Web UI and Three.js 3D Isometric Arena. Use to launch an isolated dev server, run health checks, drive real user journeys (Hub, Hardware Workshop, Rogue OS Gambits, Genesis Chamber, Liberation Strike, Settings), capture persistent proof, and tear down cleanly."
 ---
 
 # Verify Rogue:BLADE
 
-Rogue:BLADE is a client-side Angular 21 + Tailwind CSS + HTML5 Canvas auto-battler with `localStorage` persistence (`rogueBlade_*` keys). There is no backend API; every user flow runs in the browser.
+Rogue:BLADE is a client-side Angular 21 + Tailwind CSS + lazy-loaded Three.js auto-battler with `localStorage` persistence (`rogueBlade_*` keys). There is no backend API; every user flow runs in the browser.
 
 Read [the feature map](./features/README.md) before driving the app, then follow the matching feature recipe.
 
@@ -74,6 +74,12 @@ node .agents/skills/verify/scripts/verify-ctl.mjs stop --run-id <run-id>
 - `stop` terminates only the exact recorded `serverPid` process group and `wrapperPid` (never kills by process name), deletes `/tmp/rogue-blade-verify-<run-id>.json`, and **preserves** `/tmp/rogue-blade-verify-evidence/<run-id>/`.
 - If launched via `run_command` with `IsDaemon: true`, also confirm the background task is stopped via `manage_task`.
 - After cleanup, verify `proof.json` and copied screenshots still exist in `/tmp/rogue-blade-verify-evidence/<run-id>/`.
+
+## User Live Preview
+When the user asks to spin up a live browser or local instance for manual inspection:
+1. Launch `node .agents/skills/verify/scripts/verify-ctl.mjs serve --port 4299 --run-id live-preview` with `IsDaemon: true` and wait for `READY`.
+2. Report `http://127.0.0.1:4299/hub` to the user.
+3. Always run `node .agents/skills/verify/scripts/verify-ctl.mjs stop --run-id live-preview` before committing or ending the session.
 
 ## Helpers
 
