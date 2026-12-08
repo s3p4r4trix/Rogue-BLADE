@@ -145,6 +145,7 @@ export class CollisionResolverService {
                   totalDamage: damageResult.totalDamage,
                   isCrit: false,
                   isKineticRam: attacker.activeGambit?.actionId === 'act_kinetic_ram',
+                  isMelee: true,
                   shieldAbsorbed,
                   shieldBroke,
                   targetType: defender.type
@@ -252,6 +253,7 @@ export class CollisionResolverService {
             } else if (damageResult.evaded) {
               this.store.addLog(`[COMBAT] ${attacker.name} strike [EVADED] by ${target.name}.`);
             } else {
+              const isKineticRam = attacker.activeGambit?.actionId === 'act_kinetic_ram';
               const newRotation =
                 target.type === 'ENEMY'
                   ? Math.atan2(
@@ -260,8 +262,32 @@ export class CollisionResolverService {
                     )
                   : target.rotation;
 
+              // Subtle weight-scaled knockback recoil on struck enemies (core_mechanics.md Sec 8.6)
+              let nextTargetVelocity = target.velocity;
+              if (target.type === 'ENEMY') {
+                const impactDir =
+                  VectorMath.length(preImpactVelocity) > 0.1
+                    ? VectorMath.normalize(preImpactVelocity)
+                    : VectorMath.normalize(VectorMath.sub(target.position, attacker.position));
+                const targetWeightFactor = Math.max(
+                  COMBAT_CONFIG.PHYSICS.ENEMY_HIT_RECOIL_MIN_WEIGHT_SCALE,
+                  1 - target.stats.weight / COMBAT_CONFIG.PHYSICS.WEIGHT_SCALE_DIVISOR
+                );
+                const recoilMultiplier =
+                  isCriticalHit || isKineticRam
+                    ? COMBAT_CONFIG.PHYSICS.ENEMY_HIT_RECOIL_RAM_MULT
+                    : 1.0;
+                const recoilImpulse =
+                  COMBAT_CONFIG.PHYSICS.ENEMY_HIT_RECOIL_BASE * targetWeightFactor * recoilMultiplier;
+                nextTargetVelocity = VectorMath.add(
+                  target.velocity,
+                  VectorMath.mul(impactDir, recoilImpulse)
+                );
+              }
+
               resolvedEntities[targetIdx] = {
                 ...target,
+                velocity: nextTargetVelocity,
                 stats: {
                   ...target.stats,
                   hp: damageResult.remainingHp,
@@ -284,7 +310,8 @@ export class CollisionResolverService {
                 damageType: attacker.stats.damageType,
                 totalDamage: damageResult.totalDamage,
                 isCrit: isCriticalHit,
-                isKineticRam: attacker.activeGambit?.actionId === 'act_kinetic_ram',
+                isKineticRam,
+                isMelee: true,
                 shieldAbsorbed,
                 shieldBroke,
                 targetType: target.type

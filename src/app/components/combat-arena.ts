@@ -148,6 +148,8 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   private hasEmittedCompletion = false;
   private isDestroyed = false;
   private lastHudEventSeq = 0;
+  private hitStopRemaining = 0;
+  private hitStopCooldown = 0;
 
   constructor() {
     effect(() => {
@@ -218,11 +220,16 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     const deltaTime = Math.min(0.05, Math.max(0.001, (timestamp - this.lastTimestamp) / 1000));
     this.lastTimestamp = timestamp;
 
-    const steps = this.store.simulationSpeed();
-    for (let step = 0; step < steps; step++) {
-      if (this.store.isFinished()) break;
-      this.engine.updateTick(deltaTime);
-      this.checkMissionStatus();
+    this.hitStopCooldown = Math.max(0, this.hitStopCooldown - deltaTime);
+    if (this.hitStopRemaining > 0) {
+      this.hitStopRemaining = Math.max(0, this.hitStopRemaining - deltaTime);
+    } else {
+      const steps = this.store.simulationSpeed();
+      for (let step = 0; step < steps; step++) {
+        if (this.store.isFinished()) break;
+        this.engine.updateTick(deltaTime);
+        this.checkMissionStatus();
+      }
     }
 
     const events = this.store.combatEvents();
@@ -272,6 +279,14 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
         });
       } else if (event.type === 'WAVE_STARTED') {
         this.inboundBannerTimer.set(1.1);
+      } else if (
+        event.type === 'HIT' &&
+        (event.isCrit || event.isKineticRam) &&
+        !this.store.isFinished() &&
+        this.hitStopCooldown <= 0
+      ) {
+        this.hitStopRemaining = ARENA_3D_CONFIG.VFX.HIT_STOP_DURATION_SECONDS;
+        this.hitStopCooldown = ARENA_3D_CONFIG.VFX.HIT_STOP_COOLDOWN_SECONDS;
       }
     }
 
@@ -307,6 +322,8 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   private initializeCombatState(shurikens: Shuriken[], mission: MissionContract): void {
     this.hasEmittedCompletion = false;
     this.lastHudEventSeq = 0;
+    this.hitStopRemaining = 0;
+    this.hitStopCooldown = 0;
     this.gambitPops.set([]);
     this.inboundBannerTimer.set(0);
     this.audio.resetSession();

@@ -351,8 +351,9 @@ export class RoutineService {
         );
         const direction = VectorMath.normalize(VectorMath.sub(predictedPoint, entity.position));
         const hasLOS = this.sensorService.checkLineOfSight(entity, target.position, context.obstacles);
+        const meleeRange = entity.radius + target.radius + COMBAT_CONFIG.RANGES.MELEE_RANGE_BUFFER;
         const shouldStrike =
-          distance <= COMBAT_CONFIG.RANGES.MELEE_RANGE_BASE &&
+          distance <= meleeRange &&
           hasLOS &&
           VectorMath.length(entity.velocity) >=
             entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
@@ -467,8 +468,9 @@ export class RoutineService {
     }
 
     const direction = VectorMath.normalize(VectorMath.sub(destination, entity.position));
+    const meleeRange = entity.radius + target.radius + COMBAT_CONFIG.RANGES.MELEE_RANGE_BUFFER;
     const canStrike =
-      dist <= COMBAT_CONFIG.RANGES.MELEE_RANGE_BASE &&
+      dist <= meleeRange &&
       hasLOS &&
       (forceStrikeOnRange || currentSpeed >= minStrikeSpeed);
 

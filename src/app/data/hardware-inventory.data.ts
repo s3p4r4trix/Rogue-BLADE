@@ -25,10 +25,10 @@ import {
 
 export const HARDWARE_INVENTORY = {
   engines: [
-    { id: 'eng-drifter', name: 'Drifter (Basic)', description: 'Salvaged industrial mag-lev.', topSpeed: 230, acceleration: 230, evasionRate: 0.05, energyDrain: 3, stealthValue: 10, weight: 10 } as AntiGravEngine,
-    { id: 'eng-hauler', name: 'Hauler (Tank)', description: 'Slow but high weight capacity.', topSpeed: 180, acceleration: 130, evasionRate: 0.0, energyDrain: 5, stealthValue: 0, weight: 25 } as AntiGravEngine,
-    { id: 'eng-screamer', name: 'Screamer (Speed)', description: 'High-performance racing engine.', topSpeed: 500, acceleration: 750, evasionRate: 0.15, energyDrain: 10, stealthValue: -20, weight: 8 } as AntiGravEngine,
-    { id: 'eng-ghost', name: 'Ghost (Stealth)', description: 'Silenced baffles and low profile.', topSpeed: 320, acceleration: 185, evasionRate: 0.1, energyDrain: 5, stealthValue: 50, weight: 12 } as AntiGravEngine
+    { id: 'eng-drifter', name: 'Drifter (Basic)', description: 'Salvaged industrial mag-lev.', topSpeed: 340, acceleration: 620, evasionRate: 0.05, energyDrain: 3, stealthValue: 10, weight: 10 } as AntiGravEngine,
+    { id: 'eng-hauler', name: 'Hauler (Tank)', description: 'Slow but high weight capacity.', topSpeed: 260, acceleration: 360, evasionRate: 0.0, energyDrain: 5, stealthValue: 0, weight: 25 } as AntiGravEngine,
+    { id: 'eng-screamer', name: 'Screamer (Speed)', description: 'High-performance racing engine.', topSpeed: 580, acceleration: 920, evasionRate: 0.15, energyDrain: 10, stealthValue: -20, weight: 8 } as AntiGravEngine,
+    { id: 'eng-ghost', name: 'Ghost (Stealth)', description: 'Silenced baffles and low profile.', topSpeed: 420, acceleration: 660, evasionRate: 0.1, energyDrain: 5, stealthValue: 50, weight: 12 } as AntiGravEngine
   ],
   energyCells: [
     { id: 'cell-scrap', name: 'Scrap Dynamo', description: 'Recovered from a junked hover-car.', maxEnergy: 100, maxOutput: 10, weight: 15 } as EnergyCell,
@@ -105,7 +105,7 @@ export const AVAILABLE_TRIGGERS: Trigger[] = [
 
 /** 8 Combat Actions (7 Solo + Milestone 2 Squad Action) */
 export const AVAILABLE_ACTIONS: Action[] = [
-  { id: 'act_hit_and_run', type: 'action', value: 'Hit and run', name: 'Execute: Hit & Run', energyCost: 8, description: 'Pursue at 1.25x speed and extend post-strike retreat (175u / 1.05s).' },
+  { id: 'act_hit_and_run', type: 'action', value: 'Hit and run', name: 'Execute: Hit & Run', energyCost: 8, description: 'Pursue at 1.25x speed and extend post-strike whip-turn (155u / 0.65s).' },
   { id: 'act_kinetic_ram', type: 'action', value: 'Kinetic ram', name: 'Execute: Kinetic Ram', energyCost: 30, description: 'Charge directly at 1.35x speed for maximum Kinetic momentum.' },
   { id: 'act_flank_maneuver', type: 'action', value: 'Flank maneuver', name: 'Execute: Flank Maneuver', energyCost: 15, description: 'Reposition behind the target facing vector at 1.15x speed.' },
   { id: 'act_take_cover', type: 'action', value: 'Take cover', name: 'Execute: Take Cover', energyCost: 10, description: 'Move to the nearest obstacle corner that breaks target LOS.' },

@@ -164,4 +164,25 @@ describe('UnitMeshFactoryService', () => {
 
     rig.dispose();
   });
+
+  it('applies aggressive ~35deg FPV dive-pitch and lateral turn-banking roll on XZY spinGroup', () => {
+    const entity = makePlayerEntity({
+      state: 'STRIKING',
+      velocity: { x: 420, y: 0 },
+      stats: { ...makePlayerEntity().stats, maxSpeed: 340 }
+    });
+    const rig = factory.createUnitRig(THREE, entity.visual!);
+    expect(rig.spinGroup.rotation.order).toBe('XZY');
+
+    // High-speed dive along +X pitches nose steeply (~35deg = 0.61 rad) around -Z
+    factory.animateUnitRig(rig, entity, 0.016, 0.1);
+    expect(rig.spinGroup.rotation.z).toBeCloseTo(-ARENA_3D_CONFIG.ANIMATION.MAX_VELOCITY_TILT_RAD, 2);
+
+    // Sharp turn toward +Y (world +Z) generates right-hand lateral acceleration and banking roll on +X
+    const turningEntity = { ...entity, velocity: { x: 360, y: 180 } };
+    factory.animateUnitRig(rig, turningEntity, 0.05, 0.15);
+    expect(rig.spinGroup.rotation.x).toBeGreaterThan(0.15);
+
+    rig.dispose();
+  });
 });

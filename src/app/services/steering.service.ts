@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, ContextSteeringMap, Vector2D } from '../models/combat-model';
-import { getEntityHandedness } from '../utils/navigation.utils';
+import { getEntityHandedness, resolveEntitySpeedCap } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 
 const CONTEXT_DIRECTIONS: readonly Vector2D[] = Object.freeze(
@@ -38,10 +38,7 @@ export class SteeringService {
       return { x: 0, y: 0 };
     }
 
-    const speedCap =
-      entity.state === 'FLEEING'
-        ? entity.stats.maxSpeed * COMBAT_CONFIG.SWARM.FLEE_SPEED_MULT
-        : entity.stats.maxSpeed;
+    const speedCap = resolveEntitySpeedCap(entity);
 
     const map = this.evaluateContextMap(entity, desiredVelocity, obstacles, allEntities);
     return VectorMath.mul(map.selectedDirection, Math.min(desiredSpeed, speedCap));

@@ -43,10 +43,10 @@ When a Shuriken is fully assembled, its components calculate these final attribu
 
 ### A. Anti-Grav Engines
 
-*   **Drifter (Basic):** speed: +230, acceleration: +230, evasionRate: +0.05, energyDrain: 3, stealthValue: 10, weight: 10
-*   **Hauler (Tank):** speed: +180, acceleration: +130, evasionRate: +0.0, energyDrain: 5, stealthValue: 0, weight: 25
-*   **Screamer (Speed):** speed: +500, acceleration: +750, evasionRate: +0.15, energyDrain: 10, stealthValue: -20, weight: 8
-*   **Ghost (Stealth):** speed: +320, acceleration: +185, evasionRate: +0.10, energyDrain: 5, stealthValue: 50, weight: 12
+*   **Drifter (Basic):** speed: +340, acceleration: +620, evasionRate: +0.05, energyDrain: 3, stealthValue: 10, weight: 10
+*   **Hauler (Tank):** speed: +260, acceleration: +360, evasionRate: +0.0, energyDrain: 5, stealthValue: 0, weight: 25
+*   **Screamer (Speed):** speed: +580, acceleration: +920, evasionRate: +0.15, energyDrain: 10, stealthValue: -20, weight: 8
+*   **Ghost (Stealth):** speed: +420, acceleration: +660, evasionRate: +0.10, energyDrain: 5, stealthValue: 50, weight: 12
 
 ### B. Hull Materials
 
@@ -118,16 +118,24 @@ Every Shuriken is assigned a `SquadRole`: `SOLO`, `MASTER`, or `SLAVE`. Only a S
 4\. Combat Mechanics & Math Formulas
 ------------------------------------
 
-### 4.1 Acceleration & Movement Math
+### 4.1 Acceleration, FPV Thrust-Vectoring & Velocity Caps
 
-**Logic:** Actual Speed in combat is not instantaneous. Apply weight penalty to acceleration: Heavy things are hard to get moving. Heavier shurikens take longer to reach top speed.
+**Logic:** Actual velocity in combat is not instantaneous. Mass scales acceleration downward through `weightFactor`, so heavy builds accelerate and carve more slowly than lightweight hulls. Player drones use FPV thrust-vectoring to brake and snap across turns aggressively while preserving weighty kinetic drift on heavy hulls (`Sphere`/`Neutronium`).
 
-The currentSpeed of a Shuriken is updated every tick based on its acceleration and baseWeight.
-
-*   **Example:** A shuriken with baseWeight of 100 will have its acceleration multiplied by (1 - 0.1) = 0.9. A shuriken with baseWeight of 500 will have its acceleration multiplied by (1 - 0.5) = 0.5.
-*   **Formula:** `weightFactor = max(0, 1 - (baseWeight / 1000))`
-*   **Formula:** `currentSpeed = min(topSpeed, currentSpeed + (acceleration * weightFactor * deltaTime))`
-*   **Constraint:** `baseWeight <= 999` (strictly `< 1000`) for valid deployment. Acceleration reaches 0 at 1000 mass.
+*   **Weight Factor:** `weightFactor = max(0, 1 - (baseWeight / 1000))`
+*   **Constraint:** `baseWeight <= 999` (strictly `< 1000`) for valid deployment. Acceleration reaches `0` at `1000` mass.
+*   **FPV Braking / Turn-Snap Multiplier (`PLAYER` only):** Given current velocity $\mathbf{v}$ (with $\|\mathbf{v}\| > 0.01$) and required velocity change $\Delta\mathbf{v} = \mathbf{v}_{\text{steered}} - \mathbf{v}$:
+    *   $\text{alignment} = \hat{\mathbf{v}} \cdot \widehat{\Delta\mathbf{v}} \in [-1, 1]$ (`+1` pure forward thrust, `0` perpendicular cut-across, `-1` direct braking/reversal).
+    *   $\text{turnSnapBlend} = \text{clamp}(1 - \max(0, \text{alignment}), 0, 1)$.
+    *   $\text{turnSnapMult} = 1 + (\text{TURN\_SNAP\_ACCEL\_MULT} - 1) \times \text{turnSnapBlend} \times \text{weightFactor}$, where `TURN_SNAP_ACCEL_MULT = 2.2`.
+    *   Enemies and stationary entities (`||v|| <= 0.01`) use `turnSnapMult = 1.0`.
+*   **Effective Acceleration:** `effectiveAcceleration = acceleration * weightFactor * turnSnapMult`
+*   **Velocity Integration:** $\mathbf{v}_{\text{next}} = \mathbf{v} + \widehat{\Delta\mathbf{v}} \times \min(\|\Delta\mathbf{v}\|, \text{effectiveAcceleration} \times \Delta t)$
+*   **Velocity Speed Cap (`resolveEntitySpeedCap`):** Shared by `SteeringService` and `MovementPhysicsService` so active Gambit speed boosts are never clamped back to `1.0x`:
+    *   If `state === 'FLEEING'`: `speedCap = maxSpeed * FLEE_SPEED_MULT` (`1.20x`).
+    *   Else if `activeGambit` has `remainingDuration > 0`: `speedCap = maxSpeed * max(1.0, GAMBIT_ACTIONS[activeGambit.actionId].speedMult)` (`1.25x` Hit & Run, `1.35x` Kinetic Ram, `1.15x` Flank / Evasive Orbit / Intercept / Focus Fire, `1.10x` Take Cover).
+    *   Otherwise: `speedCap = maxSpeed`.
+    *   Final velocity is limited to `speedCap`: $\mathbf{v}_{\text{clamped}} = \text{limit}(\mathbf{v}_{\text{next}}, \text{speedCap})$.
 
 ### 4.2 Kinetic Damage Scaling (Momentum)
 
@@ -329,7 +337,7 @@ Actions override Base AI steering or grant defensive status effects upon activat
 
 | Action ID | Designation | Energy Cost | Duration | Cooldown | Tactical Behavior |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| `act_hit_and_run` | Execute: Hit & Run | 8 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit retreat (`175u` / `1.05s`). |
+| `act_hit_and_run` | Execute: Hit & Run | 8 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit whip-turn (`155u` / `0.65s`). |
 | `act_kinetic_ram` | Execute: Kinetic Ram | 30 | 1.8s | 4.0s | Charges directly at target at `1.35x` maxSpeed and enters `STRIKING` when in melee range. |
 | `act_flank_maneuver` | Execute: Flank Maneuver | 15 | 1.5s | 3.5s | Steers at `1.15x` maxSpeed to a point `100u` behind target's facing vector (clamped to arena). |
 | `act_take_cover` | Execute: Take Cover | 10 | 2.0s | 4.0s | Finds nearest AABB obstacle and moves at `1.10x` maxSpeed to an offset corner breaking target LOS; holds position (`desiredVelocity = {0, 0}`) once within `COVER_ARRIVAL_RADIUS = 12` to prevent overshoot oscillation. |
@@ -359,7 +367,8 @@ The simulation runs in continuous arena coordinates `(x, y) ∈ [0, 800] × [0, 
 Hardware depth buffering replaces manual 2D Y-sorting. Every unit uses a standardized hybrid `UnitVisualRig` (`root`, `spinGroup`, `coreMesh`, `shieldMesh`, `trailAnchor`, `roleRingMesh`, `chaosRingMesh`, `shadowMesh`):
 
 *   **Ground Shadow:** Anchored dynamically at `worldY = 0.6` directly beneath `(worldX, worldZ)` while the chassis hovers at `worldY = elevation + hoverBob`.
-*   **Kinetic Animation:** Player spinning chassis rotate proportionally to `PLAYER_BASE_SPIN_RAD_PER_SEC + speed * PLAYER_SPEED_SPIN_FACTOR`, lean along velocity up to `MAX_VELOCITY_TILT_RAD = 0.36`, droop downward during `REBOOTING`/`STUNNED`, and ghost to `WITHDRAWN_OPACITY = 0.28` upon extraction.
+*   **Kinetic Animation & FPV Strike Feel:** Player spinning chassis rotate proportionally to `PLAYER_BASE_SPIN_RAD_PER_SEC + speed * PLAYER_SPEED_SPIN_FACTOR`. `spinGroup` uses `'XZY'` rotation order so world-space FPV tilt sits cleanly over local spin: player drones dive-pitch into velocity up to `MAX_VELOCITY_TILT_RAD = 0.61` (~35°, with `STRIKE_DIVE_PITCH_BOOST = 1.25` during `STRIKING`/Gambits, capped at `0.61`; enemies cap at `ENEMY_MAX_TILT_RAD = 0.28`) and bank laterally into high-G turns up to `MAX_TURN_BANK_RAD = 0.61` (~35°, driven by centripetal lateral acceleration against `TURN_BANK_ACCEL_REF = 900`, exponentially damped at `FPV_TILT_LERP_SPEED = 14.0`). Units droop downward during `REBOOTING`/`STUNNED`, and ghost to `WITHDRAWN_OPACITY = 0.28` upon extraction.
+*   **FPV Strike VFX & Micro Hit-Stop (Zero Floating Damage Numbers):** Player velocity ribbon trails (`TRAIL_POINTS = 18`) widen and brighten dynamically with speed, `STRIKING`, and active Gambits (`TRAIL_STRIKE_WIDTH_MULT = 1.65`, `TRAIL_SPEED_WIDTH_BOOST = 0.45`, opacity `0.44` to `0.82`). Connected melee hits spawn a dual-layer additive 3D crescent slash-arc mesh (`SLASH_ARC_DURATION = 0.19s`) aligned with impact velocity across the struck target. Critical hits and `act_kinetic_ram` strikes trigger a presentation-only `35ms` micro hit-stop (`HIT_STOP_DURATION_SECONDS = 0.035`, `HIT_STOP_COOLDOWN_SECONDS = 0.25`) in `CombatArenaComponent` while 3D VFX continue rendering. Floating damage numbers remain strictly disabled.
         
 
 ### 8.3 AI Movement Behaviors
@@ -381,10 +390,10 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
 
 **Center-Biased Patrol (Idle Navigation):** When no target is known, the unit sweeps a deterministic 5-point star around the arena center `(ARENA_SIZE / 2, ARENA_SIZE / 2)` at `PATROL_SWEEP_RADIUS = 190` (`PATROL_WAYPOINT_SLOTS = 5`, `PATROL_STEP_SLOTS = 2`, step angle `4π/5`). Initial slot derives from `getEntityPhaseIndex(entity.id, 5)`. Upon arriving within `PATROL_ARRIVAL_RADIUS = 20`, the unit advances by `handedness * PATROL_STEP_SLOTS`, skipping any slot inside an obstacle plus entity radius padding.
 
-**Curved Boom-and-Zoom Orbit (Post-Strike `ORBITING`):** Guides a continuous tangential fly-by away from the target at full `topSpeed` until `dist >= 120` (`175` extended) or `stateTimer >= 0.75s` (`1.05s` extended):
+**High-G Whip-Turn Orbit (Post-Strike `ORBITING`):** Guides a tight tangential whip-turn away from the target at full `topSpeed` until `dist >= 105` (`155` extended via `act_hit_and_run`) or `stateTimer >= 0.45s` (`0.65s` extended):
 *   `progress = clamp(nextStateTimer / retreatDuration, 0, 1)`.
-*   `outwardWeight = lerp(ORBIT_OUTWARD_START, ORBIT_OUTWARD_END, progress)` where `ORBIT_OUTWARD_START = 0.80`, `ORBIT_OUTWARD_END = 0.15`, and `ORBIT_TANGENT_WEIGHT = 0.85`.
-*   `orbitDir = normalize(outwardDir * outwardWeight + tangentDir * 0.85)`.
+*   `outwardWeight = lerp(ORBIT_OUTWARD_START, ORBIT_OUTWARD_END, progress)` where `ORBIT_OUTWARD_START = 0.72`, `ORBIT_OUTWARD_END = -0.35`, and `ORBIT_TANGENT_WEIGHT = 0.95`. The negative ending weight bends the final phase inward so the drone snaps back onto its attack vector without a sharp corner.
+*   `orbitDir = normalize(outwardDir * outwardWeight + tangentDir * 0.95)`.
 *   When the retreat distance or duration threshold is reached, `ORBITING` transitions immediately to `PURSUING` and delegates to the pursuit handler on the same tick with zero `{0, 0}` halt frame.
 
 **Flee / Retreat (Milestone 2 `FLEEING`):** Calculates the vector directly away from the nearest enemy centroid toward the furthest arena boundary.
@@ -438,7 +447,11 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
 Drones must reach a minimum velocity before a strike attempt is valid. This prevents low-energy "humping" where a drone sticks to a target.
 *   **Minimum Strike Speed:** `MIN_STRIKE_SPEED = 0.4` (40% of `topSpeed`)
 *   **Gate Check:** `canStrike = currentSpeed >= (topSpeed * MIN_STRIKE_SPEED)`
-*   **Post-Strike Deflection:** Immediately after registering a hit, drones execute a tangential fly-by rather than bouncing backward. The speed used for the fly-by is derived from the drone's pre-impact velocity immediately prior to collision (`POST_STRIKE_FRICTION_MULT = 0.8`, floored at `MIN_STRIKE_SPEED`), ensuring kinetic momentum is preserved as the drone "slices" through the target. The drone's state shifts to `ORBITING` until it reaches `120` units (`175` units when `act_hit_and_run` sets `postHitExtendedRetreat`) or `0.75s` (`1.05s` extended) has elapsed.
+*   **Post-Strike Deflection:** Immediately after registering a hit, drones execute a tangential fly-by rather than bouncing backward. The speed used for the fly-by is derived from the drone's pre-impact velocity immediately prior to collision (`POST_STRIKE_FRICTION_MULT = 0.8`, floored at `MIN_STRIKE_SPEED`), preserving kinetic momentum as the drone slices through the target. The drone's state shifts to `ORBITING` until it reaches `105` units (`155` units when `act_hit_and_run` sets `postHitExtendedRetreat`) or `0.45s` (`0.65s` extended) has elapsed.
+*   **Enemy Hit-Recoil Impulse:** When a player full strike connects (un-evaded and un-blocked) on an `ENEMY` target, the target receives a weight-scaled velocity recoil along the attacker's pre-impact direction:
+    *   `targetWeightFactor = max(ENEMY_HIT_RECOIL_MIN_WEIGHT_SCALE, 1 - target.weight / 1000)` (`ENEMY_HIT_RECOIL_MIN_WEIGHT_SCALE = 0.35`).
+    *   `recoilMult = (isCrit || isKineticRam) ? ENEMY_HIT_RECOIL_RAM_MULT : 1.0` (`ENEMY_HIT_RECOIL_RAM_MULT = 1.65`).
+    *   `v_target += impactDir * (ENEMY_HIT_RECOIL_BASE * targetWeightFactor * recoilMult)` (`ENEMY_HIT_RECOIL_BASE = 85`).
 *   **Strike Cooldown:** After a successful hit, `strikeCooldown = 1.0` seconds before the next strike.
 *   **Glancing Blow Fallback:** If a collision occurs while Strike conditions are not met, the engine defaults to a Glancing Blow (Section 5.3) to ensure continuous pressure.
 

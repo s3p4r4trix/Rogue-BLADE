@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { CombatEntity, AABB, Vector2D } from '../models/combat-model';
+import { resolveEntitySpeedCap } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 
@@ -147,7 +148,7 @@ export class MovementPhysicsService {
       0,
       1 - entity.stats.weight / COMBAT_CONFIG.PHYSICS.WEIGHT_SCALE_DIVISOR
     );
-    const effectiveAcceleration = entity.stats.acceleration * weightFactor;
+    const baseAcceleration = entity.stats.acceleration * weightFactor;
 
     // Linear interpolation of current velocity towards target steered velocity
     const velocityDifference = VectorMath.sub(finalVelocity, entity.velocity);
@@ -156,8 +157,25 @@ export class MovementPhysicsService {
     let acceleratedVelocity = { ...entity.velocity };
 
     if (differenceLength > 0 && entity.state !== 'REBOOTING') {
-      const accelerationStep = effectiveAcceleration * deltaTime;
       const accelerationDirection = VectorMath.normalize(velocityDifference);
+
+      // FPV thrust-vectoring turn-snap (core_mechanics.md Sec 4.1): player drones boost braking
+      // and lateral turn acceleration up to 2.2x scaled by weightFactor while heavy builds drift.
+      let turnSnapMultiplier = 1.0;
+      if (entity.type === 'PLAYER') {
+        const currentSpeed = VectorMath.length(entity.velocity);
+        if (currentSpeed > 0.01) {
+          const velocityUnit = VectorMath.div(entity.velocity, currentSpeed);
+          const alignment = VectorMath.dot(velocityUnit, accelerationDirection);
+          const turnSnapBlend = VectorMath.clamp(1 - Math.max(0, alignment), 0, 1);
+          turnSnapMultiplier =
+            1 +
+            (COMBAT_CONFIG.PHYSICS.TURN_SNAP_ACCEL_MULT - 1) * turnSnapBlend * weightFactor;
+        }
+      }
+
+      const effectiveAcceleration = baseAcceleration * turnSnapMultiplier;
+      const accelerationStep = effectiveAcceleration * deltaTime;
 
       // Increment velocity vector by step size clamped to remaining difference
       const addedVelocity = VectorMath.mul(accelerationDirection, Math.min(differenceLength, accelerationStep));
@@ -166,11 +184,8 @@ export class MovementPhysicsService {
       acceleratedVelocity = { x: 0, y: 0 };
     }
 
-    // Enforce top-speed terminal velocity boundary (1.20x allowance during emergency FLEEING)
-    const speedCap =
-      entity.state === 'FLEEING'
-        ? entity.stats.maxSpeed * COMBAT_CONFIG.SWARM.FLEE_SPEED_MULT
-        : entity.stats.maxSpeed;
+    // Enforce terminal velocity cap honoring emergency FLEEING (1.20x) and active Gambit speedMult
+    const speedCap = resolveEntitySpeedCap(entity);
     const finalClampedVelocity = VectorMath.limit(acceleratedVelocity, speedCap);
 
     let newX = entity.position.x + finalClampedVelocity.x * deltaTime;

@@ -1,0 +1,483 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { COMBAT_CONFIG } from '../constants/combat-config';
+import {
+  AVAILABLE_ACTIONS,
+  AVAILABLE_TRIGGERS,
+  DEFAULT_SHURIKEN,
+  HARDWARE_INVENTORY,
+  createDefaultRoutines
+} from '../data/hardware-inventory.data';
+import { AABB, CombatEntity } from '../models/combat-model';
+import { GambitRoutine } from '../models/gambit-model';
+import { Shuriken } from '../models/hardware-model';
+import { MissionContract, MissionDifficulty } from '../models/mission-model';
+import { resolveEntitySpeedCap } from '../utils/navigation.utils';
+import { CollisionResolverService } from './collision-resolver.service';
+import { CombatEngineService } from './combat-engine.service';
+import { CombatStore } from './combat-store';
+import { MovementPhysicsService } from './movement-physics.service';
+import { ShurikenStatsService } from './shuriken-stats.service';
+import { SteeringService } from './steering.service';
+
+const ARENA_OBSTACLES: AABB[] = [
+  { id: 'wall-1', x: 300, y: 300, width: 200, height: 60, zHeight: 50 },
+  { id: 'wall-2', x: 150, y: 500, width: 80, height: 120, zHeight: 50 },
+  { id: 'wall-3', x: 550, y: 150, width: 80, height: 120, zHeight: 50 },
+  { id: 'wall-4', x: 400, y: 600, width: 120, height: 60, zHeight: 50 }
+];
+
+function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (1664525 * state + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+function findPart<T extends { id: string }>(list: T[], id: string): T {
+  const found = list.find((item) => item.id === id);
+  if (!found) throw new Error(`Missing part ${id}`);
+  return found;
+}
+
+function buildDrone(
+  bay: number,
+  overrides: {
+    engineId: string;
+    hullId: string;
+    formId: string;
+    bladeId: string;
+    cellId?: string;
+    reactorId?: string;
+    sensorId?: string;
+    procId?: string;
+    shieldId?: string | null;
+    semiAiId?: string | null;
+    role?: 'SOLO' | 'MASTER' | 'SLAVE';
+    masterId?: string;
+  }
+): Shuriken {
+  const padded = String(bay).padStart(2, '0');
+  return {
+    ...DEFAULT_SHURIKEN,
+    id: `shuriken-${padded}`,
+    name: `Unit_${padded}`,
+    engine: findPart(HARDWARE_INVENTORY.engines, overrides.engineId),
+    hull: findPart(HARDWARE_INVENTORY.hulls, overrides.hullId),
+    formDesign: findPart(HARDWARE_INVENTORY.formDesigns, overrides.formId),
+    blade: findPart(HARDWARE_INVENTORY.blades, overrides.bladeId),
+    energyCell: findPart(HARDWARE_INVENTORY.energyCells, overrides.cellId ?? 'cell-scrap'),
+    reactor: findPart(HARDWARE_INVENTORY.reactors, overrides.reactorId ?? 'react-atomic'),
+    sensor: findPart(HARDWARE_INVENTORY.sensors, overrides.sensorId ?? 'sens-proximity'),
+    processor: findPart(HARDWARE_INVENTORY.processors, overrides.procId ?? 'proc-abacus'),
+    shield: overrides.shieldId ? findPart(HARDWARE_INVENTORY.shields, overrides.shieldId) : null,
+    semiAI: overrides.semiAiId ? findPart(HARDWARE_INVENTORY.semiAIs, overrides.semiAiId) : null,
+    coordinationMode: overrides.role ?? 'SOLO',
+    masterId: overrides.masterId,
+    stats: { ...DEFAULT_SHURIKEN.stats }
+  };
+}
+
+function makeRoutines(actionIds: string[]): GambitRoutine[] {
+  return actionIds.map((actId, idx) => ({
+    priority: idx + 1,
+    trigger:
+      idx === 0
+        ? findPart(AVAILABLE_TRIGGERS, 'trig_target_acquired')
+        : findPart(AVAILABLE_TRIGGERS, 'trig_self_hull_critical'),
+    action: findPart(AVAILABLE_ACTIONS, actId)
+  }));
+}
+
+function makeMission(
+  difficulty: MissionDifficulty,
+  enemyTypeId: string,
+  durationSeconds: number
+): MissionContract {
+  return {
+    id: `sweep-${difficulty}-${enemyTypeId}`,
+    targetName: `${difficulty} ${enemyTypeId}`,
+    description: 'TTK sweep',
+    difficulty,
+    durationSeconds,
+    expectedResistance:
+      enemyTypeId === 'EMP_WARDEN'
+        ? 'Shields'
+        : enemyTypeId === 'PHALANX_TANK'
+          ? 'Heavy Armor'
+          : 'Balanced Defense',
+    enemyTypeId,
+    potentialLoot: { polymerMin: 10, polymerMax: 20, scrapMin: 10, scrapMax: 20, creditsBonus: 50 }
+  };
+}
+
+describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * WHY: core_mechanics.md Sec 4.1 requires SteeringService and MovementPhysicsService to share
+   * resolveEntitySpeedCap so active Gambit multipliers (1.25x Hit & Run, 1.35x Kinetic Ram,
+   * 1.15x Flank/Intercept/Focus Fire) are never clamped back to 1.0x maxSpeed.
+   */
+  it('allows active Gambit speedMult above 1.0x maxSpeed across SteeringService and MovementPhysicsService', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const steeringService = TestBed.inject(SteeringService);
+    const physicsService = TestBed.inject(MovementPhysicsService);
+
+    const starter = buildDrone(1, {
+      engineId: 'eng-drifter',
+      hullId: 'hull-scrap',
+      formId: 'form-shuriken',
+      bladeId: 'blade-edge'
+    });
+    const baseEntity = statsService.createPlayerCombatEntity(starter, [], { x: 400, y: 400 });
+
+    // Without Gambit: clamped to 1.0x maxSpeed (340)
+    expect(resolveEntitySpeedCap(baseEntity)).toBe(340);
+
+    // Hit & Run (1.25x = 425) and Kinetic Ram (1.35x = 459) must preserve boosted speed end-to-end
+    const cases = [
+      { actionId: 'act_hit_and_run' as const, mult: 1.25 },
+      { actionId: 'act_kinetic_ram' as const, mult: 1.35 },
+      { actionId: 'act_flank_maneuver' as const, mult: 1.15 }
+    ];
+
+    for (const c of cases) {
+      let entity: CombatEntity = {
+        ...baseEntity,
+        position: { x: 120, y: 400 },
+        state: 'PURSUING',
+        activeGambit: { actionId: c.actionId, remainingDuration: 1.2 },
+        velocity: { x: baseEntity.stats.maxSpeed, y: 0 }
+      };
+      const desired = { x: baseEntity.stats.maxSpeed * c.mult, y: 0 };
+
+      for (let i = 0; i < 30; i++) {
+        const steered = steeringService.calculateFinalVelocity(entity, desired, [], [entity]);
+        entity = physicsService.applyKinematics(entity, desired, steered, 1 / 60);
+      }
+
+      expect(Math.hypot(entity.velocity.x, entity.velocity.y)).toBeCloseTo(
+        baseEntity.stats.maxSpeed * c.mult,
+        1
+      );
+    }
+  });
+
+  /**
+   * WHY: FPV thrust-vectoring applies a weight-scaled 2.2x turn-snap multiplier on player drones
+   * when steering opposes or cuts across velocity, snapping light builds quickly while heavy Sphere
+   * Neutronium builds retain weighty drift, and keeping enemy acceleration unchanged.
+   */
+  it('applies 2.2x weight-scaled turn-snap to player drones while keeping heavy builds drifty and enemies unchanged', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const physicsService = TestBed.inject(MovementPhysicsService);
+    const steeringService = TestBed.inject(SteeringService);
+
+    const lightShuriken = buildDrone(1, {
+      engineId: 'eng-drifter',
+      hullId: 'hull-scrap',
+      formId: 'form-shuriken',
+      bladeId: 'blade-edge'
+    });
+    const lightDagger = buildDrone(1, {
+      engineId: 'eng-screamer',
+      hullId: 'hull-carbon',
+      formId: 'form-dagger',
+      bladeId: 'blade-vibro'
+    });
+    const heavyNeutronium = buildDrone(1, {
+      engineId: 'eng-hauler',
+      hullId: 'hull-neutronium',
+      formId: 'form-sphere',
+      bladeId: 'blade-hammer',
+      shieldId: 'shield-basic'
+    });
+
+    const measure90DegSnapSeconds = (drone: Shuriken): number => {
+      let ent = statsService.createPlayerCombatEntity(drone, [], { x: 400, y: 400 });
+      ent = { ...ent, state: 'PURSUING', velocity: { x: ent.stats.maxSpeed, y: 0 } };
+      const targetVel = { x: 0, y: ent.stats.maxSpeed };
+      let elapsed = 0;
+      const dt = 1 / 60;
+      while (elapsed < 3.0) {
+        const steered = steeringService.calculateFinalVelocity(ent, targetVel, [], [ent]);
+        ent = physicsService.applyKinematics(ent, targetVel, steered, dt);
+        elapsed += dt;
+        const speed = Math.hypot(ent.velocity.x, ent.velocity.y);
+        if (speed > 0 && ent.velocity.y / speed >= 0.95) break;
+      }
+      return elapsed;
+    };
+
+    const lightSnap = measure90DegSnapSeconds(lightShuriken);
+    const daggerSnap = measure90DegSnapSeconds(lightDagger);
+    const heavySnap = measure90DegSnapSeconds(heavyNeutronium);
+
+    expect(lightSnap).toBeLessThan(0.45);
+    expect(daggerSnap).toBeLessThan(0.45);
+    expect(heavySnap).toBeGreaterThan(lightSnap * 1.8);
+
+    // Enemy braking must NOT receive player turn-snap boost
+    const enemy = statsService.createEnemyCombatEntity(
+      makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
+      0,
+      { x: 400, y: 400 },
+      'SCYTHE_DRONE'
+    );
+    const movingEnemy: CombatEntity = {
+      ...enemy,
+      state: 'PURSUING',
+      velocity: { x: 200, y: 0 }
+    };
+    const afterBrake = physicsService.applyKinematics(
+      movingEnemy,
+      { x: -200, y: 0 },
+      { x: -200, y: 0 },
+      0.1
+    );
+    const expectedEnemyDeltaV =
+      movingEnemy.stats.acceleration *
+      (1 - movingEnemy.stats.weight / COMBAT_CONFIG.PHYSICS.WEIGHT_SCALE_DIVISOR) *
+      0.1;
+    expect(movingEnemy.velocity.x - afterBrake.velocity.x).toBeCloseTo(expectedEnemyDeltaV, 4);
+  });
+
+  /**
+   * WHY: Connected player strikes apply weight-scaled knockback recoil to enemies, amplified on
+   * critical hits and Kinetic Ram while heavier tanks recoil less than light Scythe drones.
+   */
+  it('applies weight-scaled enemy knockback recoil amplified on crits and Kinetic Ram', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const collisionResolver = TestBed.inject(CollisionResolverService);
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+
+    const drone = buildDrone(1, {
+      engineId: 'eng-drifter',
+      hullId: 'hull-scrap',
+      formId: 'form-shuriken',
+      bladeId: 'blade-hammer'
+    });
+    const attackerBase = statsService.createPlayerCombatEntity(drone, [], { x: 400, y: 400 });
+    const scythe = statsService.createEnemyCombatEntity(
+      makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
+      0,
+      { x: 418, y: 400 },
+      'SCYTHE_DRONE'
+    );
+    const tank = statsService.createEnemyCombatEntity(
+      makeMission('Tier I (Low)', 'PHALANX_TANK', 60),
+      0,
+      { x: 418, y: 400 },
+      'PHALANX_TANK'
+    );
+
+    const standardStriker: CombatEntity = {
+      ...attackerBase,
+      state: 'STRIKING',
+      targetId: scythe.id,
+      velocity: { x: 340, y: 0 }
+    };
+    const ramStriker: CombatEntity = {
+      ...standardStriker,
+      activeGambit: { actionId: 'act_kinetic_ram', remainingDuration: 1.0 }
+    };
+
+    const [, scytheAfterStd] = collisionResolver.resolveStrikes(
+      [standardStriker, scythe],
+      [standardStriker, scythe]
+    );
+    const [, scytheAfterRam] = collisionResolver.resolveStrikes(
+      [ramStriker, scythe],
+      [ramStriker, scythe]
+    );
+    const [, tankAfterStd] = collisionResolver.resolveStrikes(
+      [{ ...standardStriker, targetId: tank.id }, tank],
+      [{ ...standardStriker, targetId: tank.id }, tank]
+    );
+
+    expect(scytheAfterStd.velocity.x).toBeGreaterThan(60);
+    expect(scytheAfterRam.velocity.x).toBeGreaterThan(scytheAfterStd.velocity.x * 1.5);
+    expect(tankAfterStd.velocity.x).toBeGreaterThan(30);
+    expect(tankAfterStd.velocity.x).toBeLessThan(scytheAfterStd.velocity.x);
+  });
+
+  /**
+   * WHY: Bays 1-5 / Tiers I-IV deterministic simulation sweep verifies crisp pacing, distinct
+   * lightweight Shuriken/Dagger vs heavy Sphere performance, and clean battle termination.
+   */
+  it('completes Bays 1-5 / Tiers I-IV TTK sweep across lightweight and heavy builds cleanly', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const engine = TestBed.inject(CombatEngineService);
+    const store = TestBed.inject(CombatStore);
+
+    interface Scenario {
+      label: string;
+      bays: number;
+      difficulty: MissionDifficulty;
+      enemyTypeId: string;
+      duration: number;
+      build: 'STARTER_SHURIKEN' | 'LIGHT_SHURIKEN' | 'LIGHT_DAGGER' | 'HEAVY_SPHERE' | 'NEUTRONIUM_SPHERE';
+    }
+
+    const scenarios: Scenario[] = [
+      { label: 'Bay1 Tier1 Starter Shuriken vs Scythe', bays: 1, difficulty: 'Tier I (Low)', enemyTypeId: 'SCYTHE_DRONE', duration: 60, build: 'STARTER_SHURIKEN' },
+      { label: 'Bay1 Tier1 Starter Shuriken vs Guardian', bays: 1, difficulty: 'Tier I (Low)', enemyTypeId: 'GUARDIAN_UNIT', duration: 60, build: 'STARTER_SHURIKEN' },
+      { label: 'Bay1 Tier1 Light Dagger vs Scythe', bays: 1, difficulty: 'Tier I (Low)', enemyTypeId: 'SCYTHE_DRONE', duration: 60, build: 'LIGHT_DAGGER' },
+      { label: 'Bay1 Tier1 Heavy Sphere vs Guardian', bays: 1, difficulty: 'Tier I (Low)', enemyTypeId: 'GUARDIAN_UNIT', duration: 60, build: 'HEAVY_SPHERE' },
+      { label: 'Bay2 Tier2 Light Shuriken vs Guardian', bays: 2, difficulty: 'Tier II (Moderate)', enemyTypeId: 'GUARDIAN_UNIT', duration: 90, build: 'LIGHT_SHURIKEN' },
+      { label: 'Bay2 Tier2 Light Dagger vs Scythe', bays: 2, difficulty: 'Tier II (Moderate)', enemyTypeId: 'SCYTHE_DRONE', duration: 90, build: 'LIGHT_DAGGER' },
+      { label: 'Bay2 Tier2 Heavy Sphere vs Phalanx', bays: 2, difficulty: 'Tier II (Moderate)', enemyTypeId: 'PHALANX_TANK', duration: 90, build: 'HEAVY_SPHERE' },
+      { label: 'Bay3 Tier3 Light Shuriken vs Guardian', bays: 3, difficulty: 'Tier III (High)', enemyTypeId: 'GUARDIAN_UNIT', duration: 120, build: 'LIGHT_SHURIKEN' },
+      { label: 'Bay3 Tier3 Light Dagger vs EMP Warden', bays: 3, difficulty: 'Tier III (High)', enemyTypeId: 'EMP_WARDEN', duration: 120, build: 'LIGHT_DAGGER' },
+      { label: 'Bay3 Tier3 Heavy Sphere vs Phalanx', bays: 3, difficulty: 'Tier III (High)', enemyTypeId: 'PHALANX_TANK', duration: 120, build: 'HEAVY_SPHERE' },
+      { label: 'Bay4 Tier3 Light Shuriken vs Phalanx', bays: 4, difficulty: 'Tier III (High)', enemyTypeId: 'PHALANX_TANK', duration: 120, build: 'LIGHT_SHURIKEN' },
+      { label: 'Bay4 Tier3 Neutronium Sphere vs Phalanx', bays: 4, difficulty: 'Tier III (High)', enemyTypeId: 'PHALANX_TANK', duration: 120, build: 'NEUTRONIUM_SPHERE' },
+      { label: 'Bay5 Tier4 Light Shuriken vs Guardian', bays: 5, difficulty: 'Tier IV (Extreme)', enemyTypeId: 'GUARDIAN_UNIT', duration: 150, build: 'LIGHT_SHURIKEN' },
+      { label: 'Bay5 Tier4 Light Dagger vs EMP Warden', bays: 5, difficulty: 'Tier IV (Extreme)', enemyTypeId: 'EMP_WARDEN', duration: 150, build: 'LIGHT_DAGGER' },
+      { label: 'Bay5 Tier4 Neutronium Sphere vs Phalanx', bays: 5, difficulty: 'Tier IV (Extreme)', enemyTypeId: 'PHALANX_TANK', duration: 150, build: 'NEUTRONIUM_SPHERE' }
+    ];
+
+    const origRandom = Math.random;
+
+    try {
+      for (let sIdx = 0; sIdx < scenarios.length; sIdx++) {
+        const sc = scenarios[sIdx];
+        Math.random = createSeededRandom(1337 + sIdx * 97);
+
+        const squad: Shuriken[] = [];
+        for (let b = 1; b <= sc.bays; b++) {
+          const isMaster = sc.bays >= 2 && b === 1;
+          const isSlave = sc.bays >= 2 && b > 1;
+          if (sc.build === 'STARTER_SHURIKEN') {
+            squad.push(
+              buildDrone(b, {
+                engineId: 'eng-drifter',
+                hullId: 'hull-scrap',
+                formId: 'form-shuriken',
+                bladeId: 'blade-edge'
+              })
+            );
+          } else if (sc.build === 'LIGHT_SHURIKEN') {
+            squad.push(
+              buildDrone(b, {
+                engineId: sc.bays >= 4 ? 'eng-screamer' : 'eng-ghost',
+                hullId: sc.bays >= 3 ? 'hull-durasteel' : 'hull-carbon',
+                formId: 'form-shuriken',
+                bladeId: sc.bays >= 4 ? 'blade-energy' : 'blade-vibro',
+                cellId: 'cell-voltiac',
+                reactorId: sc.bays >= 4 ? 'react-antimatter' : 'react-fusion',
+                sensorId: 'sens-thermal',
+                procId: sc.bays >= 3 ? 'proc-cortex' : 'proc-abacus',
+                shieldId: 'shield-basic',
+                semiAiId: isMaster ? 'semi-guardian' : null,
+                role: isMaster ? 'MASTER' : isSlave ? 'SLAVE' : 'SOLO',
+                masterId: isSlave ? 'shuriken-01' : undefined
+              })
+            );
+          } else if (sc.build === 'LIGHT_DAGGER') {
+            squad.push(
+              buildDrone(b, {
+                engineId: sc.bays >= 3 ? 'eng-screamer' : 'eng-drifter',
+                hullId: sc.bays >= 3 ? 'hull-durasteel' : 'hull-carbon',
+                formId: 'form-dagger',
+                bladeId: sc.bays >= 3 ? 'blade-energy' : 'blade-vibro',
+                cellId: 'cell-voltiac',
+                reactorId: sc.bays >= 3 ? 'react-antimatter' : 'react-fusion',
+                sensorId: 'sens-thermal',
+                procId: 'proc-cortex',
+                shieldId: 'shield-basic',
+                semiAiId: isMaster ? 'semi-feral' : null,
+                role: isMaster ? 'MASTER' : isSlave ? 'SLAVE' : 'SOLO',
+                masterId: isSlave ? 'shuriken-01' : undefined
+              })
+            );
+          } else if (sc.build === 'HEAVY_SPHERE') {
+            squad.push(
+              buildDrone(b, {
+                engineId: 'eng-drifter',
+                hullId: 'hull-durasteel',
+                formId: 'form-sphere',
+                bladeId: 'blade-hammer',
+                cellId: 'cell-voltiac',
+                reactorId: 'react-fusion',
+                sensorId: 'sens-thermal',
+                procId: 'proc-cortex',
+                shieldId: 'shield-basic',
+                semiAiId: isMaster ? 'semi-guardian' : null,
+                role: isMaster ? 'MASTER' : isSlave ? 'SLAVE' : 'SOLO',
+                masterId: isSlave ? 'shuriken-01' : undefined
+              })
+            );
+          } else {
+            squad.push(
+              buildDrone(b, {
+                engineId: 'eng-hauler',
+                hullId: 'hull-neutronium',
+                formId: 'form-sphere',
+                bladeId: 'blade-hammer',
+                cellId: 'cell-voltiac',
+                reactorId: 'react-antimatter',
+                sensorId: 'sens-thermal',
+                procId: 'proc-omni',
+                shieldId: 'shield-basic',
+                semiAiId: isMaster ? 'semi-guardian' : null,
+                role: isMaster ? 'MASTER' : isSlave ? 'SLAVE' : 'SOLO',
+                masterId: isSlave ? 'shuriken-01' : undefined
+              })
+            );
+          }
+        }
+
+        const routines =
+          sc.build === 'HEAVY_SPHERE' || sc.build === 'NEUTRONIUM_SPHERE'
+            ? makeRoutines(['act_kinetic_ram', 'act_shield_flare'])
+            : createDefaultRoutines();
+
+        const spacing = 120;
+        const startX = 400 - ((squad.length - 1) * spacing) / 2;
+        const playerEntities: CombatEntity[] = squad.map((drone, index) =>
+          statsService.createPlayerCombatEntity(drone, routines, { x: startX + index * spacing, y: 720 }, squad)
+        );
+
+        const mission = makeMission(sc.difficulty, sc.enemyTypeId, sc.duration);
+        engine.initializeEncounter(playerEntities, mission, 0, ARENA_OBSTACLES);
+
+        let peakSpeed = 0;
+        const dt = 1 / 60;
+        const maxSteps = 60 * 240;
+        for (let step = 0; step < maxSteps && !store.isFinished(); step++) {
+          engine.updateTick(dt);
+          for (const e of store.entities()) {
+            if (e.type === 'PLAYER' && e.stats.speed > peakSpeed) {
+              peakSpeed = e.stats.speed;
+            }
+          }
+        }
+
+        const survivors = store.entities().filter((e) => e.type === 'PLAYER' && e.stats.hp > 0).length;
+        expect(store.isFinished()).toBe(true);
+        if (sc.label === 'Bay1 Tier1 Starter Shuriken vs Scythe') {
+          expect(store.success()).toBe(true);
+          expect(store.timeElapsed()).toBeLessThan(20);
+          expect(peakSpeed).toBeGreaterThan(340); // Hit & Run 1.25x > 1.0x Drifter
+        }
+        if (sc.label === 'Bay2 Tier2 Heavy Sphere vs Phalanx') {
+          expect(store.success()).toBe(true);
+          expect(store.timeElapsed()).toBeLessThan(25);
+          expect(peakSpeed).toBeGreaterThan(238); // Kinetic Ram 1.35x > 1.0x Sphere
+        }
+        if (sc.label === 'Bay5 Tier4 Neutronium Sphere vs Phalanx') {
+          expect(store.success()).toBe(true);
+          expect(store.timeElapsed()).toBeLessThan(45);
+          expect(survivors).toBeGreaterThan(0);
+        }
+      }
+    } finally {
+      Math.random = origRandom;
+    }
+  });
+});

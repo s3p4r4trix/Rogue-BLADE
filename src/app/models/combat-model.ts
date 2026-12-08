@@ -239,6 +239,7 @@ export type CombatEventPayload =
       totalDamage: number;
       isCrit: boolean;
       isKineticRam: boolean;
+      isMelee?: boolean;
       shieldAbsorbed: boolean;
       shieldBroke: boolean;
       targetType: 'PLAYER' | 'ENEMY';

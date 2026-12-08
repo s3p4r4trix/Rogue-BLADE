@@ -37,6 +37,17 @@ interface ShieldShatterEffect {
   baseRadius: number;
 }
 
+interface SlashArcEffect {
+  group: THREE.Group;
+  outerMat: THREE.MeshBasicMaterial;
+  innerMat: THREE.MeshBasicMaterial;
+  dirX: number;
+  dirZ: number;
+  age: number;
+  duration: number;
+  baseScale: number;
+}
+
 export interface VfxShakeOffset {
   offsetX: number;
   offsetZ: number;
@@ -44,8 +55,9 @@ export interface VfxShakeOffset {
 
 /**
  * Manages pooled 3D combat VFX attached to ThreeArenaRendererService's vfxGroup:
- * role-colored velocity ribbon trails, single-draw-call directional hit sparks,
- * translucent shattering shield domes, and decaying micro-screenshake.
+ * speed-reactive luminous ribbon trails, single-draw-call directional hit sparks,
+ * glowing 3D crescent slash-arc hit meshes, translucent shattering shield domes,
+ * and decaying micro-screenshake.
  */
 @Injectable({ providedIn: 'root' })
 export class ArenaVfxService {
@@ -58,6 +70,7 @@ export class ArenaVfxService {
   private sparkPositions: Float32Array | null = null;
   private sparkColors: Float32Array | null = null;
   private readonly shatters: ShieldShatterEffect[] = [];
+  private readonly slashArcs: SlashArcEffect[] = [];
 
   private lastProcessedSeq = 0;
   private shakeIntensity = 0;
@@ -131,6 +144,12 @@ export class ArenaVfxService {
       disposeObject3D(shatter.ring);
     }
     this.shatters.length = 0;
+
+    for (const arc of this.slashArcs) {
+      this.vfxGroup?.remove(arc.group);
+      disposeObject3D(arc.group);
+    }
+    this.slashArcs.length = 0;
   }
 
   /**
@@ -163,6 +182,7 @@ export class ArenaVfxService {
       this.updateTrails(this.THREE, this.vfxGroup, entities, entityRigs);
       this.updateSparks(dt);
       this.updateShieldShatters(dt);
+      this.updateSlashArcs(dt);
     }
 
     // Exponentially decay camera micro-screenshake
@@ -180,24 +200,26 @@ export class ArenaVfxService {
   }
 
   /**
-   * Exposes current active spark and shatter counts for deterministic unit tests.
+   * Exposes current active spark, shatter, slash-arc, and trail counts for deterministic unit tests.
    */
   public getDiagnostics(): {
     activeSparks: number;
     activeShatters: number;
+    activeSlashArcs: number;
     activeTrails: number;
     shakeIntensity: number;
   } {
     return {
       activeSparks: this.sparks.filter((s) => s.active).length,
       activeShatters: this.shatters.length,
+      activeSlashArcs: this.slashArcs.length,
       activeTrails: this.trails.size,
       shakeIntensity: this.shakeIntensity
     };
   }
 
   /**
-   * Releases all pooled ribbon, spark, and shield shatter WebGL geometries and materials.
+   * Releases all pooled ribbon, spark, slash-arc, and shield shatter WebGL geometries and materials.
    */
   public dispose(): void {
     for (const record of this.trails.values()) {
@@ -214,6 +236,12 @@ export class ArenaVfxService {
       disposeObject3D(shatter.ring);
     }
     this.shatters.length = 0;
+
+    for (const arc of this.slashArcs) {
+      this.vfxGroup?.remove(arc.group);
+      disposeObject3D(arc.group);
+    }
+    this.slashArcs.length = 0;
 
     if (this.sparkLines) {
       this.vfxGroup?.remove(this.sparkLines);
@@ -240,16 +268,30 @@ export class ArenaVfxService {
         const hex = event.shieldAbsorbed
           ? ARENA_3D_CONFIG.PALETTE.SHIELD_HEX
           : this.getDamageHex(event.damageType);
+        const worldX = event.x - half;
+        const worldY = Math.max(12, event.z);
+        const worldZ = event.y - half;
         this.spawnSparkBurst(
-          event.x - half,
-          Math.max(12, event.z),
-          event.y - half,
+          worldX,
+          worldY,
+          worldZ,
           event.vx,
           event.vy,
           sparkCount,
           hex,
           event.isCrit ? 1.45 : 1.0
         );
+        if (event.isMelee ?? event.targetType === 'ENEMY') {
+          this.spawnSlashArc(
+            worldX,
+            Math.max(16, event.z),
+            worldZ,
+            event.vx,
+            event.vy,
+            hex,
+            event.isCrit || event.isKineticRam
+          );
+        }
         if (event.isKineticRam) {
           this.shakeIntensity = Math.max(this.shakeIntensity, vfx.SHAKE_RAM_IMPULSE);
         } else if (event.isCrit) {
@@ -443,10 +485,26 @@ export class ArenaVfxService {
       }
 
       record.mesh.visible = true;
-      const baseHalfWidth =
-        entity.type === 'PLAYER'
-          ? ARENA_3D_CONFIG.VFX.TRAIL_WIDTH_PLAYER * 0.5
-          : ARENA_3D_CONFIG.VFX.TRAIL_WIDTH_ENEMY * 0.5;
+      const vfxCfg = ARENA_3D_CONFIG.VFX;
+      let baseHalfWidth = vfxCfg.TRAIL_WIDTH_ENEMY * 0.5;
+      if (entity.type === 'PLAYER') {
+        const speedRatio = Math.min(1.35, speed / Math.max(1, entity.stats.maxSpeed));
+        const isBoosted =
+          entity.state === 'STRIKING' ||
+          (entity.activeGambit != null && entity.activeGambit.remainingDuration > 0);
+        const widthScale =
+          (1 + speedRatio * vfxCfg.TRAIL_SPEED_WIDTH_BOOST) *
+          (isBoosted ? vfxCfg.TRAIL_STRIKE_WIDTH_MULT : 1.0);
+        baseHalfWidth = vfxCfg.TRAIL_WIDTH_PLAYER * 0.5 * widthScale;
+        record.material.opacity = Math.min(
+          0.92,
+          isBoosted
+            ? vfxCfg.TRAIL_BOOST_OPACITY
+            : vfxCfg.TRAIL_BASE_OPACITY + Math.max(0, speedRatio - 0.5) * 0.28
+        );
+      } else {
+        record.material.opacity = vfxCfg.TRAIL_BASE_OPACITY;
+      }
 
       const positions = record.positions;
       const count = record.points.length;
@@ -525,13 +583,14 @@ export class ArenaVfxService {
     const material = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
-      opacity: 0.42,
+      opacity: ARENA_3D_CONFIG.VFX.TRAIL_BASE_OPACITY,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
 
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'vfx-trail';
     mesh.frustumCulled = false;
     return { points: [], mesh, geometry, material, positions, colorHex };
   }
@@ -635,6 +694,112 @@ export class ArenaVfxService {
 
       shatter.ring.scale.setScalar(1 + progress * 1.45);
       (shatter.ring.material as THREE.MeshBasicMaterial).opacity = alpha * 0.75;
+    }
+  }
+
+  /**
+   * Spawns a glowing dual-layer 3D crescent slash-arc aligned to impact velocity across a struck target.
+   */
+  private spawnSlashArc(
+    wx: number,
+    wy: number,
+    wz: number,
+    impactVx: number,
+    impactVy: number,
+    hex: number,
+    isHeavy: boolean
+  ): void {
+    if (!this.THREE || !this.vfxGroup) return;
+    const THREE = this.THREE;
+    const baseRadius = ARENA_3D_CONFIG.VFX.SLASH_ARC_BASE_RADIUS;
+    const speed = Math.hypot(impactVx, impactVy);
+    const dirX = speed > 1 ? impactVx / speed : 1;
+    const dirZ = speed > 1 ? impactVy / speed : 0;
+    const impactAngle = Math.atan2(dirZ, dirX);
+
+    const group = new THREE.Group();
+    group.position.set(wx, wy, wz);
+    group.rotation.order = 'YXZ';
+    group.rotation.y = -impactAngle;
+    group.rotation.x = 0.28;
+
+    const outerGeo = new THREE.RingGeometry(
+      baseRadius * 0.56,
+      baseRadius * 1.18,
+      16,
+      1,
+      -Math.PI * 0.52,
+      Math.PI * 1.04
+    );
+    outerGeo.rotateX(-Math.PI / 2);
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: hex,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    group.add(new THREE.Mesh(outerGeo, outerMat));
+
+    const innerGeo = new THREE.RingGeometry(
+      baseRadius * 0.8,
+      baseRadius * 0.98,
+      16,
+      1,
+      -Math.PI * 0.46,
+      Math.PI * 0.92
+    );
+    innerGeo.rotateX(-Math.PI / 2);
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.96,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const innerMesh = new THREE.Mesh(innerGeo, innerMat);
+    innerMesh.position.y = 0.8;
+    group.add(innerMesh);
+
+    const baseScale = isHeavy ? 1.38 : 1.0;
+    group.scale.setScalar(baseScale * 0.72);
+    this.vfxGroup.add(group);
+
+    this.slashArcs.push({
+      group,
+      outerMat,
+      innerMat,
+      dirX,
+      dirZ,
+      age: 0,
+      duration: ARENA_3D_CONFIG.VFX.SLASH_ARC_DURATION,
+      baseScale
+    });
+  }
+
+  private updateSlashArcs(dt: number): void {
+    for (let i = this.slashArcs.length - 1; i >= 0; i--) {
+      const arc = this.slashArcs[i];
+      arc.age += dt;
+      const progress = Math.min(1, arc.age / arc.duration);
+
+      if (progress >= 1) {
+        this.vfxGroup?.remove(arc.group);
+        disposeObject3D(arc.group);
+        this.slashArcs.splice(i, 1);
+        continue;
+      }
+
+      arc.group.position.x += arc.dirX * 55 * dt;
+      arc.group.position.z += arc.dirZ * 55 * dt;
+      arc.group.scale.setScalar(arc.baseScale * (0.72 + progress * 0.82));
+      arc.group.rotation.y += dt * 2.6;
+
+      const fade = Math.pow(1 - progress, 1.4);
+      arc.outerMat.opacity = fade * 0.92;
+      arc.innerMat.opacity = fade * 0.96;
     }
   }
 }

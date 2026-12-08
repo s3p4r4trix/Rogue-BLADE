@@ -57,6 +57,14 @@ export function resolveEntityVisualProfile(entity: CombatEntity): UnitVisualProf
   };
 }
 
+interface RigFpvMotionState {
+  prevVx: number;
+  prevVy: number;
+  pitchRad: number;
+  bankRad: number;
+  initialized: boolean;
+}
+
 /**
  * Factory and animator for procedural flat-shaded low-poly UnitVisualRigs.
  * Shared by ThreeArenaRendererService and DroneTurntableComponent so Workshop previews
@@ -64,12 +72,16 @@ export function resolveEntityVisualProfile(entity: CombatEntity): UnitVisualProf
  */
 @Injectable({ providedIn: 'root' })
 export class UnitMeshFactoryService {
+  private readonly fpvMotionState = new WeakMap<UnitVisualRig, RigFpvMotionState>();
+
   /**
    * Builds a complete hybrid UnitVisualRig with standardized animation and VFX anchors.
    */
   public createUnitRig(THREE: ThreeModule, profile: UnitVisualProfile): UnitVisualRig {
     const root = new THREE.Group();
     const spinGroup = new THREE.Group();
+    // Apply world-space pitch/bank (X, Z) outside local rotor spin (Y) so FPV leaning never wobbles
+    spinGroup.rotation.order = 'XZY';
     root.add(spinGroup);
 
     const visualRadius = Math.max(8, profile.radius) * ARENA_3D_CONFIG.ANIMATION.RIG_VISUAL_SCALE;
@@ -220,20 +232,75 @@ export class UnitMeshFactoryService {
     const formShape = entity.visual?.formShape;
 
     if (isDestroyed) {
+      this.fpvMotionState.delete(rig);
       rig.spinGroup.rotation.x = 0.45;
       rig.spinGroup.rotation.z = 0.55;
     } else if (isPoweredDown) {
+      this.fpvMotionState.delete(rig);
       rig.spinGroup.rotation.x = anim.POWER_DOWN_PITCH_RAD;
       rig.spinGroup.rotation.z = Math.sin(timeElapsed * 18) * (entity.state === 'STUNNED' ? 0.12 : 0.03);
     } else {
-      // Velocity pitch/bank lean into travel vector
-      const leanScale = Math.min(1, speed / anim.VELOCITY_TILT_SPEED_REF) * anim.MAX_VELOCITY_TILT_RAD;
-      const vxNorm = speed > 1 ? entity.velocity.x / speed : 0;
-      const vzNorm = speed > 1 ? entity.velocity.y / speed : 0;
-      rig.spinGroup.rotation.x = vzNorm * leanScale;
-      rig.spinGroup.rotation.z = -vxNorm * leanScale;
+      // Aggressive FPV dive-pitch into travel vector + lateral turn-banking roll (core_mechanics.md Sec 8.2)
+      const isPlayer = entity.type === 'PLAYER';
+      const isBoostedStrike =
+        isPlayer &&
+        (entity.state === 'STRIKING' ||
+          (entity.activeGambit != null && entity.activeGambit.remainingDuration > 0));
+      const maxPitch = isPlayer ? anim.MAX_VELOCITY_TILT_RAD : anim.ENEMY_MAX_TILT_RAD;
+      const pitchBoost = isBoostedStrike ? anim.STRIKE_DIVE_PITCH_BOOST : 1.0;
+      const targetPitch = Math.min(
+        maxPitch,
+        Math.min(1, speed / anim.VELOCITY_TILT_SPEED_REF) * maxPitch * pitchBoost
+      );
 
-      if (entity.type === 'PLAYER' && formShape !== 'dagger') {
+      let motion = this.fpvMotionState.get(rig);
+      if (!motion) {
+        motion = {
+          prevVx: entity.velocity.x,
+          prevVy: entity.velocity.y,
+          pitchRad: targetPitch,
+          bankRad: 0,
+          initialized: false
+        };
+        this.fpvMotionState.set(rig, motion);
+      }
+
+      const safeDt = Math.max(0.001, Math.min(0.1, deltaTime || 0.016));
+      const fx = speed > 1 ? entity.velocity.x / speed : 0;
+      const fz = speed > 1 ? entity.velocity.y / speed : 0;
+
+      let targetBank = 0;
+      if (motion.initialized && isPlayer && speed > 1) {
+        const accelX = (entity.velocity.x - motion.prevVx) / safeDt;
+        const accelZ = (entity.velocity.y - motion.prevVy) / safeDt;
+        // Right vector on XZ plane (f x up) = (-fz, fx); positive lateral accel banks right wing down
+        const lateralAccel = accelX * -fz + accelZ * fx;
+        targetBank = Math.max(
+          -anim.MAX_TURN_BANK_RAD,
+          Math.min(
+            anim.MAX_TURN_BANK_RAD,
+            (lateralAccel / anim.TURN_BANK_ACCEL_REF) * anim.MAX_TURN_BANK_RAD
+          )
+        );
+      }
+
+      if (!motion.initialized) {
+        motion.pitchRad = targetPitch;
+        motion.bankRad = targetBank;
+        motion.initialized = true;
+      } else {
+        const blendAlpha = 1 - Math.exp(-anim.FPV_TILT_LERP_SPEED * safeDt);
+        motion.pitchRad += (targetPitch - motion.pitchRad) * blendAlpha;
+        motion.bankRad += (targetBank - motion.bankRad) * blendAlpha;
+      }
+
+      motion.prevVx = entity.velocity.x;
+      motion.prevVy = entity.velocity.y;
+
+      rig.spinGroup.rotation.x = fz * motion.pitchRad + fx * motion.bankRad;
+      rig.spinGroup.rotation.z = -fx * motion.pitchRad + fz * motion.bankRad;
+
+      if (isPlayer && formShape !== 'dagger') {
         const spinRate = anim.PLAYER_BASE_SPIN_RAD_PER_SEC + speed * anim.PLAYER_SPEED_SPIN_FACTOR;
         rig.spinGroup.rotation.y += spinRate * deltaTime;
       } else {

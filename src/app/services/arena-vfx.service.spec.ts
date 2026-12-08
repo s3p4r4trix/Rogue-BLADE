@@ -100,6 +100,7 @@ describe('ArenaVfxService', () => {
     const diag1 = vfx.getDiagnostics();
     expect(diag1.activeSparks).toBeGreaterThanOrEqual(14);
     expect(diag1.activeShatters).toBe(1);
+    expect(diag1.activeSlashArcs).toBe(1);
     expect(diag1.activeTrails).toBe(1);
     expect(diag1.shakeIntensity).toBeGreaterThan(0);
     expect(Math.hypot(shake1.offsetX, shake1.offsetZ)).toBeGreaterThan(0);
@@ -107,13 +108,34 @@ describe('ArenaVfxService', () => {
     // Re-passing same events does not duplicate bursts (monotonic cursor)
     vfx.update([entity], rigs, events, 0.016, 1.02);
     expect(vfx.getDiagnostics().activeShatters).toBe(1);
+    expect(vfx.getDiagnostics().activeSlashArcs).toBe(1);
 
-    // Advancing past shatter/spark lifetimes clears transient effects and decays shake
+    // Speed-reactive thicker luminous trail during STRIKING / active Gambit
+    const normalTrailMesh = group.children.find(
+      (child) => child instanceof THREE.Mesh && child.name === 'vfx-trail'
+    ) as THREE.Mesh | undefined;
+    expect(normalTrailMesh).toBeDefined();
+    const normalOpacity = (normalTrailMesh!.material as THREE.MeshBasicMaterial).opacity;
+
+    const strikingEntity: CombatEntity = {
+      ...entity,
+      position: { x: 460, y: 420 },
+      velocity: { x: 425, y: 0 },
+      state: 'STRIKING',
+      activeGambit: { actionId: 'act_hit_and_run', remainingDuration: 1.0 }
+    };
+    factory.animateUnitRig(rig, strikingEntity, 0.016, 1.05);
+    vfx.update([strikingEntity], rigs, events, 0.016, 1.05);
+    const boostedOpacity = (normalTrailMesh!.material as THREE.MeshBasicMaterial).opacity;
+    expect(boostedOpacity).toBeGreaterThan(normalOpacity);
+
+    // Advancing past shatter/spark/slash lifetimes clears transient effects and decays shake
     for (let i = 0; i < 40; i++) {
-      vfx.update([entity], rigs, events, 0.05, 1.1 + i * 0.05);
+      vfx.update([strikingEntity], rigs, events, 0.05, 1.1 + i * 0.05);
     }
     const diag2 = vfx.getDiagnostics();
     expect(diag2.activeShatters).toBe(0);
+    expect(diag2.activeSlashArcs).toBe(0);
     expect(diag2.activeSparks).toBe(0);
     expect(diag2.shakeIntensity).toBe(0);
 

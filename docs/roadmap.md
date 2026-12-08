@@ -11,22 +11,6 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ---
 
-## Milestone 2.5: FPV Drone Agility & Strike Feel Pass (Wave 6.5)
-
-### Locked Wave 6.5 Decisions
-- **FPV Thrust-Vectoring Physics:** Raise base player engine speeds and acceleration so starter `Drifter` outpaces kiting `Scythe` drones and scales cleanly up to `Screamer`. Add a `2.2x` braking/turn-snap acceleration multiplier when steering opposes or cuts across current velocity, scaled by `weightFactor` (`~0.25s` direction snap on light `Shuriken`/`Dagger`; weighty kinetic drift preserved on heavy `Sphere`/`Neutronium`). Enemies stay unchanged unless TTK sweep flags an issue.
-- **Gambit Speed-Cap Bug Fix:** Fix `MovementPhysicsService.applyKinematics` so active Gambit `speedMult` (`1.25x` Hit & Run, `1.35x` Kinetic Ram, `1.15x` Flank/Intercept/Focus Fire) raises the velocity clamp instead of capping every non-`FLEEING` state to `1.0x maxSpeed`.
-- **High-G Whip-Turn Choreography:** Tighten post-strike deflection into snappy high-G whip-turn arcs (`~0.45s` standard / `~0.65s` Hit & Run) so drones swoop, slash, snap around, and re-engage cleanly.
-- **Full FPV Strike Juice (Zero Floating Damage Numbers):** Add aggressive `~35°` FPV dive-pitch and turn-banking roll on rigs, speed-reactive thicker luminous trails during strikes/Gambits, a glowing 3D slash-arc impact mesh across struck targets, subtle enemy hit-recoil impulse, and brief `35ms` micro hit-stop on crits/Kinetic Ram.
-
-### Wave 6.5 Checklist
-- [ ] Document FPV thrust-vectoring physics, active Gambit velocity clamping, and whip-turn orbit timings in `docs/core_mechanics.md` first (SSoT).
-- [ ] Update player engine stats (`hardware-inventory.data.ts`), `COMBAT_CONFIG`, `MovementPhysicsService` (turn-snap boost + active Gambit speed cap fix), and `BaseAIService` (tight high-G whip-turn orbit).
-- [ ] Add FPV 3D visual feedback in `UnitMeshFactoryService`, `ArenaVfxService`, and `CombatArenaComponent` (35° banking/dive-pitch, thicker strike/Gambit trails, 3D slash-arc hit mesh, enemy hit-recoil, and `35ms` crit/Kinetic Ram micro hit-stop).
-- [ ] Run Bays 1–5 / Tiers I–IV TTK playtest sweep to verify crisp pacing and distinct lightweight vs. heavy build feel; verify via `npm run check`, `npm run build`, and live `/verify`.
-
----
-
 ## Milestone 2.6: Substrata Visual Identity, Room Hubs & Chassis Rigs
 
 ### Visual References

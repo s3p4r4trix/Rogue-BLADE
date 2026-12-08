@@ -377,12 +377,12 @@ describe('BaseAIService', () => {
       expect(Math.abs(midOrbit.desiredVelocity.x)).toBeGreaterThan(20);
       expect(midOrbit.desiredVelocity.y).toBeGreaterThan(20);
 
-      // Crossing retreatDistance (150u) must hand off directly into PURSUING at full maxSpeed
+      // Crossing retreatDistance (105u) must hand off directly into PURSUING at full maxSpeed
       const finishingOrbit = createMockEntity({
         id: 'p-orbit',
         state: 'ORBITING',
-        stateTimer: 0.5,
-        position: { x: 400, y: 360 }, // 160u >= 150u
+        stateTimer: 0.3,
+        position: { x: 400, y: 315 }, // 115u >= 105u
         velocity: { x: 80, y: 150 }
       });
       const handoff = service.calculateDefaultBehavior(
@@ -392,6 +392,41 @@ describe('BaseAIService', () => {
       expect(handoff.entity.state).toBe('PURSUING');
       expect(Math.hypot(handoff.desiredVelocity.x, handoff.desiredVelocity.y)).toBeCloseTo(200, 1);
       expect(handoff.desiredVelocity.y).toBeLessThan(0);
+
+      // Wave 6.5 high-G whip-turn: near 0.45s completion bends back inward (negative outward y)
+      // and extended Hit & Run stays in ORBITING past 0.45s until 0.65s / 155u
+      const lateWhip = createMockEntity({
+        id: 'p-orbit',
+        state: 'ORBITING',
+        stateTimer: 0.38,
+        position: { x: 400, y: 270 }, // 70u < 105u
+        velocity: { x: 140, y: 40 }
+      });
+      const whipRes = service.calculateDefaultBehavior(
+        lateWhip,
+        createContext({ currentTarget: target })
+      );
+      expect(whipRes.entity.state).toBe('ORBITING');
+      expect(whipRes.desiredVelocity.y).toBeLessThan(0); // Bending back inward toward target at y=200
+
+      const extendedOrbit = createMockEntity({
+        id: 'p-orbit',
+        state: 'ORBITING',
+        postHitExtendedRetreat: true,
+        stateTimer: 0.48,
+        position: { x: 400, y: 310 }, // 110u < 155u, 0.48s < 0.65s
+        velocity: { x: 100, y: 100 }
+      });
+      const extMid = service.calculateDefaultBehavior(
+        extendedOrbit,
+        createContext({ currentTarget: target })
+      );
+      expect(extMid.entity.state).toBe('ORBITING');
+      const extDone = service.calculateDefaultBehavior(
+        { ...extendedOrbit, stateTimer: 0.64 },
+        createContext({ currentTarget: target })
+      );
+      expect(extDone.entity.state).toBe('PURSUING');
     });
 
     /**

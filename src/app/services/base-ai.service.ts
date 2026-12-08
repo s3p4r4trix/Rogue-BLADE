@@ -253,13 +253,14 @@ export class BaseAIService {
 
     let nextState = entity.state;
     let nextStateTimer = entity.stateTimer;
+    const meleeRange = entity.radius + target.radius + COMBAT_CONFIG.RANGES.MELEE_RANGE_BUFFER;
 
-    if (dist <= COMBAT_CONFIG.RANGES.MELEE_RANGE_BASE && currentSpeed >= minStrikeSpeed && hasLOS) {
+    if (dist <= meleeRange && currentSpeed >= minStrikeSpeed && hasLOS) {
       nextState = 'STRIKING';
       nextStateTimer = 0;
     } else if (
       entity.type === 'PLAYER' &&
-      dist <= COMBAT_CONFIG.RANGES.MELEE_RANGE_BASE &&
+      dist <= meleeRange &&
       currentSpeed < minStrikeSpeed
     ) {
       // Force retreat if stuck in melee range without strike momentum
@@ -324,8 +325,8 @@ export class BaseAIService {
   }
 
   /**
-   * Executes a continuous curved boom-and-zoom orbit arc and hands off directly into
-   * PURSUING on completion with zero (0,0) halt frames.
+   * Executes a tight high-G whip-turn orbit arc (~0.45s standard / ~0.65s Hit & Run) that bends
+   * back inward near completion and hands off directly into PURSUING with zero (0,0) halt frames.
    */
   private handleOrbiting(
     entity: CombatEntity,
