@@ -180,13 +180,16 @@ export class MovementPhysicsService {
     newX = Math.max(entity.radius, Math.min(COMBAT_CONFIG.ARENA_SIZE - entity.radius, newX));
     newY = Math.max(entity.radius, Math.min(COMBAT_CONFIG.ARENA_SIZE - entity.radius, newY));
 
-    // Align rotation with velocity trajectory; default to facing target coordinate if static
+    // Align rotation with velocity trajectory; preserve target-tracking rotation for SHOOTING enemies
+    // so kiting/strafing hostiles keep their 120-degree FOV cone locked on the target.
     const nextRotation =
-      finalClampedVelocity.x !== 0 || finalClampedVelocity.y !== 0
-        ? Math.atan2(finalClampedVelocity.y, finalClampedVelocity.x)
-        : desiredVelocity.x !== 0 || desiredVelocity.y !== 0
-          ? Math.atan2(desiredVelocity.y, desiredVelocity.x)
-          : entity.rotation;
+      entity.type === 'ENEMY' && entity.state === 'SHOOTING'
+        ? entity.rotation
+        : finalClampedVelocity.x !== 0 || finalClampedVelocity.y !== 0
+          ? Math.atan2(finalClampedVelocity.y, finalClampedVelocity.x)
+          : desiredVelocity.x !== 0 || desiredVelocity.y !== 0
+            ? Math.atan2(desiredVelocity.y, desiredVelocity.x)
+            : entity.rotation;
 
     return {
       ...entity,

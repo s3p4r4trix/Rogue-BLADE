@@ -131,9 +131,58 @@ describe('ShurikenStatsService & DamageMath', () => {
 
     // EMP_WARDEN base: 150 HP, 300 Shields. Tier III: 2.4x. 10 runs -> runScale 1.2.
     const enemy = service.createEnemyCombatEntity(mission, 10, { x: 400, y: 100 });
+    expect(enemy.archetype).toBe('EMP_WARDEN');
     expect(enemy.stats.maxHp).toBe(Math.floor(150 * 2.4 * 1.2));
     expect(enemy.stats.maxShields).toBe(Math.floor(300 * 2.4 * 1.2));
     expect(enemy.stats.fireCooldownSeconds).toBe(0.7);
+    expect(enemy.stats.leadAimRatio).toBe(0.55);
+  });
+
+  /**
+   * WHY: All 4 Zenith templates must populate explicit archetype tags and tier-scaled leadAimRatio
+   * (Tier I: 0.25, Tier II: 0.40, Tier III: 0.55, Tier IV: 0.70) for Archetype AI & ballistic lead-aim.
+   */
+  it('should assign archetype tags for all templates and leadAimRatio across Tiers I-IV', () => {
+    const baseMission: MissionContract = {
+      id: 'm-arch',
+      targetName: 'Test',
+      description: 'Test',
+      difficulty: 'Tier I (Low)',
+      durationSeconds: 60,
+      expectedResistance: 'Balanced Defense',
+      enemyTypeId: 'SCYTHE_DRONE',
+      potentialLoot: { polymerMin: 10, polymerMax: 10, scrapMin: 10, scrapMax: 10, creditsBonus: 10 }
+    };
+
+    expect(service.createEnemyCombatEntity(baseMission, 0, { x: 0, y: 0 }, 'SCYTHE_DRONE').archetype).toBe(
+      'SCYTHE_DRONE'
+    );
+    expect(service.createEnemyCombatEntity(baseMission, 0, { x: 0, y: 0 }, 'GUARDIAN_UNIT').archetype).toBe(
+      'GUARDIAN_UNIT'
+    );
+    expect(service.createEnemyCombatEntity(baseMission, 0, { x: 0, y: 0 }, 'PHALANX_TANK').archetype).toBe(
+      'PHALANX_TANK'
+    );
+    expect(service.createEnemyCombatEntity(baseMission, 0, { x: 0, y: 0 }, 'EMP_WARDEN').archetype).toBe(
+      'EMP_WARDEN'
+    );
+
+    expect(
+      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier I (Low)' }, 0, { x: 0, y: 0 })
+        .stats.leadAimRatio
+    ).toBe(0.25);
+    expect(
+      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier II (Moderate)' }, 0, { x: 0, y: 0 })
+        .stats.leadAimRatio
+    ).toBe(0.4);
+    expect(
+      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier III (High)' }, 0, { x: 0, y: 0 })
+        .stats.leadAimRatio
+    ).toBe(0.55);
+    expect(
+      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier IV (Extreme)' }, 0, { x: 0, y: 0 })
+        .stats.leadAimRatio
+    ).toBe(0.7);
   });
 
   /**

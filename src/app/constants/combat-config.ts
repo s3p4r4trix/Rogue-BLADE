@@ -15,6 +15,7 @@ export interface TierScalingConfig {
   hpMult: number;
   shieldMult: number;
   fireRateSeconds: number;
+  leadAimRatio: number;
 }
 
 /**
@@ -43,15 +44,13 @@ export const COMBAT_CONFIG = {
     EXTENDED_RETREAT_DISTANCE: 220,
     STRIKE_HIT_THRESHOLD: 10,
     DEFAULT_ORBIT_RADIUS: 130,
-    FLANK_OFFSET_DISTANCE: 100
+    FLANK_OFFSET_DISTANCE: 100,
+    COVER_ARRIVAL_RADIUS: 12
   },
 
   /** Physics and Navigation Thresholds. */
   PHYSICS: {
     MIN_STRIKE_SPEED_RATIO: 0.4,
-    BASE_FEELER_LENGTH: 40,
-    SPEED_LOOKAHEAD_FACTOR: 0.5,
-    MAX_AVOIDANCE_FORCE: 250,
     POST_STRIKE_FRICTION_MULT: 0.8,
     MAX_MOMENTUM_MULTIPLIER: 5.0,
     EMP_GROUNDING_DURATION: 3.0,
@@ -65,6 +64,7 @@ export const COMBAT_CONFIG = {
     ESCAPE_TIMEOUT: 0.5,
     PROJECTILE_SPEED: 300,
     PROJECTILE_RADIUS: 3,
+    LEAD_AIM_MAX_SECONDS: 1.2,
     STEALTH_RANGE_PENALTY_PER_POINT: 3,
     MIN_DETECTION_RANGE: 80,
     MAX_EVASION_CAP: 0.75,
@@ -77,6 +77,89 @@ export const COMBAT_CONFIG = {
     UNPOWERED_BLADE_DAMAGE_MULT: 0.5,
     OVERDRIVE_STEP_SECONDS: 10,
     OVERDRIVE_DAMAGE_STEP: 0.25
+  },
+
+  /** 16-Direction Context Steering parameters (core_mechanics.md Section 8.4). */
+  CONTEXT_STEERING: {
+    DIRECTIONS: 16,
+    LOOKAHEAD_BASE: 48,
+    LOOKAHEAD_SPEED_FACTOR: 0.45,
+    OBSTACLE_CLEARANCE_MARGIN: 2,
+    OBSTACLE_DANGER_WEIGHT: 1.0,
+    NEIGHBOR_DANGER_BLEED: 0.45,
+    WALL_DANGER_MARGIN: 48,
+    WALL_DANGER_WEIGHT: 0.95,
+    ALLY_SEPARATION_PADDING: 56,
+    ALLY_SEPARATION_DANGER_WEIGHT: 0.9,
+    ALLY_SEPARATION_INTEREST_WEIGHT: 0.45,
+    MOMENTUM_CONTINUITY_WEIGHT: 0.15,
+    SYMMETRY_TIEBREAK_WEIGHT: 0.03
+  },
+
+  /** Base AI fluid movement parameters (core_mechanics.md Section 8.3). */
+  BASE_AI_MOVEMENT: {
+    ORBIT_OUTWARD_START: 0.8,
+    ORBIT_OUTWARD_END: 0.15,
+    ORBIT_TANGENT_WEIGHT: 0.85,
+    PURSUIT_STRAIGHTEN_DISTANCE: 90,
+    PURSUIT_CURVE_FULL_DISTANCE: 260,
+    PURSUIT_CURVE_MAX_BLEND: 0.42,
+    PURSUIT_TANGENT_LOCK_THRESHOLD: 0.15,
+    PATROL_SWEEP_RADIUS: 190,
+    PATROL_ARRIVAL_RADIUS: 20,
+    PATROL_WAYPOINT_SLOTS: 5,
+    PATROL_STEP_SLOTS: 2
+  },
+
+  /** Zenith enemy archetype movement parameters (core_mechanics.md Section 8.10). */
+  ARCHETYPE_AI: {
+    SCYTHE_DRONE: {
+      preferredRangeMin: 210,
+      preferredRangeMax: 300,
+      kiteSpeedMult: 0.95,
+      strafeSpeedMult: 0.85,
+      advanceSpeedMult: 0.7,
+      kiteRadialWeight: 0.85,
+      kiteTangentWeight: 0.55,
+      advanceRadialWeight: 0.55,
+      advanceTangentWeight: 0.75,
+      strafeFlipPeriod: 2.6
+    },
+    GUARDIAN_UNIT: {
+      preferredRangeMin: 190,
+      preferredRangeMax: 290,
+      strafeSpeedMult: 0.65,
+      coverAnchorWeight: 0.45,
+      coverAnchorMinDist: 35,
+      radialAdjustWeight: 0.45,
+      strafeFlipPeriod: 3.4
+    },
+    PHALANX_TANK: {
+      preferredRangeMin: 110,
+      preferredRangeMax: 175,
+      advanceSpeedMult: 0.65,
+      screenSpeedMult: 0.7,
+      holdSwaySpeedMult: 0.25,
+      soloStrafeSpeedMult: 0.3,
+      screenOffsetDistance: 95,
+      screenMaxFraction: 0.55,
+      screenStationTolerance: 20
+    },
+    EMP_WARDEN: {
+      pulseRangeMin: 95,
+      pulseRangeMax: 135,
+      cooldownRangeMin: 155,
+      cooldownRangeMax: 215,
+      pulseChargeWindow: 1.2,
+      weaveSpeedMult: 0.8,
+      weaveFrequency: 2.4,
+      weaveRadialAmp: 0.35,
+      approachRadialWeight: 0.8,
+      approachTangentWeight: 0.6,
+      backoffRadialWeight: 0.7,
+      backoffTangentWeight: 0.7,
+      defaultAoeRadius: 150
+    }
   },
 
   /** Damage Effectiveness Matrix against Armor Types. */
@@ -128,10 +211,10 @@ export const COMBAT_CONFIG = {
 
   /** Tier scaling configuration for enemy archetypes (core_mechanics.md Section 6.3). */
   TIER_SCALING: {
-    'Tier I (Low)': { hpMult: 1.0, shieldMult: 1.0, fireRateSeconds: 2.0 },
-    'Tier II (Moderate)': { hpMult: 1.6, shieldMult: 1.6, fireRateSeconds: 1.3 },
-    'Tier III (High)': { hpMult: 2.4, shieldMult: 2.4, fireRateSeconds: 0.7 },
-    'Tier IV (Extreme)': { hpMult: 3.2, shieldMult: 3.2, fireRateSeconds: 0.5 }
+    'Tier I (Low)': { hpMult: 1.0, shieldMult: 1.0, fireRateSeconds: 2.0, leadAimRatio: 0.25 },
+    'Tier II (Moderate)': { hpMult: 1.6, shieldMult: 1.6, fireRateSeconds: 1.3, leadAimRatio: 0.4 },
+    'Tier III (High)': { hpMult: 2.4, shieldMult: 2.4, fireRateSeconds: 0.7, leadAimRatio: 0.55 },
+    'Tier IV (Extreme)': { hpMult: 3.2, shieldMult: 3.2, fireRateSeconds: 0.5, leadAimRatio: 0.7 }
   } as Record<MissionDifficulty, TierScalingConfig>,
 
   RUN_SCALE_STEP: 0.02,

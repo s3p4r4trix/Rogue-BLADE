@@ -25,6 +25,18 @@ export interface AABB {
 
 export type DamageType = 'KINETIC' | 'SLASHING' | 'ENERGY' | 'EMP';
 export type ArmorType = 'UNARMORED' | 'HEAVY_ARMOR' | 'ENERGY_SHIELD';
+export type EnemyArchetype = 'SCYTHE_DRONE' | 'GUARDIAN_UNIT' | 'PHALANX_TANK' | 'EMP_WARDEN';
+
+/**
+ * Evaluates 16-direction Context Steering scores for transparent deterministic testing.
+ */
+export interface ContextSteeringMap {
+  directions: readonly Vector2D[];
+  interest: number[];
+  danger: number[];
+  scores: number[];
+  selectedDirection: Vector2D;
+}
 
 /**
  * Possible AI states for the entity state machine.
@@ -143,11 +155,12 @@ export interface CombatEntity {
     aoeRadius?: number;
     pulseCooldownSeconds?: number;
     fireCooldownSeconds?: number;
+    leadAimRatio?: number;
   };
 
   // AI / Logic
   state: AIState;
-  archetype?: string;
+  archetype?: EnemyArchetype;
   squadRole?: SquadRole;
   masterId?: string;
   iffAccuracy?: number;

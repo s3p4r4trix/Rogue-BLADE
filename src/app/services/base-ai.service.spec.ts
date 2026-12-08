@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { COMBAT_CONFIG } from '../constants/combat-config';
 import { BehaviorContext, CombatEntity } from '../models/combat-model';
+import { calculatePredictiveAimDirection } from '../utils/navigation.utils';
 import { BaseAIService } from './base-ai.service';
 import { CombatStore } from './combat-store';
 import { SensorService } from './sensor.service';
@@ -9,6 +11,28 @@ describe('BaseAIService', () => {
   let service: BaseAIService;
   let sensorServiceMock: any;
   let combatStoreMock: any;
+
+  const createContext = (overrides: Partial<BehaviorContext> = {}): BehaviorContext =>
+    ({
+      entities: [],
+      obstacles: [],
+      projectiles: [],
+      pulses: [],
+      deltaTime: 0.016,
+      timeElapsed: 0,
+      overdriveStartSeconds: 60,
+      isFinished: false,
+      success: false,
+      logs: [],
+      isPaused: false,
+      simulationSpeed: 1,
+      currentWave: 1,
+      totalWaves: 1,
+      waveTransitionTimer: 0,
+      wavesCleared: 0,
+      currentTarget: null,
+      ...overrides
+    }) as BehaviorContext;
 
   const createMockEntity = (overrides: Partial<CombatEntity> = {}): CombatEntity => ({
     id: 'test-id',
@@ -73,6 +97,10 @@ describe('BaseAIService', () => {
     });
 
     service = TestBed.inject(BaseAIService);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   /**
@@ -321,6 +349,320 @@ describe('BaseAIService', () => {
           expect(res.desiredVelocity).toEqual({ x: 0, y: 0 });
         }
       }
+    });
+  });
+
+  describe('Wave 5.5 Fluid Base AI Movement', () => {
+    /**
+     * WHY: Curved ORBITING must combine outward and tangential vectors at full speed, and transitioning
+     * from ORBITING -> PURSUING must immediately emit pursuit velocity with zero (0,0) halt frame.
+     */
+    it('should execute curved ORBITING arc and transition seamlessly to PURSUING without (0,0) halt', () => {
+      sensorServiceMock.checkLineOfSight.mockReturnValue(true);
+      const target = createMockEntity({ id: 'e1', type: 'ENEMY', position: { x: 400, y: 200 } });
+      const orbiting = createMockEntity({
+        id: 'p-orbit',
+        state: 'ORBITING',
+        stateTimer: 0.2,
+        position: { x: 400, y: 260 },
+        velocity: { x: 100, y: 120 }
+      });
+
+      const midOrbit = service.calculateDefaultBehavior(
+        orbiting,
+        createContext({ currentTarget: target })
+      );
+      expect(midOrbit.entity.state).toBe('ORBITING');
+      expect(Math.hypot(midOrbit.desiredVelocity.x, midOrbit.desiredVelocity.y)).toBeCloseTo(200, 1);
+      expect(Math.abs(midOrbit.desiredVelocity.x)).toBeGreaterThan(20);
+      expect(midOrbit.desiredVelocity.y).toBeGreaterThan(20);
+
+      // Crossing retreatDistance (150u) must hand off directly into PURSUING at full maxSpeed
+      const finishingOrbit = createMockEntity({
+        id: 'p-orbit',
+        state: 'ORBITING',
+        stateTimer: 0.5,
+        position: { x: 400, y: 360 }, // 160u >= 150u
+        velocity: { x: 80, y: 150 }
+      });
+      const handoff = service.calculateDefaultBehavior(
+        finishingOrbit,
+        createContext({ currentTarget: target })
+      );
+      expect(handoff.entity.state).toBe('PURSUING');
+      expect(Math.hypot(handoff.desiredVelocity.x, handoff.desiredVelocity.y)).toBeCloseTo(200, 1);
+      expect(handoff.desiredVelocity.y).toBeLessThan(0);
+    });
+
+    /**
+     * WHY: Long-range PURSUING curves into a flanking approach (>= 200u) and straightens onto the
+     * direct strike line inside 90u so drones hit targets cleanly.
+     */
+    it('should curve PURSUING at long range and straighten within 90u', () => {
+      sensorServiceMock.checkLineOfSight.mockReturnValue(true);
+      const target = createMockEntity({ id: 'e1', type: 'ENEMY', position: { x: 400, y: 100 } });
+
+      const farDrone = createMockEntity({
+        id: 'p-curve',
+        state: 'PURSUING',
+        position: { x: 400, y: 400 } // 300u away
+      });
+      const farResult = service.calculateDefaultBehavior(
+        farDrone,
+        createContext({ currentTarget: target })
+      );
+      expect(Math.abs(farResult.desiredVelocity.x)).toBeGreaterThan(30);
+      expect(farResult.desiredVelocity.y).toBeLessThan(-100);
+
+      const closeDrone = createMockEntity({
+        id: 'p-curve',
+        state: 'PURSUING',
+        position: { x: 400, y: 175 } // 75u away <= 90u
+      });
+      const closeResult = service.calculateDefaultBehavior(
+        closeDrone,
+        createContext({ currentTarget: target })
+      );
+      expect(closeResult.desiredVelocity.x).toBeCloseTo(0, 4);
+      expect(closeResult.desiredVelocity.y).toBeCloseTo(-200, 3);
+    });
+
+    /**
+     * WHY: PATROLLING must sweep deterministically around the arena center without Math.random()
+     * and skip waypoints overlapping obstacles.
+     */
+    it('should patrol deterministically around arena center and skip obstacle-blocked slots', () => {
+      const randomSpy = vi.spyOn(Math, 'random');
+      const drone = createMockEntity({ id: 'patrol-1', state: 'PATROLLING', position: { x: 400, y: 700 } });
+      const res1 = service.calculateDefaultBehavior(drone, createContext());
+      const res2 = service.calculateDefaultBehavior(drone, createContext());
+
+      expect(randomSpy).not.toHaveBeenCalled();
+      expect(res1.entity.waypoint).toEqual(res2.entity.waypoint);
+      const distFromCenter = Math.hypot(
+        res1.entity.waypoint!.x - COMBAT_CONFIG.ARENA_SIZE / 2,
+        res1.entity.waypoint!.y - COMBAT_CONFIG.ARENA_SIZE / 2
+      );
+      expect(distFromCenter).toBeCloseTo(COMBAT_CONFIG.BASE_AI_MOVEMENT.PATROL_SWEEP_RADIUS, 1);
+
+      // Block the chosen slot and verify it picks an unobstructed alternate slot
+      const blockedWp = res1.entity.waypoint!;
+      const obstacle = {
+        id: 'obs-wp',
+        x: blockedWp.x - 40,
+        y: blockedWp.y - 40,
+        width: 80,
+        height: 80,
+        zHeight: 50
+      };
+      const resAvoid = service.calculateDefaultBehavior(
+        drone,
+        createContext({ obstacles: [obstacle] })
+      );
+      expect(resAvoid.entity.waypoint).not.toEqual(blockedWp);
+    });
+  });
+
+  describe('Wave 5.5 Zenith Archetype AI & Predictive Lead-Aim', () => {
+    /**
+     * WHY: Each of the 4 Zenith archetypes must exhibit distinct spatial positioning while SHOOTING:
+     * Scythe kites/strafes, Guardian anchors to LOS-preserving cover corners, Phalanx screens allies,
+     * and EMP Warden weaves at standoff then dives to pulse range when charged.
+     */
+    it('should drive distinct movement roles for Scythe, Guardian, Phalanx, and EMP Warden', () => {
+      const player = createMockEntity({
+        id: 'p1',
+        type: 'PLAYER',
+        position: { x: 400, y: 500 },
+        velocity: { x: 0, y: 0 }
+      });
+
+      // 1. SCYTHE_DRONE: kites away when inside 210u, strafes laterally inside [210, 300]u
+      const scytheClose = createMockEntity({
+        id: 'e-scythe',
+        type: 'ENEMY',
+        archetype: 'SCYTHE_DRONE',
+        state: 'SHOOTING',
+        position: { x: 400, y: 380 } // 120u < 210u
+      });
+      const scytheKite = service.calculateDefaultBehavior(
+        scytheClose,
+        createContext({
+          currentTarget: player,
+          timeElapsed: 0.5,
+          entities: [scytheClose, player]
+        })
+      );
+      expect(scytheKite.desiredVelocity.y).toBeLessThan(0); // Moves away from y=500
+
+      // 2. GUARDIAN_UNIT: biases strafe toward LOS-preserving obstacle corner
+      sensorServiceMock.checkLineOfSight.mockReturnValue(true);
+      const guardian = createMockEntity({
+        id: 'e-guardian',
+        type: 'ENEMY',
+        archetype: 'GUARDIAN_UNIT',
+        state: 'SHOOTING',
+        position: { x: 400, y: 250 }
+      });
+      const coverBox = { id: 'c1', x: 520, y: 220, width: 60, height: 60, zHeight: 50 };
+      const guardianNoObs = service.calculateDefaultBehavior(
+        guardian,
+        createContext({
+          currentTarget: player,
+          timeElapsed: 0.5,
+          entities: [guardian, player]
+        })
+      );
+      const guardianWithObs = service.calculateDefaultBehavior(
+        guardian,
+        createContext({
+          currentTarget: player,
+          timeElapsed: 0.5,
+          obstacles: [coverBox],
+          entities: [guardian, player]
+        })
+      );
+      expect(guardianWithObs.desiredVelocity.x).not.toBeCloseTo(guardianNoObs.desiredVelocity.x, 1);
+
+      // 3. PHALANX_TANK: screens ahead of allies toward target, or advances when solo at > 175u
+      const allyScythe = createMockEntity({
+        id: 'e-ally',
+        type: 'ENEMY',
+        archetype: 'SCYTHE_DRONE',
+        position: { x: 400, y: 150 }
+      });
+      const phalanxBehind = createMockEntity({
+        id: 'e-phalanx',
+        type: 'ENEMY',
+        archetype: 'PHALANX_TANK',
+        state: 'SHOOTING',
+        position: { x: 400, y: 90 }
+      });
+      const phalanxScreen = service.calculateDefaultBehavior(
+        phalanxBehind,
+        createContext({
+          currentTarget: player,
+          timeElapsed: 0.5,
+          entities: [phalanxBehind, allyScythe, player]
+        })
+      );
+      expect(phalanxScreen.desiredVelocity.y).toBeGreaterThan(0); // Advances past ally toward player
+
+      // 4. EMP_WARDEN: stays in standoff during cooldown, dives when charging, pulses only in aoeRadius
+      const wardenCooldown = createMockEntity({
+        id: 'e-warden',
+        type: 'ENEMY',
+        archetype: 'EMP_WARDEN',
+        state: 'SHOOTING',
+        position: { x: 400, y: 310 }, // 190u away: inside cooldown standoff [155, 215]u
+        retaliationTimer: 0.5,
+        stats: { ...createMockEntity().stats, aoeRadius: 150, pulseCooldownSeconds: 4.0 }
+      });
+      const wardenStandOff = service.calculateDefaultBehavior(
+        wardenCooldown,
+        createContext({
+          currentTarget: player,
+          timeElapsed: 0.5,
+          entities: [wardenCooldown, player]
+        })
+      );
+      expect(Math.abs(wardenStandOff.desiredVelocity.x)).toBeGreaterThan(50);
+
+      const wardenCharging = { ...wardenCooldown, retaliationTimer: 3.5 }; // 0.5s until pulse <= 1.2s
+      const wardenDive = service.calculateDefaultBehavior(
+        wardenCharging,
+        createContext({
+          currentTarget: player,
+          timeElapsed: 0.5,
+          entities: [wardenCharging, player]
+        })
+      );
+      expect(wardenDive.desiredVelocity.y).toBeGreaterThan(40); // Dives toward player at y=500
+
+      // Ready to pulse at 190u (> 150u aoeRadius) must NOT trigger pulse
+      const wardenOutOfRange = { ...wardenCooldown, retaliationTimer: 4.1 };
+      const noPulseRes = service.calculateDefaultBehavior(
+        wardenOutOfRange,
+        createContext({
+          currentTarget: player,
+          entities: [wardenOutOfRange, player]
+        })
+      );
+      expect(noPulseRes.entity.pulseTriggered).toBeFalsy();
+
+      // Ready to pulse at 120u (<= 150u aoeRadius) triggers pulse
+      const wardenInRange = { ...wardenOutOfRange, position: { x: 400, y: 380 } };
+      const pulseRes = service.calculateDefaultBehavior(
+        wardenInRange,
+        createContext({
+          currentTarget: player,
+          entities: [wardenInRange, player]
+        })
+      );
+      expect(pulseRes.entity.pulseTriggered).toBe(true);
+    });
+
+    /**
+     * WHY: Predictive lead-aim must scale monotonically across Tiers I-IV (0.25, 0.40, 0.55, 0.70),
+     * match the quadratic intercept formula, and produce 0 angular offset for stationary targets.
+     */
+    it('should scale predictive lead-aim monotonically across Tiers I-IV and aim directly at stationary targets', () => {
+      const shooterPos = { x: 400, y: 100 };
+      const targetPos = { x: 400, y: 400 };
+      const movingVel = { x: 200, y: 0 };
+
+      const ratios = [0.25, 0.4, 0.55, 0.7];
+      const aimXValues = ratios.map((ratio) => {
+        const shooter = createMockEntity({
+          id: `e-tier-${ratio}`,
+          type: 'ENEMY',
+          archetype: 'GUARDIAN_UNIT',
+          state: 'SHOOTING',
+          position: shooterPos,
+          retaliationTimer: 3.0,
+          stats: { ...createMockEntity().stats, leadAimRatio: ratio }
+        });
+        const movingTarget = createMockEntity({
+          id: 'p-move',
+          type: 'PLAYER',
+          position: targetPos,
+          velocity: movingVel
+        });
+        const res = service.calculateDefaultBehavior(
+          shooter,
+          createContext({
+            currentTarget: movingTarget,
+            entities: [shooter, movingTarget]
+          })
+        );
+        const projVel = res.spawnedProjectiles![0].velocity;
+        const expectedDir = calculatePredictiveAimDirection(
+          shooterPos,
+          targetPos,
+          movingVel,
+          COMBAT_CONFIG.PHYSICS.PROJECTILE_SPEED,
+          ratio
+        );
+        expect(projVel.x / COMBAT_CONFIG.PHYSICS.PROJECTILE_SPEED).toBeCloseTo(expectedDir.x, 5);
+        expect(projVel.y / COMBAT_CONFIG.PHYSICS.PROJECTILE_SPEED).toBeCloseTo(expectedDir.y, 5);
+        return projVel.x;
+      });
+
+      expect(aimXValues[0]).toBeGreaterThan(0);
+      expect(aimXValues[1]).toBeGreaterThan(aimXValues[0]);
+      expect(aimXValues[2]).toBeGreaterThan(aimXValues[1]);
+      expect(aimXValues[3]).toBeGreaterThan(aimXValues[2]);
+
+      // Stationary target produces zero horizontal lead offset
+      const stationaryDir = calculatePredictiveAimDirection(
+        shooterPos,
+        targetPos,
+        { x: 0, y: 0 },
+        COMBAT_CONFIG.PHYSICS.PROJECTILE_SPEED,
+        0.7
+      );
+      expect(stationaryDir.x).toBeCloseTo(0, 5);
+      expect(stationaryDir.y).toBeCloseTo(1, 5);
     });
   });
 });

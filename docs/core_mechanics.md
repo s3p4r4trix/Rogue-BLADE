@@ -239,10 +239,10 @@ Missions are categorized into Tiers, each applying a multiplier to contract loot
 Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCYTHE_DRONE`, `GUARDIAN_UNIT`, `PHALANX_TANK`, `EMP_WARDEN`) so enemy archetypes preserve their armor/shield identities across tiers:
 
 *   **Tier Multipliers (`TIER_SCALING`):**
-    *   **Tier I (Low):** `hpMult = 1.0`, `shieldMult = 1.0`, `fireRateSeconds = 2.0`
-    *   **Tier II (Moderate):** `hpMult = 1.6`, `shieldMult = 1.6`, `fireRateSeconds = 1.3`
-    *   **Tier III (High):** `hpMult = 2.4`, `shieldMult = 2.4`, `fireRateSeconds = 0.7`
-    *   **Tier IV (Extreme):** `hpMult = 3.2`, `shieldMult = 3.2`, `fireRateSeconds = 0.5`
+    *   **Tier I (Low):** `hpMult = 1.0`, `shieldMult = 1.0`, `fireRateSeconds = 2.0`, `leadAimRatio = 0.25` (25%)
+    *   **Tier II (Moderate):** `hpMult = 1.6`, `shieldMult = 1.6`, `fireRateSeconds = 1.3`, `leadAimRatio = 0.40` (40%)
+    *   **Tier III (High):** `hpMult = 2.4`, `shieldMult = 2.4`, `fireRateSeconds = 0.7`, `leadAimRatio = 0.55` (55%)
+    *   **Tier IV (Extreme):** `hpMult = 3.2`, `shieldMult = 3.2`, `fireRateSeconds = 0.5`, `leadAimRatio = 0.70` (70%)
 *   **Run Progression Scale:** `runScale = min(1.5, 1.0 + (successfulRuns * 0.02))`
 *   **Final Enemy Vitals:**
     *   `finalMaxHp = floor(template.stats.maxHp * tier.hpMult * runScale)`
@@ -332,7 +332,7 @@ Actions override Base AI steering or grant defensive status effects upon activat
 | `act_hit_and_run` | Execute: Hit & Run | 8 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit retreat (`220u` / `1.4s`). |
 | `act_kinetic_ram` | Execute: Kinetic Ram | 30 | 1.8s | 4.0s | Charges directly at target at `1.35x` maxSpeed and enters `STRIKING` when in melee range. |
 | `act_flank_maneuver` | Execute: Flank Maneuver | 15 | 1.5s | 3.5s | Steers at `1.15x` maxSpeed to a point `100u` behind target's facing vector (clamped to arena). |
-| `act_take_cover` | Execute: Take Cover | 10 | 2.0s | 4.0s | Finds nearest AABB obstacle and moves at `1.10x` maxSpeed to an offset corner breaking target LOS. |
+| `act_take_cover` | Execute: Take Cover | 10 | 2.0s | 4.0s | Finds nearest AABB obstacle and moves at `1.10x` maxSpeed to an offset corner breaking target LOS; holds position (`desiredVelocity = {0, 0}`) once within `COVER_ARRIVAL_RADIUS = 12` to prevent overshoot oscillation. |
 | `act_evasive_orbit` | Execute: Evasive Orbit | 8 | 1.8s | 3.0s | Orbits target at `~130u` radius with sinusoidal weave and grants `+0.25` evasion bonus (max `0.75`). |
 | `act_intercept_target` | Execute: Intercept | 6 | 1.5s | 2.5s | Steers at `1.15x` maxSpeed toward predicted target trajectory (`pos + vel * clamp(dist / maxSpeed, 0.1, 1.0)`). |
 | `act_shield_flare` | Execute: Shield Flare | 40 | 1.5s | 6.0s | Grants `1.5s` `damageImmunityTimer` (blocks all incoming damage and EMP stun) while Base AI steers normally. |
@@ -365,41 +365,59 @@ Entities must be rendered in the correct visual order. Entities "further back" (
 
 ### 8.3 AI Movement Behaviors
 
-All movement uses smooth acceleration toward a target velocity. The acceleration factor prevents instant direction changes, creating inertia.
+All movement uses smooth acceleration toward a target velocity. The acceleration factor prevents instant direction changes and creates inertia. Normal movement is deterministic (zero unseeded RNG; only `chaosTimer > 0` Chaos Mode applies angular jitter).
 
-**Obstacle Avoidance (Dynamic Feeler Length & Slide):** Vision (finding targets) and Navigation (not hitting walls) are strictly separated. Both drones and enemies utilize a dynamic "feeler" system projected ahead of their current rotation to handle purely physical obstacle avoidance.
-*   **Dynamic Length:** feelerLength = 40 + (currentSpeed \* 0.5). (BASE\_FEELER\_LENGTH = 40, SPEED\_LOOKAHEAD\_FACTOR = 0.5).
-*   **Wall-Sliding:** Instead of bouncing off walls, the AI uses vector projection to slide parallel to the obstacle surface (see 8.4 Collision Detection for math).
+**Ownership Boundary (Base AI vs. Gambits):** Base AI owns fluid spatial movement (curved approach/retreat arcs, center-biased patrol sweeps, obstacle carving, and squad separation via `SteeringService`). Reactive tactics (`act_evasive_orbit`, `act_take_cover`, `act_flank_maneuver`, `act_shield_flare`, and `act_focus_master_target`) remain strictly owned by sensor-gated Gambits in `RoutineService`.
 
-**Pursuit (Base AI `PURSUING`):** Moves toward a visible target entity (using Corner Navigation if an obstacle blocks LOS). Requires active sensor lock.
+**Deterministic Entity Handedness:** Each entity derives a stable sign `handedness = getEntityHandedness(entity.id) ∈ {+1, -1}` from a deterministic char-code hash of `entity.id`. Handedness governs default orbit/pursuit curve direction and Context Steering symmetry tie-breaking.
+
+**Obstacle Avoidance (16-Direction Context Steering):** Vision (finding targets) and Navigation (avoiding walls, cover, and allies) are separated. `SteeringService` evaluates a 16-direction Interest vs. Danger map every tick (see Section 8.4).
+
+**Curved Pursuit (Base AI `PURSUING`):** Moves toward a visible target entity (using Corner Navigation if an obstacle blocks LOS). Requires active sensor lock. When `entity.type === 'PLAYER'` and LOS is clear, `PURSUING` blends a tangential curve vector $\hat{\mathbf{t}}$ (preserving the current velocity's tangent side when $|\hat{\mathbf{v}} \cdot \hat{\mathbf{t}}| > 0.15$, otherwise `handedness`) with `curveFactor`:
+*   `PURSUIT_STRAIGHTEN_DISTANCE = 90`, `PURSUIT_CURVE_FULL_DISTANCE = 260`, `PURSUIT_CURVE_MAX_BLEND = 0.42`.
+*   `curveFactor = clamp((dist - 90) / (260 - 90), 0, 1) * 0.42`.
+*   The drone curves into a flanking approach at long range (`>= 260` units) and straightens onto the direct strike line inside `90` units.
 
 **Fighting (Combat Engagement):** Triggered when in `meleeRange`, at strike velocity (`>= 40%` topSpeed), and with clear LOS.
 
-**Patrol (Idle Navigation):** When no target is known or seen, the unit moves at 100% `topSpeed` between random waypoints within the arena to scan for threats.
+**Center-Biased Patrol (Idle Navigation):** When no target is known, the unit sweeps a deterministic 5-point star around the arena center `(ARENA_SIZE / 2, ARENA_SIZE / 2)` at `PATROL_SWEEP_RADIUS = 190` (`PATROL_WAYPOINT_SLOTS = 5`, `PATROL_STEP_SLOTS = 2`, step angle `4π/5`). Initial slot derives from `getEntityPhaseIndex(entity.id, 5)`. Upon arriving within `PATROL_ARRIVAL_RADIUS = 20`, the unit advances by `handedness * PATROL_STEP_SLOTS`, skipping any slot inside an obstacle plus entity radius padding.
 
-**Retreat & Regroup (Post-Strike `ORBITING`):** Calculates a vector to guide the fly-by away from the target entity. The drone maintains this retreat until at least `150` units away (`220` units extended) or `1.0s` (`1.4s` extended) has elapsed to rebuild strike momentum.
+**Curved Boom-and-Zoom Orbit (Post-Strike `ORBITING`):** Guides a continuous tangential fly-by away from the target at full `topSpeed` until `dist >= 150` (`220` extended) or `stateTimer >= 1.0s` (`1.4s` extended):
+*   `progress = clamp(nextStateTimer / retreatDuration, 0, 1)`.
+*   `outwardWeight = lerp(ORBIT_OUTWARD_START, ORBIT_OUTWARD_END, progress)` where `ORBIT_OUTWARD_START = 0.80`, `ORBIT_OUTWARD_END = 0.15`, and `ORBIT_TANGENT_WEIGHT = 0.85`.
+*   `orbitDir = normalize(outwardDir * outwardWeight + tangentDir * 0.85)`.
+*   When the retreat distance or duration threshold is reached, `ORBITING` transitions immediately to `PURSUING` and delegates to the pursuit handler on the same tick with zero `{0, 0}` halt frame.
 
-**Flee / Retreat (Milestone 2 `FLEEING`):** Calculates the vector directly away from the nearest enemy toward the furthest arena boundary.
+**Flee / Retreat (Milestone 2 `FLEEING`):** Calculates the vector directly away from the nearest enemy centroid toward the furthest arena boundary.
 
-### 8.4 Collision Detection
+### 8.4 Collision Detection & 16-Direction Context Steering
 
 **Circle vs. AABB (Entity vs. Obstacle):** Entities are modeled as circles. Obstacles are Axis-Aligned Bounding Boxes (AABB).
 
 *   **Multi-pass Resolution:** Collision checks run for 2 iterations per frame to handle corner cases and multi-object intersections.
-*   **Velocity Damping:** Upon impact, the velocity component perpendicular to the surface is dampened: vx/vy \*= -0.2 to prevent clipping and add "bounce".
+*   **Velocity Damping:** Upon impact, the velocity component perpendicular to the surface is dampened: `vx/vy *= -0.2` to prevent clipping and add "bounce".
 
 **Circle vs. Circle (Entity vs. Entity):** Drones and enemies resolve physical overlap to prevent stacking.
 
-*   **Separation:** Entities push each other apart by overlap / 2.
+*   **Separation:** Entities push each other apart by `overlap / 2`.
 *   **Mutual Impulse:** Contact triggers a small velocity boost away from the point of impact.
-*   **Combat Trigger:** If a PLAYER vs ENEMY collision occurs, the engine evaluates if it is a full Strike (STRIKING state) or a Glancing Blow (see Section 5.3).
+*   **Combat Trigger:** If a PLAYER vs ENEMY collision occurs, the engine evaluates if it is a full Strike (`STRIKING` state) or a Glancing Blow (see Section 5.3).
 
-**Obstacle Avoidance (Dynamic Wall-Sliding Math):** AI entities project 5 feeler rays to steer around cover fluidly without losing momentum.
-*   **5-Feeler Layout:** Front (0° at length L), Diag Left/Right (±45° at length L\*0.75), Side Left/Right (±90° at length L\*0.5).
-*   **Intersection & Normal:** Raycasts against AABBs find the hitPoint and, crucially, the surface normal of the impacted edge.
-*   **Avoidance Force (Repulsion):** avoidanceForce = normal \* penetrationRatio \* MAX\_FORCE.
-*   **Sliding Vector (Projection):** If dot(desiredVelocity, normal) < 0 (moving into wall), the velocity is projected along the wall using slideVelocity = desiredVelocity - (normal \* dot).
-*   **Blending:** The system blends avoidanceForce with slideVelocity to create a smooth, gliding navigation around corners.
+**16-Direction Context Steering (`SteeringService`):** AI entities evaluate 16 unit direction slots $\hat{\mathbf{d}}_k = (\cos(2\pi k / 16), \sin(2\pi k / 16))$ for $k \in \{0, \dots, 15\}$ using Interest and Danger maps:
+*   **Dynamic Lookahead:** $L_{\text{look}} = 48 + \|\mathbf{v}\| \times 0.45$ (`LOOKAHEAD_BASE = 48`, `LOOKAHEAD_SPEED_FACTOR = 0.45`).
+*   **Interest Map ($I[k]$):**
+    *   Goal alignment: $I_{\text{goal}}[k] = \max(0, \hat{\mathbf{d}}_k \cdot \hat{\mathbf{u}})$ where $\hat{\mathbf{u}}$ is the normalized desired velocity direction.
+    *   Momentum continuity: $I_{\text{mom}}[k] = \max(0, \hat{\mathbf{d}}_k \cdot \hat{\mathbf{v}}_{\text{prev}}) \times 0.15$ (`MOMENTUM_CONTINUITY_WEIGHT = 0.15`).
+    *   Ally fan-out interest: For each other living, non-`WITHDRAWN` same-team entity within $R_{\text{sep}} = r_{\text{self}} + r_{\text{other}} + 56$ (`ALLY_SEPARATION_PADDING = 56`), with proximity ratio $p = 1 - \text{dist} / R_{\text{sep}}$ and unit vector $\hat{\mathbf{a}}$ toward the ally, add $I_{\text{sep}}[k] = \max(0, \hat{\mathbf{d}}_k \cdot (-\hat{\mathbf{a}})) \times p \times 0.45$ (`ALLY_SEPARATION_INTEREST_WEIGHT = 0.45`). `interest[k]` is not clamped at `1.0` so nearby allies tip the peak slot outward into distinct flanking lanes.
+    *   Deterministic symmetry tie-break: When forward danger $> 0$, add $I_{\text{tie}}[k] = \max(0, \hat{\mathbf{d}}_k \cdot \hat{\mathbf{t}}_{\text{bias}}) \times 0.03$ (`SYMMETRY_TIEBREAK_WEIGHT = 0.03`), where $\hat{\mathbf{t}}_{\text{bias}}$ is $\hat{\mathbf{u}}$ rotated by $\text{handedness} \times \pi/2$.
+*   **Danger Map ($D[k] = \min(1, \max(D_{\text{obs}}[k], D_{\text{wall}}[k], D_{\text{ally}}[k]))$):**
+    *   **Obstacle AABB Danger (`OBSTACLE_DANGER_WEIGHT = 1.0`, `OBSTACLE_CLEARANCE_MARGIN = 2`, `NEIGHBOR_DANGER_BLEED = 0.45`):** Each obstacle is expanded by `entity.radius + 2` so narrow passable corridors remain unsealed. If the entity is outside the expanded AABB, raycasts along $\hat{\mathbf{d}}_k$ up to $L_{\text{look}}$ record quadratic proximity falloff $(1 - d_{\text{hit}} / L_{\text{look}})^2 \times 1.0$ on slot $k$ and $0.45 \times$ that value on adjacent slots $(k \pm 1) \bmod 16$, keeping forward charges on-target until close to cover while carving decisively near impact. If the entity is already inside an expanded AABB, danger uses $\max(0, -\hat{\mathbf{d}}_k \cdot \hat{\mathbf{n}}_{\text{out}}) \times 1.0$ from the closest surface normal so entities pressed against cover steer cleanly away.
+    *   **Arena Wall Danger (`WALL_DANGER_MARGIN = 48`, `WALL_DANGER_WEIGHT = 0.95`):** Within `entity.radius + 48` of any arena edge, slots pointing toward that edge receive $(1 - \text{wallClearance} / \text{margin}) \times (\hat{\mathbf{d}}_k \cdot \hat{\mathbf{n}}_{\text{intoWall}}) \times 0.95$. **Suppressed when `entity.state === 'FLEEING'`** so withdrawing drones reach the `<= 30` unit extraction edge.
+    *   **Ally Separation Danger (`ALLY_SEPARATION_DANGER_WEIGHT = 0.90`):** Living, non-`WITHDRAWN` same-team allies within $R_{\text{sep}}$ add $\max(0, \hat{\mathbf{d}}_k \cdot \hat{\mathbf{a}}) \times p \times 0.90$ (using deterministic lexicographical ID tie-break `{ x: entity.id < other.id ? 1 : -1, y: 0 }` if `dist === 0` so overlapping allies always separate in opposite directions).
+*   **Masking & Direction Selection:**
+    *   If `max(D) === 0`, return the exact continuous $\hat{\mathbf{u}}$ (zero quantization drift in open space).
+    *   Otherwise compute $S[k] = \max(0, I[k] \cdot (1 - D[k]) - D[k])$, pick peak slot $k^* = \arg\max_k S[k]$, and normalize the 3-slot local blend $\sum_{j \in \{k^*-1, k^*, k^*+1\} \bmod 16} S[j]\,\hat{\mathbf{d}}_j$ (including only slots with $S[j] > 0$).
+    *   If all $S[k] \le 0$, select the lowest-danger slot $k_{\text{safe}}$ (tie-breaking by highest $I[k]$).
 
 
 ### 8.5 Sensors & Detection
@@ -447,14 +465,25 @@ Automatic emergency withdrawal preserves multi-drone hardware during squad deplo
 4.  **Defeat Condition:** Defeat occurs when `activePlayerDrones === 0`.
 5.  **Master Interaction:** A withdrawing `MASTER` cleanly reverts linked `SLAVE` drones to `SOLO` without triggering `5.0s` Chaos Mode.
 
-### 8.10 Ranged Combat & Projectiles
+### 8.10 Ranged Combat, Zenith Archetype Roles & Predictive Lead-Aim
 
-Zenith hostiles utilize ranged attacks to suppress drones.
+Zenith hostiles utilize ranged attacks, AoE pulses, and distinct archetype positioning protocols while tracking targets with turret-stabilized facing.
 
-1.  **SHOOTING State:** Triggered when a hostile has a valid sensor lock (Range + LOS + FOV).
-    *   **Movement:** The entity halts all velocity (`desiredVelocity = {0,0}`). The unit rotates to face and track the target drone continuously.
-    *   **Firing Rate:** `FIRE_RATE = 2.0s` (Tier I), `1.3s` (Tier II), `0.7s` (Tier III).
-2.  **Projectile Physics:**
+1.  **SHOOTING State & Turret Facing:** Triggered when a hostile has a valid sensor lock (Range + LOS + FOV).
+    *   **Turret-Tracked Movement:** Hostiles move according to their archetype role while keeping `rotation = atan2(toTarget.y, toTarget.x)` locked on the target (`MovementPhysicsService.applyKinematics` preserves `ENEMY` `SHOOTING` rotation so strafing or kiting never breaks the 120-degree FOV cone).
+    *   **Firing Rate:** `FIRE_RATE = 2.0s` (Tier I), `1.3s` (Tier II), `0.7s` (Tier III), `0.5s` (Tier IV).
+2.  **Zenith Archetype Roles (`ARCHETYPE_AI`):**
+    *   **`SCYTHE_DRONE` (Kite / Strafe):** Maintains `[210, 300]` units range. Below `210u`, kites away and strafes (`0.85` outward + `0.55` tangent at `0.95x` maxSpeed); inside `[210, 300]u`, strafes laterally at `0.85x` maxSpeed; above `300u`, closes in along an angled vector (`0.55` inward + `0.75` tangent at `0.70x` maxSpeed). Strafe direction flips deterministically every `2.6s` (`strafeFlipPeriod`).
+    *   **`GUARDIAN_UNIT` (Cover-Lane Strafe):** Holds `[190, 290]` units range at `0.65x` maxSpeed (`strafeFlipPeriod = 3.4s`). Blends lateral strafe (`±0.45` radial correction when outside band) with an anchor pull (`0.45` weight) toward the nearest obstacle corner that preserves clear LOS to the target (`findCoverLaneCorner`) when farther than `35` units from that corner.
+    *   **`PHALANX_TANK` (Frontline Screen):** When non-Phalanx living allies exist, computes the ally centroid and interposes `95` units (`screenOffsetDistance`, capped at `55%` of ally-centroid-to-target distance) ahead of allies toward the target at `0.70x` maxSpeed (swaying laterally at `0.25x` once within `20u` of station). When solo, advances to hold `[110, 175]` units frontline at `0.65x` maxSpeed (`0.30x` lateral strafe inside band).
+    *   **`EMP_WARDEN` (Pulse-Range Weave):** When `timeUntilPulse > 1.2s` (`pulseChargeWindow`), maintains standoff `[155, 215]` units; when `timeUntilPulse <= 1.2s`, dives into `[95, 135]` units to land its `aoeRadius = 150` pulse. Moves at `0.80x` maxSpeed with a deterministic sinusoidal radial weave (`sin(timeElapsed * 2.4 + handedness) * 0.35`). The EMP pulse fires only when `retaliationTimer >= pulseCooldownSeconds` and at least one active player drone is within `aoeRadius`.
+3.  **Tier-Scaled Predictive Lead-Aim:** Non-EMP ranged hostiles solve the quadratic ballistic intercept equation $\|\mathbf{d} + \mathbf{v}_t t\|^2 = (v_p t)^2$, where $\mathbf{d} = \mathbf{p}_t - \mathbf{p}_s$, $\mathbf{v}_t$ is target velocity, and $v_p = 300$ (`PROJECTILE_SPEED`):
+    *   Let $a = \|\mathbf{v}_t\|^2 - v_p^2$, $b = 2(\mathbf{d} \cdot \mathbf{v}_t)$, $c = \|\mathbf{d}\|^2$. Select the smallest positive real root $t_{\text{exact}} > 0$ (or `0` if none exists).
+    *   Clamp and scale by tier `leadAimRatio` (`0.25` Tier I, `0.40` Tier II, `0.55` Tier III, `0.70` Tier IV):
+        $$t_{\text{lead}} = \text{clamp}(t_{\text{exact}}, 0, \text{LEAD\_AIM\_MAX\_SECONDS}) \times \text{leadAimRatio}$$
+        where `LEAD_AIM_MAX_SECONDS = 1.2`.
+    *   Fire along $\hat{\mathbf{v}}_{\text{proj}} = \text{normalize}((\mathbf{p}_t + \mathbf{v}_t t_{\text{lead}}) - \mathbf{p}_s)$.
+4.  **Projectile Physics:**
     *   **Movement:** Projectiles move in a linear path: `pos = pos + velocity * deltaTime`.
     *   **Speed:** `PROJECTILE_SPEED = 300` units/s.
     *   **Radius:** Projectiles have a physical collision radius of `3` units.

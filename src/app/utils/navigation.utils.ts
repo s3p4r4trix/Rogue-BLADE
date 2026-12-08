@@ -83,3 +83,113 @@ export function findBestCoverPoint(
   pool.sort((a, b) => VectorMath.dist(entity.position, a) - VectorMath.dist(entity.position, b));
   return pool[0];
 }
+
+/**
+ * Derives a deterministic +/-1 handedness sign from an entity ID so curve direction
+ * and obstacle tie-breaking stay reproducible without unseeded RNG.
+ */
+export function getEntityHandedness(entityId: string): 1 | -1 {
+  let hash = 0;
+  for (let i = 0; i < entityId.length; i++) {
+    hash = (hash * 31 + entityId.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash) % 2 === 0 ? 1 : -1;
+}
+
+/**
+ * Derives a deterministic starting slot index in [0, slots - 1] from an entity ID
+ * so squad drones fan out across distinct patrol phases on tick 0.
+ */
+export function getEntityPhaseIndex(entityId: string, slots: number): number {
+  if (slots <= 1) return 0;
+  let hash = 0;
+  for (let i = 0; i < entityId.length; i++) {
+    hash = (hash * 31 + entityId.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash) % slots;
+}
+
+/**
+ * Finds the nearest AABB obstacle corner (padded by entity radius) that preserves
+ * clear line-of-sight to the target so Guardian units can strafe along cover lanes.
+ */
+export function findCoverLaneCorner(
+  entity: CombatEntity,
+  target: CombatEntity,
+  obstacles: AABB[],
+  hasLineOfSight: (origin: CombatEntity, point: Vector2D) => boolean
+): Vector2D | null {
+  if (obstacles.length === 0) return null;
+
+  const margin = entity.radius + 15;
+  const visibleCorners: Vector2D[] = [];
+
+  for (const obstacle of obstacles) {
+    const center = { x: obstacle.x + obstacle.width / 2, y: obstacle.y + obstacle.height / 2 };
+    for (const corner of VectorMath.getAABBCorners(obstacle)) {
+      const offsetDir = VectorMath.normalize(VectorMath.sub(corner, center));
+      const safePoint = clampToArena(VectorMath.add(corner, VectorMath.mul(offsetDir, margin)), margin);
+      if (hasLineOfSight(target, safePoint)) {
+        visibleCorners.push(safePoint);
+      }
+    }
+  }
+
+  if (visibleCorners.length === 0) return null;
+
+  visibleCorners.sort(
+    (a, b) => VectorMath.dist(entity.position, a) - VectorMath.dist(entity.position, b)
+  );
+  return visibleCorners[0];
+}
+
+/**
+ * Solves the quadratic ballistic intercept equation for a constant-velocity target and scales
+ * the lead time by tier `leadAimRatio` (core_mechanics.md Section 8.10).
+ */
+export function calculatePredictiveAimDirection(
+  shooterPos: Vector2D,
+  targetPos: Vector2D,
+  targetVel: Vector2D,
+  projectileSpeed: number,
+  leadAimRatio: number,
+  maxLeadSeconds: number = COMBAT_CONFIG.PHYSICS.LEAD_AIM_MAX_SECONDS
+): Vector2D {
+  const toTarget = VectorMath.sub(targetPos, shooterPos);
+  const directDist = VectorMath.length(toTarget);
+  if (directDist <= 1e-6) {
+    return { x: 1, y: 0 };
+  }
+
+  const directDir = VectorMath.div(toTarget, directDist);
+  const clampedRatio = VectorMath.clamp(leadAimRatio, 0, 1);
+  if (clampedRatio <= 0 || projectileSpeed <= 0 || VectorMath.lengthSq(targetVel) <= 1e-6) {
+    return directDir;
+  }
+
+  const a = VectorMath.lengthSq(targetVel) - projectileSpeed * projectileSpeed;
+  const b = 2 * VectorMath.dot(toTarget, targetVel);
+  const c = VectorMath.lengthSq(toTarget);
+
+  let exactTime = 0;
+  if (Math.abs(a) < 1e-6) {
+    exactTime = b < -1e-6 ? -c / b : 0;
+  } else {
+    const discriminant = b * b - 4 * a * c;
+    if (discriminant >= 0) {
+      const sqrtDisc = Math.sqrt(discriminant);
+      const t1 = (-b - sqrtDisc) / (2 * a);
+      const t2 = (-b + sqrtDisc) / (2 * a);
+      const positives = [t1, t2].filter((t) => t > 0);
+      exactTime = positives.length > 0 ? Math.min(...positives) : 0;
+    }
+  }
+
+  const leadTime = VectorMath.clamp(exactTime, 0, maxLeadSeconds) * clampedRatio;
+  if (leadTime <= 0) {
+    return directDir;
+  }
+
+  const aimPoint = VectorMath.add(targetPos, VectorMath.mul(targetVel, leadTime));
+  return VectorMath.normalize(VectorMath.sub(aimPoint, shooterPos));
+}

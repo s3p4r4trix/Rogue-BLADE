@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
-import { CombatEntity, DamageType, SquadRole, Vector2D } from '../models/combat-model';
+import { CombatEntity, DamageType, EnemyArchetype, SquadRole, Vector2D } from '../models/combat-model';
 import { GambitRoutine } from '../models/gambit-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
@@ -314,7 +314,10 @@ export class ShurikenStatsService {
     templateOverrideId?: string
   ): CombatEntity {
     const resolvedTypeId = templateOverrideId || mission.enemyTypeId;
-    const template = ENEMY_TEMPLATES[resolvedTypeId] || ENEMY_TEMPLATES['GUARDIAN_UNIT'];
+    const archetype: EnemyArchetype = (
+      resolvedTypeId in ENEMY_TEMPLATES ? resolvedTypeId : 'GUARDIAN_UNIT'
+    ) as EnemyArchetype;
+    const template = ENEMY_TEMPLATES[archetype];
     const tierConfig =
       COMBAT_CONFIG.TIER_SCALING[mission.difficulty] || COMBAT_CONFIG.TIER_SCALING['Tier I (Low)'];
     const runScale = Math.min(
@@ -357,10 +360,11 @@ export class ShurikenStatsService {
         sensorRange: template.stats.sensorRange,
         aoeRadius: template.stats.aoeRadius,
         pulseCooldownSeconds: template.stats.pulseCooldownSeconds,
-        fireCooldownSeconds: tierConfig.fireRateSeconds
+        fireCooldownSeconds: tierConfig.fireRateSeconds,
+        leadAimRatio: tierConfig.leadAimRatio
       },
       state: 'PATROLLING',
-      archetype: resolvedTypeId === 'EMP_WARDEN' ? 'EMP_WARDEN' : undefined,
+      archetype,
       gambits: [],
       radius: template.radius,
       color: template.color,

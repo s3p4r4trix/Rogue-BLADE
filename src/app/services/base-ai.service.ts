@@ -4,10 +4,18 @@ import {
   AIBehaviorResult,
   BehaviorContext,
   CombatEntity,
+  EnemyArchetype,
   Projectile,
   Vector2D
 } from '../models/combat-model';
-import { findCornerWaypoint } from '../utils/navigation.utils';
+import {
+  calculatePredictiveAimDirection,
+  clampToArena,
+  findCornerWaypoint,
+  findCoverLaneCorner,
+  getEntityHandedness,
+  getEntityPhaseIndex
+} from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
 import { SensorService } from './sensor.service';
@@ -57,7 +65,7 @@ export class BaseAIService {
         return this.handleStunned(entity, context.deltaTime);
 
       case 'PATROLLING': {
-        const patrol = this.handlePatrolling(entity);
+        const patrol = this.handlePatrolling(entity, context);
         if (target) {
           return {
             ...patrol,
@@ -78,7 +86,7 @@ export class BaseAIService {
             desiredVelocity: { x: 0, y: 0 }
           };
         }
-        return this.handleShooting(entity, target);
+        return this.handleShooting(entity, target, context);
 
       case 'ENGAGING':
         if (!target) {
@@ -114,7 +122,7 @@ export class BaseAIService {
             desiredVelocity: { x: 0, y: 0 }
           };
         }
-        return this.handleOrbiting(entity, target, context.deltaTime);
+        return this.handleOrbiting(entity, target, context);
 
       case 'SEARCHING': {
         const search = this.handleSearching(entity, context.deltaTime);
@@ -136,13 +144,71 @@ export class BaseAIService {
     }
   }
 
-  private handlePatrolling(entity: CombatEntity): AIBehaviorResult {
+  /**
+   * Drives deterministic center-biased 5-point star patrol sweeps so idle units
+   * scan central lanes instead of hugging corners or using unseeded RNG.
+   */
+  private handlePatrolling(entity: CombatEntity, context: BehaviorContext): AIBehaviorResult {
+    const cfg = COMBAT_CONFIG.BASE_AI_MOVEMENT;
+    const obstacles = context.obstacles ?? [];
+    const handedness = getEntityHandedness(entity.id);
+    const slots = cfg.PATROL_WAYPOINT_SLOTS;
+    const center: Vector2D = {
+      x: COMBAT_CONFIG.ARENA_SIZE / 2,
+      y: COMBAT_CONFIG.ARENA_SIZE / 2
+    };
+
+    const getSlotWaypoint = (slotIndex: number): Vector2D => {
+      const normalizedSlot = ((slotIndex % slots) + slots) % slots;
+      const angle = (normalizedSlot * Math.PI * 2) / slots - Math.PI / 2;
+      return clampToArena(
+        {
+          x: center.x + Math.cos(angle) * cfg.PATROL_SWEEP_RADIUS,
+          y: center.y + Math.sin(angle) * cfg.PATROL_SWEEP_RADIUS
+        },
+        entity.radius + 10
+      );
+    };
+
+    const isClearPoint = (point: Vector2D): boolean => {
+      const pad = entity.radius + 10;
+      return obstacles.every(
+        (obs) =>
+          point.x < obs.x - pad ||
+          point.x > obs.x + obs.width + pad ||
+          point.y < obs.y - pad ||
+          point.y > obs.y + obs.height + pad
+      );
+    };
+
     let waypoint = entity.waypoint;
-    if (!waypoint || VectorMath.dist(entity.position, waypoint) < 10) {
-      waypoint = {
-        x: Math.random() * (COMBAT_CONFIG.ARENA_SIZE - 100) + 50,
-        y: Math.random() * (COMBAT_CONFIG.ARENA_SIZE - 100) + 50
-      };
+    if (!waypoint || VectorMath.dist(entity.position, waypoint) < cfg.PATROL_ARRIVAL_RADIUS) {
+      let baseSlot = getEntityPhaseIndex(entity.id, slots);
+      if (waypoint) {
+        let bestSlotDist = Infinity;
+        for (let s = 0; s < slots; s++) {
+          const d = VectorMath.dist(waypoint, getSlotWaypoint(s));
+          if (d < bestSlotDist) {
+            bestSlotDist = d;
+            baseSlot = s;
+          }
+        }
+        baseSlot = baseSlot + handedness * cfg.PATROL_STEP_SLOTS;
+      }
+
+      let chosen: Vector2D = center;
+      for (let attempt = 0; attempt < slots; attempt++) {
+        const candidate = getSlotWaypoint(baseSlot + attempt * handedness * cfg.PATROL_STEP_SLOTS);
+        if (isClearPoint(candidate)) {
+          chosen = candidate;
+          break;
+        }
+      }
+      waypoint = chosen;
+    }
+
+    if (entity.stats.maxSpeed <= 0) {
+      return { entity: { ...entity, waypoint }, desiredVelocity: { x: 0, y: 0 } };
     }
 
     const dir = VectorMath.normalize(VectorMath.sub(waypoint, entity.position));
@@ -152,26 +218,27 @@ export class BaseAIService {
     };
   }
 
+  /**
+   * Steers toward the active target using curved flanking approaches at long range
+   * that straighten into direct strike lines inside melee approach distance.
+   */
   private handlePursuing(
     entity: CombatEntity,
     target: CombatEntity,
     context: BehaviorContext
   ): AIBehaviorResult {
+    const obstacles = context.obstacles ?? [];
     const dist = VectorMath.dist(entity.position, target.position);
     const currentSpeed = VectorMath.length(entity.velocity);
     const minStrikeSpeed = entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
 
-    const hasLOS = this.sensorService.checkLineOfSight(entity, target.position, context.obstacles);
+    const hasLOS = this.sensorService.checkLineOfSight(entity, target.position, obstacles);
 
     if (!hasLOS) {
-      const blocker = this.sensorService.getBlockingObstacle(
-        entity,
-        target.position,
-        context.obstacles
-      );
+      const blocker = this.sensorService.getBlockingObstacle(entity, target.position, obstacles);
       if (blocker) {
         const bestCorner = findCornerWaypoint(entity, target.position, blocker, (origin, point) =>
-          this.sensorService.checkLineOfSight(origin, point, context.obstacles)
+          this.sensorService.checkLineOfSight(origin, point, obstacles)
         );
 
         if (bestCorner) {
@@ -200,10 +267,38 @@ export class BaseAIService {
       nextStateTimer = 0;
     }
 
-    const dir = VectorMath.normalize(VectorMath.sub(target.position, entity.position));
+    const directDir = VectorMath.normalize(VectorMath.sub(target.position, entity.position));
+    let desiredDir = directDir;
+
+    if (entity.type === 'PLAYER' && hasLOS && dist > 1) {
+      const cfg = COMBAT_CONFIG.BASE_AI_MOVEMENT;
+      const curveFactor =
+        VectorMath.clamp(
+          (dist - cfg.PURSUIT_STRAIGHTEN_DISTANCE) /
+            Math.max(1, cfg.PURSUIT_CURVE_FULL_DISTANCE - cfg.PURSUIT_STRAIGHTEN_DISTANCE),
+          0,
+          1
+        ) * cfg.PURSUIT_CURVE_MAX_BLEND;
+
+      if (curveFactor > 0) {
+        const perp = { x: -directDir.y, y: directDir.x };
+        let side: number = getEntityHandedness(entity.id);
+        if (currentSpeed > 1e-3) {
+          const velUnit = VectorMath.div(entity.velocity, currentSpeed);
+          const tangDot = VectorMath.dot(velUnit, perp);
+          if (Math.abs(tangDot) > cfg.PURSUIT_TANGENT_LOCK_THRESHOLD) {
+            side = tangDot >= 0 ? 1 : -1;
+          }
+        }
+        desiredDir = VectorMath.normalize(
+          VectorMath.add(directDir, VectorMath.mul(perp, side * curveFactor))
+        );
+      }
+    }
+
     return {
       entity: { ...entity, state: nextState, stateTimer: nextStateTimer },
-      desiredVelocity: VectorMath.mul(dir, entity.stats.maxSpeed)
+      desiredVelocity: VectorMath.mul(desiredDir, entity.stats.maxSpeed)
     };
   }
 
@@ -228,12 +323,17 @@ export class BaseAIService {
     };
   }
 
+  /**
+   * Executes a continuous curved boom-and-zoom orbit arc and hands off directly into
+   * PURSUING on completion with zero (0,0) halt frames.
+   */
   private handleOrbiting(
     entity: CombatEntity,
     target: CombatEntity,
-    dt: number
+    context: BehaviorContext
   ): AIBehaviorResult {
-    const nextStateTimer = entity.stateTimer + dt;
+    const cfg = COMBAT_CONFIG.BASE_AI_MOVEMENT;
+    const nextStateTimer = entity.stateTimer + context.deltaTime;
     const toTarget = VectorMath.sub(target.position, entity.position);
     const dist = VectorMath.length(toTarget);
 
@@ -245,46 +345,103 @@ export class BaseAIService {
       : COMBAT_CONFIG.AI_TIMINGS.RETREAT_DURATION;
 
     if (dist >= retreatDistance || nextStateTimer >= retreatDuration) {
-      return {
-        entity: {
-          ...entity,
-          state: 'PURSUING',
-          stateTimer: 0,
-          postHitExtendedRetreat: false
-        },
-        desiredVelocity: { x: 0, y: 0 }
+      const transitionedEntity: CombatEntity = {
+        ...entity,
+        state: 'PURSUING',
+        stateTimer: 0,
+        postHitExtendedRetreat: false
       };
+      return this.handlePursuing(transitionedEntity, target, context);
     }
 
-    const retreatDir = VectorMath.normalize(VectorMath.neg(toTarget));
+    const outwardDir =
+      dist > 1e-6
+        ? VectorMath.normalize(VectorMath.neg(toTarget))
+        : { x: Math.cos(entity.rotation), y: Math.sin(entity.rotation) };
+    const perp = { x: -outwardDir.y, y: outwardDir.x };
+
+    const currentSpeed = VectorMath.length(entity.velocity);
+    let side: number = getEntityHandedness(entity.id);
+    if (currentSpeed > 1e-3) {
+      const velUnit = VectorMath.div(entity.velocity, currentSpeed);
+      const tangDot = VectorMath.dot(velUnit, perp);
+      if (Math.abs(tangDot) > cfg.PURSUIT_TANGENT_LOCK_THRESHOLD) {
+        side = tangDot >= 0 ? 1 : -1;
+      }
+    }
+
+    const progress = VectorMath.clamp(nextStateTimer / Math.max(0.01, retreatDuration), 0, 1);
+    const outwardWeight = VectorMath.lerp(cfg.ORBIT_OUTWARD_START, cfg.ORBIT_OUTWARD_END, progress);
+    const orbitDir = VectorMath.normalize(
+      VectorMath.add(
+        VectorMath.mul(outwardDir, outwardWeight),
+        VectorMath.mul(perp, side * cfg.ORBIT_TANGENT_WEIGHT)
+      )
+    );
+
     return {
       entity: { ...entity, stateTimer: nextStateTimer },
-      desiredVelocity: VectorMath.mul(retreatDir, entity.stats.maxSpeed)
+      desiredVelocity: VectorMath.mul(orbitDir, entity.stats.maxSpeed)
     };
   }
 
-  private handleShooting(entity: CombatEntity, target: CombatEntity): AIBehaviorResult {
+  /**
+   * Coordinates Zenith archetype movement, turret-tracked target facing, EMP pulse range
+   * gating, and tier-scaled predictive lead-aim projectile firing.
+   */
+  private handleShooting(
+    entity: CombatEntity,
+    target: CombatEntity,
+    context: BehaviorContext
+  ): AIBehaviorResult {
     const toTarget = VectorMath.sub(target.position, entity.position);
+    const dist = VectorMath.length(toTarget);
     const nextRotation = Math.atan2(toTarget.y, toTarget.x);
+    const archetype: EnemyArchetype = entity.archetype ?? 'GUARDIAN_UNIT';
 
     const cooldown =
-      entity.archetype === 'EMP_WARDEN'
+      archetype === 'EMP_WARDEN'
         ? entity.stats.pulseCooldownSeconds ?? 4.0
         : entity.stats.fireCooldownSeconds ?? COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
+
+    const desiredVelocity = this.calculateArchetypeMovement(entity, target, context, archetype);
 
     let pulseTriggered = entity.pulseTriggered;
     let retaliationTimer = entity.retaliationTimer;
     let spawnedProjectiles: Projectile[] | undefined;
 
     if (retaliationTimer >= cooldown) {
-      if (entity.archetype === 'EMP_WARDEN') {
-        pulseTriggered = true;
-        retaliationTimer = 0;
-        this.combatStore.addLog(
-          `[COMBAT] [HOSTILE] ${entity.name} initiated EMP_PULSE sequence.`
-        );
+      if (archetype === 'EMP_WARDEN') {
+        const aoeRadius =
+          entity.stats.aoeRadius ?? COMBAT_CONFIG.ARCHETYPE_AI.EMP_WARDEN.defaultAoeRadius;
+        const hasTargetInPulseRange =
+          dist <= aoeRadius ||
+          (context.entities ?? []).some(
+            (candidate) =>
+              candidate.type === 'PLAYER' &&
+              candidate.stats.hp > 0 &&
+              candidate.state !== 'WITHDRAWN' &&
+              VectorMath.dist(entity.position, candidate.position) <= aoeRadius
+          );
+
+        if (hasTargetInPulseRange) {
+          pulseTriggered = true;
+          retaliationTimer = 0;
+          this.combatStore.addLog(
+            `[COMBAT] [HOSTILE] ${entity.name} initiated EMP_PULSE sequence.`
+          );
+        }
       } else {
-        const direction = VectorMath.normalize(toTarget);
+        const leadAimRatio =
+          entity.stats.leadAimRatio ?? COMBAT_CONFIG.TIER_SCALING['Tier I (Low)'].leadAimRatio;
+        const direction = calculatePredictiveAimDirection(
+          entity.position,
+          target.position,
+          target.velocity,
+          COMBAT_CONFIG.PHYSICS.PROJECTILE_SPEED,
+          leadAimRatio,
+          COMBAT_CONFIG.PHYSICS.LEAD_AIM_MAX_SECONDS
+        );
         const velocity = VectorMath.mul(direction, COMBAT_CONFIG.PHYSICS.PROJECTILE_SPEED);
 
         const newProjectile: Projectile = {
@@ -315,9 +472,179 @@ export class BaseAIService {
         pulseTriggered,
         retaliationTimer
       },
-      desiredVelocity: { x: 0, y: 0 },
+      desiredVelocity,
       spawnedProjectiles
     };
+  }
+
+  /**
+   * Computes tactical movement velocity for each Zenith archetype role while shooting.
+   */
+  private calculateArchetypeMovement(
+    entity: CombatEntity,
+    target: CombatEntity,
+    context: BehaviorContext,
+    archetype: EnemyArchetype
+  ): Vector2D {
+    if (entity.stats.maxSpeed <= 0) {
+      return { x: 0, y: 0 };
+    }
+
+    const toTarget = VectorMath.sub(target.position, entity.position);
+    const dist = VectorMath.length(toTarget);
+    const toTargetDir =
+      dist > 1e-6
+        ? VectorMath.div(toTarget, dist)
+        : { x: Math.cos(entity.rotation), y: Math.sin(entity.rotation) };
+    const tangentDir = { x: -toTargetDir.y, y: toTargetDir.x };
+    const handedness = getEntityHandedness(entity.id);
+    const timeElapsed = context.timeElapsed ?? 0;
+
+    switch (archetype) {
+      case 'SCYTHE_DRONE': {
+        const cfg = COMBAT_CONFIG.ARCHETYPE_AI.SCYTHE_DRONE;
+        const flipSign = Math.floor(timeElapsed / cfg.strafeFlipPeriod) % 2 === 0 ? 1 : -1;
+        const strafeSign = handedness * flipSign;
+
+        if (dist < cfg.preferredRangeMin) {
+          const dir = VectorMath.normalize(
+            VectorMath.add(
+              VectorMath.mul(VectorMath.neg(toTargetDir), cfg.kiteRadialWeight),
+              VectorMath.mul(tangentDir, strafeSign * cfg.kiteTangentWeight)
+            )
+          );
+          return VectorMath.mul(dir, entity.stats.maxSpeed * cfg.kiteSpeedMult);
+        }
+
+        if (dist > cfg.preferredRangeMax) {
+          const dir = VectorMath.normalize(
+            VectorMath.add(
+              VectorMath.mul(toTargetDir, cfg.advanceRadialWeight),
+              VectorMath.mul(tangentDir, strafeSign * cfg.advanceTangentWeight)
+            )
+          );
+          return VectorMath.mul(dir, entity.stats.maxSpeed * cfg.advanceSpeedMult);
+        }
+
+        return VectorMath.mul(
+          tangentDir,
+          strafeSign * entity.stats.maxSpeed * cfg.strafeSpeedMult
+        );
+      }
+
+      case 'GUARDIAN_UNIT': {
+        const cfg = COMBAT_CONFIG.ARCHETYPE_AI.GUARDIAN_UNIT;
+        const obstacles = context.obstacles ?? [];
+        const flipSign = Math.floor(timeElapsed / cfg.strafeFlipPeriod) % 2 === 0 ? 1 : -1;
+        const strafeSign = handedness * flipSign;
+
+        let radialAdjust = 0;
+        if (dist < cfg.preferredRangeMin) radialAdjust = -cfg.radialAdjustWeight;
+        else if (dist > cfg.preferredRangeMax) radialAdjust = cfg.radialAdjustWeight;
+
+        let moveVec = VectorMath.add(
+          VectorMath.mul(tangentDir, strafeSign),
+          VectorMath.mul(toTargetDir, radialAdjust)
+        );
+
+        const coverCorner = findCoverLaneCorner(entity, target, obstacles, (origin, point) =>
+          this.sensorService.checkLineOfSight(origin, point, obstacles)
+        );
+        if (coverCorner && VectorMath.dist(entity.position, coverCorner) > cfg.coverAnchorMinDist) {
+          const toCorner = VectorMath.normalize(VectorMath.sub(coverCorner, entity.position));
+          moveVec = VectorMath.add(moveVec, VectorMath.mul(toCorner, cfg.coverAnchorWeight));
+        }
+
+        const dir = VectorMath.normalize(moveVec);
+        return VectorMath.mul(dir, entity.stats.maxSpeed * cfg.strafeSpeedMult);
+      }
+
+      case 'PHALANX_TANK': {
+        const cfg = COMBAT_CONFIG.ARCHETYPE_AI.PHALANX_TANK;
+        const allies = (context.entities ?? []).filter(
+          (candidate) =>
+            candidate.id !== entity.id &&
+            candidate.type === 'ENEMY' &&
+            candidate.stats.hp > 0 &&
+            candidate.archetype !== 'PHALANX_TANK'
+        );
+
+        if (allies.length > 0) {
+          const sum = allies.reduce(
+            (acc, ally) => ({ x: acc.x + ally.position.x, y: acc.y + ally.position.y }),
+            { x: 0, y: 0 }
+          );
+          const allyCentroid = { x: sum.x / allies.length, y: sum.y / allies.length };
+          const centroidToTarget = VectorMath.sub(target.position, allyCentroid);
+          const centroidDist = VectorMath.length(centroidToTarget);
+          const screenDir =
+            centroidDist > 1e-6 ? VectorMath.div(centroidToTarget, centroidDist) : toTargetDir;
+          const offset = Math.min(cfg.screenOffsetDistance, centroidDist * cfg.screenMaxFraction);
+          const screenPoint = clampToArena(
+            VectorMath.add(allyCentroid, VectorMath.mul(screenDir, offset)),
+            entity.radius + 10
+          );
+
+          if (VectorMath.dist(entity.position, screenPoint) > cfg.screenStationTolerance) {
+            const toStation = VectorMath.normalize(VectorMath.sub(screenPoint, entity.position));
+            return VectorMath.mul(toStation, entity.stats.maxSpeed * cfg.screenSpeedMult);
+          }
+          return VectorMath.mul(
+            tangentDir,
+            handedness * entity.stats.maxSpeed * cfg.holdSwaySpeedMult
+          );
+        }
+
+        if (dist > cfg.preferredRangeMax) {
+          return VectorMath.mul(toTargetDir, entity.stats.maxSpeed * cfg.advanceSpeedMult);
+        }
+        if (dist < cfg.preferredRangeMin) {
+          return VectorMath.mul(VectorMath.neg(toTargetDir), entity.stats.maxSpeed * cfg.advanceSpeedMult);
+        }
+        return VectorMath.mul(
+          tangentDir,
+          handedness * entity.stats.maxSpeed * cfg.soloStrafeSpeedMult
+        );
+      }
+
+      case 'EMP_WARDEN': {
+        const cfg = COMBAT_CONFIG.ARCHETYPE_AI.EMP_WARDEN;
+        const pulseCooldown = entity.stats.pulseCooldownSeconds ?? 4.0;
+        const timeUntilPulse = Math.max(0, pulseCooldown - (entity.retaliationTimer || 0));
+        const isCharging = timeUntilPulse <= cfg.pulseChargeWindow;
+        const bandMin = isCharging ? cfg.pulseRangeMin : cfg.cooldownRangeMin;
+        const bandMax = isCharging ? cfg.pulseRangeMax : cfg.cooldownRangeMax;
+
+        if (dist > bandMax) {
+          const dir = VectorMath.normalize(
+            VectorMath.add(
+              VectorMath.mul(toTargetDir, cfg.approachRadialWeight),
+              VectorMath.mul(tangentDir, handedness * cfg.approachTangentWeight)
+            )
+          );
+          return VectorMath.mul(dir, entity.stats.maxSpeed * cfg.weaveSpeedMult);
+        }
+
+        if (dist < bandMin) {
+          const dir = VectorMath.normalize(
+            VectorMath.add(
+              VectorMath.mul(VectorMath.neg(toTargetDir), cfg.backoffRadialWeight),
+              VectorMath.mul(tangentDir, handedness * cfg.backoffTangentWeight)
+            )
+          );
+          return VectorMath.mul(dir, entity.stats.maxSpeed * cfg.weaveSpeedMult);
+        }
+
+        const radialWave = Math.sin(timeElapsed * cfg.weaveFrequency + handedness) * cfg.weaveRadialAmp;
+        const weaveDir = VectorMath.normalize(
+          VectorMath.add(
+            VectorMath.mul(tangentDir, handedness),
+            VectorMath.mul(toTargetDir, radialWave)
+          )
+        );
+        return VectorMath.mul(weaveDir, entity.stats.maxSpeed * cfg.weaveSpeedMult);
+      }
+    }
   }
 
   private handleStunned(entity: CombatEntity, dt: number): AIBehaviorResult {

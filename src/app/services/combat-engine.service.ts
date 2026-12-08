@@ -188,11 +188,16 @@ export class CombatEngineService {
         }
       }
 
-      // Step D: Obstacle avoidance feelers and wall-sliding projection
+      // Step D: 16-direction Context Steering (obstacles, arena walls, and squad separation)
       const finalVelocity =
         processedEntity.state === 'REBOOTING'
           ? { x: 0, y: 0 }
-          : this.steeringService.calculateFinalVelocity(processedEntity, desiredVelocity, obstacles);
+          : this.steeringService.calculateFinalVelocity(
+              processedEntity,
+              desiredVelocity,
+              obstacles,
+              entities
+            );
 
       // Step E: Kinematic integration, top-speed clamping, and arena bounds
       const finalEntity = this.movementPhysicsService.applyKinematics(

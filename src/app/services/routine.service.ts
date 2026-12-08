@@ -297,10 +297,17 @@ export class RoutineService {
         const coverPoint = findBestCoverPoint(entity, target, context.obstacles, (origin, point) =>
           this.sensorService.checkLineOfSight(origin, point, context.obstacles)
         );
-        const direction = VectorMath.normalize(VectorMath.sub(coverPoint, entity.position));
+        const distToCover = VectorMath.dist(entity.position, coverPoint);
+        const desiredVelocity =
+          distToCover <= COMBAT_CONFIG.RANGES.COVER_ARRIVAL_RADIUS
+            ? { x: 0, y: 0 }
+            : VectorMath.mul(
+                VectorMath.normalize(VectorMath.sub(coverPoint, entity.position)),
+                entity.stats.maxSpeed * config.speedMult
+              );
         return {
           entity: { ...entity, state: 'ORBITING', stateTimer: 0 },
-          desiredVelocity: VectorMath.mul(direction, entity.stats.maxSpeed * config.speedMult)
+          desiredVelocity
         };
       }
 

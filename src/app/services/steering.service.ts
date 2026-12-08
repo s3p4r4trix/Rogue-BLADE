@@ -1,101 +1,300 @@
 import { Injectable } from '@angular/core';
-import { CombatEntity, Vector2D, AABB } from '../models/combat-model';
-import { VectorMath } from '../utils/vector-math.utils';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import { AABB, CombatEntity, ContextSteeringMap, Vector2D } from '../models/combat-model';
+import { getEntityHandedness } from '../utils/navigation.utils';
+import { VectorMath } from '../utils/vector-math.utils';
 
+const CONTEXT_DIRECTIONS: readonly Vector2D[] = Object.freeze(
+  Array.from({ length: COMBAT_CONFIG.CONTEXT_STEERING.DIRECTIONS }, (_, index) => {
+    const angle = (index * Math.PI * 2) / COMBAT_CONFIG.CONTEXT_STEERING.DIRECTIONS;
+    return Object.freeze({ x: Math.cos(angle), y: Math.sin(angle) });
+  })
+);
+
+/**
+ * Deterministic 16-direction Context Steering service (core_mechanics.md Section 8.4).
+ * Evaluates Interest vs. Danger maps across obstacles, arena walls, and allied squadmates
+ * so drones carve smoothly around cover and fan out into flanking lanes without stacking.
+ */
 @Injectable({ providedIn: 'root' })
 export class SteeringService {
   /**
-   * Translates desired behavior into safe, obstacle-aware movement.
-   * Implements the 5-Feeler-System and Wall-Sliding logic.
-   * @param entity The entity moving.
-   * @param desiredVelocity The target velocity vector from AI.
-   * @param obstacles List of walls/cover to avoid.
-   * @returns The final, safe movement vector.
+   * Translates AI desiredVelocity into an obstacle-aware, squad-separated velocity vector.
    */
-  calculateFinalVelocity(
+  public calculateFinalVelocity(
     entity: CombatEntity,
     desiredVelocity: Vector2D,
-    obstacles: AABB[]
+    obstacles: AABB[],
+    allEntities: CombatEntity[] = []
   ): Vector2D {
-    // 1. Calculate Dynamic Feeler Length
+    const desiredSpeed = VectorMath.length(desiredVelocity);
+    if (
+      desiredSpeed < 0.01 ||
+      entity.stats.maxSpeed <= 0 ||
+      entity.state === 'REBOOTING' ||
+      entity.state === 'STUNNED' ||
+      entity.state === 'WITHDRAWN'
+    ) {
+      return { x: 0, y: 0 };
+    }
+
+    const speedCap =
+      entity.state === 'FLEEING'
+        ? entity.stats.maxSpeed * COMBAT_CONFIG.SWARM.FLEE_SPEED_MULT
+        : entity.stats.maxSpeed;
+
+    const map = this.evaluateContextMap(entity, desiredVelocity, obstacles, allEntities);
+    return VectorMath.mul(map.selectedDirection, Math.min(desiredSpeed, speedCap));
+  }
+
+  /**
+   * Computes the 16-direction Interest, Danger, and Score arrays plus final unit direction
+   * for deterministic steering and transparent unit testing.
+   */
+  public evaluateContextMap(
+    entity: CombatEntity,
+    desiredVelocity: Vector2D,
+    obstacles: AABB[],
+    allEntities: CombatEntity[] = []
+  ): ContextSteeringMap {
+    const cfg = COMBAT_CONFIG.CONTEXT_STEERING;
+    const slotCount = CONTEXT_DIRECTIONS.length;
+    const handedness = getEntityHandedness(entity.id);
+
+    const desiredSpeed = VectorMath.length(desiredVelocity);
+    const desiredUnit =
+      desiredSpeed > 0.01
+        ? VectorMath.div(desiredVelocity, desiredSpeed)
+        : { x: Math.cos(entity.rotation), y: Math.sin(entity.rotation) };
+
     const currentSpeed = VectorMath.length(entity.velocity);
-    const feelerLength =
-      COMBAT_CONFIG.PHYSICS.BASE_FEELER_LENGTH +
-      currentSpeed * COMBAT_CONFIG.PHYSICS.SPEED_LOOKAHEAD_FACTOR;
+    const velocityUnit = currentSpeed > 0.01 ? VectorMath.div(entity.velocity, currentSpeed) : null;
+    const lookahead = cfg.LOOKAHEAD_BASE + currentSpeed * cfg.LOOKAHEAD_SPEED_FACTOR;
 
-    // 2. Project 5 Feelers based on current rotation
-    // Angles in radians: 0, -45, 45, -90, 90
-    const angles = [0, -Math.PI / 4, Math.PI / 4, -Math.PI / 2, Math.PI / 2];
-    const lengths = [1.0, 0.75, 0.75, 0.5, 0.5];
+    const interest = new Array<number>(slotCount).fill(0);
+    const danger = new Array<number>(slotCount).fill(0);
 
-    let avoidanceForce = { x: 0, y: 0 };
-    let closestHit: { normal: Vector2D; distance: number; feelerLength: number } | null = null;
-    let centerBlocked = false;
-    let leftClear = true;
-    let rightClear = true;
+    for (let k = 0; k < slotCount; k++) {
+      const dir = CONTEXT_DIRECTIONS[k];
+      let slotInterest = Math.max(0, VectorMath.dot(dir, desiredUnit));
+      if (velocityUnit) {
+        slotInterest += Math.max(0, VectorMath.dot(dir, velocityUnit)) * cfg.MOMENTUM_CONTINUITY_WEIGHT;
+      }
+      interest[k] = slotInterest;
+    }
 
-    for (let i = 0; i < angles.length; i++) {
-      const angle = entity.rotation + angles[i];
-      const dir = { x: Math.cos(angle), y: Math.sin(angle) };
-      const l = feelerLength * lengths[i];
+    this.applyObstacleDanger(entity, obstacles, lookahead, handedness, danger);
 
-      for (const obstacle of obstacles) {
-        const hit = VectorMath.intersectRayAABB(entity.position, dir, l, obstacle);
-        if (hit) {
-          if (i === 0) centerBlocked = true;
-          if (i === 1 || i === 3) leftClear = false;
-          if (i === 2 || i === 4) rightClear = false;
+    if (entity.state !== 'FLEEING') {
+      this.applyWallDanger(entity, danger);
+    }
 
-          if (!closestHit || hit.distance < closestHit.distance) {
-            closestHit = { normal: hit.normal, distance: hit.distance, feelerLength: l };
-          }
+    this.applyAllySeparation(entity, allEntities, interest, danger);
 
-          const penetrationRatio = 1.0 - hit.distance / l;
-          const force = VectorMath.mul(
-            hit.normal,
-            penetrationRatio * COMBAT_CONFIG.PHYSICS.MAX_AVOIDANCE_FORCE
-          );
-          avoidanceForce = VectorMath.add(avoidanceForce, force);
+    let maxDanger = 0;
+    for (let k = 0; k < slotCount; k++) {
+      danger[k] = Math.min(1, danger[k]);
+      if (danger[k] > maxDanger) {
+        maxDanger = danger[k];
+      }
+    }
+
+    if (maxDanger === 0) {
+      const scores = interest.map((val) => Math.max(0, val));
+      return {
+        directions: CONTEXT_DIRECTIONS,
+        interest,
+        danger,
+        scores,
+        selectedDirection: desiredUnit
+      };
+    }
+
+    // Add deterministic handedness tie-break only when the forward slot faces danger
+    let forwardSlot = 0;
+    let bestForwardDot = -Infinity;
+    for (let k = 0; k < slotCount; k++) {
+      const dot = VectorMath.dot(CONTEXT_DIRECTIONS[k], desiredUnit);
+      if (dot > bestForwardDot) {
+        bestForwardDot = dot;
+        forwardSlot = k;
+      }
+    }
+
+    if (danger[forwardSlot] > 0) {
+      const tieDir = VectorMath.rotate(desiredUnit, (handedness * Math.PI) / 2);
+      for (let k = 0; k < slotCount; k++) {
+        interest[k] += Math.max(0, VectorMath.dot(CONTEXT_DIRECTIONS[k], tieDir)) * cfg.SYMMETRY_TIEBREAK_WEIGHT;
+      }
+    }
+
+    const scores = new Array<number>(slotCount);
+    let bestIndex = 0;
+    for (let k = 0; k < slotCount; k++) {
+      scores[k] = Math.max(0, interest[k] * (1 - danger[k]) - danger[k]);
+      if (scores[k] > scores[bestIndex]) {
+        bestIndex = k;
+      }
+    }
+
+    let selectedDirection: Vector2D;
+    if (scores[bestIndex] > 0) {
+      // 3-slot local blend around the winning peak avoids opposing-route cancellation
+      const neighbors = [(bestIndex + slotCount - 1) % slotCount, bestIndex, (bestIndex + 1) % slotCount];
+      let sumX = 0;
+      let sumY = 0;
+      for (const idx of neighbors) {
+        if (scores[idx] > 0) {
+          sumX += CONTEXT_DIRECTIONS[idx].x * scores[idx];
+          sumY += CONTEXT_DIRECTIONS[idx].y * scores[idx];
+        }
+      }
+      const blended = VectorMath.normalize({ x: sumX, y: sumY });
+      selectedDirection =
+        VectorMath.lengthSq(blended) > 0 ? blended : CONTEXT_DIRECTIONS[bestIndex];
+    } else {
+      let safeIndex = 0;
+      for (let k = 1; k < slotCount; k++) {
+        if (
+          danger[k] < danger[safeIndex] ||
+          (danger[k] === danger[safeIndex] && interest[k] > interest[safeIndex])
+        ) {
+          safeIndex = k;
+        }
+      }
+      selectedDirection = CONTEXT_DIRECTIONS[safeIndex];
+    }
+
+    return {
+      directions: CONTEXT_DIRECTIONS,
+      interest,
+      danger,
+      scores,
+      selectedDirection
+    };
+  }
+
+  private applyObstacleDanger(
+    entity: CombatEntity,
+    obstacles: AABB[],
+    lookahead: number,
+    handedness: 1 | -1,
+    danger: number[]
+  ): void {
+    const cfg = COMBAT_CONFIG.CONTEXT_STEERING;
+    const slotCount = CONTEXT_DIRECTIONS.length;
+    const padding = entity.radius + cfg.OBSTACLE_CLEARANCE_MARGIN;
+
+    for (const obstacle of obstacles) {
+      const expanded: AABB = {
+        ...obstacle,
+        x: obstacle.x - padding,
+        y: obstacle.y - padding,
+        width: obstacle.width + padding * 2,
+        height: obstacle.height + padding * 2
+      };
+
+      if (VectorMath.isPointInAABB(entity.position, expanded)) {
+        const closestX = VectorMath.clamp(entity.position.x, obstacle.x, obstacle.x + obstacle.width);
+        const closestY = VectorMath.clamp(entity.position.y, obstacle.y, obstacle.y + obstacle.height);
+        const fromSurface = VectorMath.sub(entity.position, { x: closestX, y: closestY });
+        let outwardNormal =
+          VectorMath.lengthSq(fromSurface) > 1e-6
+            ? VectorMath.normalize(fromSurface)
+            : VectorMath.normalize(
+                VectorMath.sub(entity.position, {
+                  x: obstacle.x + obstacle.width / 2,
+                  y: obstacle.y + obstacle.height / 2
+                })
+              );
+
+        if (VectorMath.lengthSq(outwardNormal) <= 1e-6) {
+          outwardNormal = { x: handedness, y: 0 };
+        }
+
+        for (let k = 0; k < slotCount; k++) {
+          const intoObstacle = Math.max(0, -VectorMath.dot(CONTEXT_DIRECTIONS[k], outwardNormal));
+          danger[k] = Math.max(danger[k], intoObstacle * cfg.OBSTACLE_DANGER_WEIGHT);
+        }
+        continue;
+      }
+
+      for (let k = 0; k < slotCount; k++) {
+        const hit = VectorMath.intersectRayAABB(entity.position, CONTEXT_DIRECTIONS[k], lookahead, expanded);
+        if (hit && hit.distance >= 0) {
+          const proximity = 1 - hit.distance / lookahead;
+          const dangerValue = proximity * proximity * cfg.OBSTACLE_DANGER_WEIGHT;
+          danger[k] = Math.max(danger[k], dangerValue);
+          const prev = (k + slotCount - 1) % slotCount;
+          const next = (k + 1) % slotCount;
+          danger[prev] = Math.max(danger[prev], dangerValue * cfg.NEIGHBOR_DANGER_BLEED);
+          danger[next] = Math.max(danger[next], dangerValue * cfg.NEIGHBOR_DANGER_BLEED);
         }
       }
     }
+  }
 
-    // Add Side Bias if blocked head-on
-    if (centerBlocked) {
-      const biasStrength = COMBAT_CONFIG.PHYSICS.MAX_AVOIDANCE_FORCE * 0.5;
-      if (leftClear && !rightClear) {
-        const leftDir = VectorMath.rotate({ x: 1, y: 0 }, entity.rotation - Math.PI / 2);
-        avoidanceForce = VectorMath.add(avoidanceForce, VectorMath.mul(leftDir, biasStrength));
-      } else if (rightClear && !leftClear) {
-        const rightDir = VectorMath.rotate({ x: 1, y: 0 }, entity.rotation + Math.PI / 2);
-        avoidanceForce = VectorMath.add(avoidanceForce, VectorMath.mul(rightDir, biasStrength));
-      } else if (leftClear && rightClear) {
-        // Both clear? Pick one to break symmetry
-        const nudgeDir = VectorMath.rotate({ x: 1, y: 0 }, entity.rotation + Math.PI / 2);
-        avoidanceForce = VectorMath.add(
-          avoidanceForce,
-          VectorMath.mul(nudgeDir, biasStrength * 0.5)
-        );
+  private applyWallDanger(entity: CombatEntity, danger: number[]): void {
+    const cfg = COMBAT_CONFIG.CONTEXT_STEERING;
+    const margin = entity.radius + cfg.WALL_DANGER_MARGIN;
+    const arenaSize = COMBAT_CONFIG.ARENA_SIZE;
+    const slotCount = CONTEXT_DIRECTIONS.length;
+
+    const walls: { clearance: number; intoNormal: Vector2D }[] = [
+      { clearance: Math.max(0, entity.position.x), intoNormal: { x: -1, y: 0 } },
+      { clearance: Math.max(0, arenaSize - entity.position.x), intoNormal: { x: 1, y: 0 } },
+      { clearance: Math.max(0, entity.position.y), intoNormal: { x: 0, y: -1 } },
+      { clearance: Math.max(0, arenaSize - entity.position.y), intoNormal: { x: 0, y: 1 } }
+    ];
+
+    for (const wall of walls) {
+      if (wall.clearance >= margin) continue;
+      const ratio = 1 - wall.clearance / margin;
+      for (let k = 0; k < slotCount; k++) {
+        const intoWall = Math.max(0, VectorMath.dot(CONTEXT_DIRECTIONS[k], wall.intoNormal));
+        if (intoWall > 0) {
+          danger[k] = Math.max(danger[k], ratio * intoWall * cfg.WALL_DANGER_WEIGHT);
+        }
       }
     }
+  }
 
-    // 3. Wall-Sliding Logic (Applied to desiredVelocity first)
-    let slidingVelocity = { ...desiredVelocity };
+  private applyAllySeparation(
+    entity: CombatEntity,
+    allEntities: CombatEntity[],
+    interest: number[],
+    danger: number[]
+  ): void {
+    const cfg = COMBAT_CONFIG.CONTEXT_STEERING;
+    const slotCount = CONTEXT_DIRECTIONS.length;
 
-    if (closestHit) {
-      const dot = VectorMath.dot(slidingVelocity, closestHit.normal);
-      // If dot < 0, we are moving INTO the wall
-      if (dot < 0) {
-        const slide = VectorMath.sub(slidingVelocity, VectorMath.mul(closestHit.normal, dot));
-        slidingVelocity = slide;
+    for (const other of allEntities) {
+      if (
+        other.id === entity.id ||
+        other.type !== entity.type ||
+        other.stats.hp <= 0 ||
+        other.state === 'WITHDRAWN'
+      ) {
+        continue;
+      }
+
+      const sepRadius = entity.radius + other.radius + cfg.ALLY_SEPARATION_PADDING;
+      const toAlly = VectorMath.sub(other.position, entity.position);
+      const dist = VectorMath.length(toAlly);
+      if (dist >= sepRadius) continue;
+
+      const proximity = 1 - dist / sepRadius;
+      const allyDir =
+        dist > 1e-6 ? VectorMath.div(toAlly, dist) : { x: entity.id < other.id ? 1 : -1, y: 0 };
+
+      for (let k = 0; k < slotCount; k++) {
+        const dotAlly = VectorMath.dot(CONTEXT_DIRECTIONS[k], allyDir);
+        if (dotAlly > 0) {
+          danger[k] = Math.max(danger[k], dotAlly * proximity * cfg.ALLY_SEPARATION_DANGER_WEIGHT);
+        } else if (dotAlly < 0) {
+          interest[k] += -dotAlly * proximity * cfg.ALLY_SEPARATION_INTEREST_WEIGHT;
+        }
       }
     }
-
-    // Combined Result: Sliding velocity + Avoidance forces
-    let finalVelocity = VectorMath.add(slidingVelocity, avoidanceForce);
-
-    // 4. Clamp to max speed
-    return VectorMath.limit(finalVelocity, entity.stats.maxSpeed);
   }
 }

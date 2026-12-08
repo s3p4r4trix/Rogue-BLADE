@@ -471,4 +471,29 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
       1
     );
   });
+
+  /**
+   * WHY: core_mechanics.md Sec 7.2 specifies that act_take_cover holds position
+   * (desiredVelocity = {0, 0}) once within COVER_ARRIVAL_RADIUS = 12 to prevent overshoot oscillation.
+   */
+  it('should hold position during act_take_cover once within COVER_ARRIVAL_RADIUS', () => {
+    const obstacle = { id: 'obs-cover', x: 300, y: 300, width: 80, height: 80, zHeight: 50 };
+    const enemy = createEntity({ id: 'enemy-1', type: 'ENEMY', position: { x: 500, y: 340 } });
+    // Safe cover corner behind obstacle's top-left corner: (300, 300) pushed outward by (radius 12 + 22 = 34)
+    // along normalize((-40, -40)) => approx (276, 276)
+    const playerAtCover = createEntity({
+      id: 'player-cover',
+      position: { x: 276, y: 276 },
+      gambits: [
+        { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction('act_take_cover') }
+      ]
+    });
+
+    const tick = service.executeGambitTick(
+      playerAtCover,
+      createContext(enemy, { obstacles: [obstacle], entities: [playerAtCover, enemy] })
+    );
+    expect(tick.entity.activeGambit?.actionId).toBe('act_take_cover');
+    expect(tick.desiredVelocity).toEqual({ x: 0, y: 0 });
+  });
 });
