@@ -396,14 +396,18 @@ export class ShurikenStatsService {
         maxSpeed: template.stats.maxSpeed,
         acceleration: template.stats.acceleration,
         weight: template.stats.weight,
-        baseDamage: template.stats.baseDamage,
+        // Tier damage scaling (core_mechanics.md Section 6.3): higher tiers hit harder, not only faster.
+        baseDamage: template.stats.baseDamage * tierConfig.damageMult,
         damageType: template.stats.damageType,
         critChance: template.stats.critChance,
         critMultiplier: template.stats.critMultiplier,
         sensorRange: template.stats.sensorRange,
         aoeRadius: template.stats.aoeRadius,
         pulseCooldownSeconds: template.stats.pulseCooldownSeconds,
-        arcLashDamage: template.stats.arcLashDamage,
+        arcLashDamage:
+          template.stats.arcLashDamage !== undefined
+            ? template.stats.arcLashDamage * tierConfig.damageMult
+            : undefined,
         fireCooldownSeconds: tierConfig.fireRateSeconds,
         leadAimRatio: tierConfig.leadAimRatio
       },

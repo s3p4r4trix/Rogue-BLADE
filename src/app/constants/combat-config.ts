@@ -16,6 +16,8 @@ export interface TierScalingConfig {
   shieldMult: number;
   fireRateSeconds: number;
   leadAimRatio: number;
+  /** Multiplier on hostile weapon damage (projectiles and Arc Lash) so higher tiers hit harder, not only faster. */
+  damageMult: number;
 }
 
 /**
@@ -53,7 +55,13 @@ export const COMBAT_CONFIG = {
   PHYSICS: {
     MIN_STRIKE_SPEED_RATIO: 0.4,
     POST_STRIKE_FRICTION_MULT: 0.8,
-    MAX_MOMENTUM_MULTIPLIER: 5.0,
+    MAX_MOMENTUM_MULTIPLIER: 3.0,
+    /** Divisor in the Kinetic momentum formula (Sec 4.2): mult = 1 + speed * weight / MOMENTUM_DIVISOR. */
+    MOMENTUM_DIVISOR: 30000,
+    /** Armor at which hull damage is halved (Sec 5.1): reduction = armor / (armor + ARMOR_HALF_VALUE). */
+    ARMOR_HALF_VALUE: 25,
+    /** Ceiling on armor damage reduction (Sec 5.1), so no hull is immune. */
+    MAX_ARMOR_REDUCTION: 0.75,
     TURN_SNAP_ACCEL_MULT: 2.2,
     ENEMY_HIT_RECOIL_BASE: 85,
     ENEMY_HIT_RECOIL_RAM_MULT: 1.65,
@@ -184,7 +192,7 @@ export const COMBAT_CONFIG = {
 
   /** Damage Effectiveness Matrix against Armor Types. */
   EFFECTIVENESS_MATRIX: {
-    SLASHING: { UNARMORED: 1.5, HEAVY_ARMOR: 0.4, ENERGY_SHIELD: 0.8 },
+    SLASHING: { UNARMORED: 1.5, HEAVY_ARMOR: 0.6, ENERGY_SHIELD: 0.8 },
     KINETIC: { UNARMORED: 1.0, HEAVY_ARMOR: 1.5, ENERGY_SHIELD: 0.5 },
     ENERGY: { UNARMORED: 1.0, HEAVY_ARMOR: 1.0, ENERGY_SHIELD: 2.0 },
     EMP: { UNARMORED: 0.0, HEAVY_ARMOR: 0.0, ENERGY_SHIELD: 1.0 }
@@ -232,10 +240,10 @@ export const COMBAT_CONFIG = {
 
   /** Tier scaling configuration for enemy archetypes (core_mechanics.md Section 6.3). */
   TIER_SCALING: {
-    'Tier I (Low)': { hpMult: 1.0, shieldMult: 1.0, fireRateSeconds: 2.0, leadAimRatio: 0.25 },
-    'Tier II (Moderate)': { hpMult: 1.4, shieldMult: 1.4, fireRateSeconds: 1.3, leadAimRatio: 0.4 },
-    'Tier III (High)': { hpMult: 1.85, shieldMult: 1.85, fireRateSeconds: 0.7, leadAimRatio: 0.55 },
-    'Tier IV (Extreme)': { hpMult: 2.3, shieldMult: 2.3, fireRateSeconds: 0.5, leadAimRatio: 0.7 }
+    'Tier I (Low)': { hpMult: 1.0, shieldMult: 1.0, fireRateSeconds: 2.0, leadAimRatio: 0.25, damageMult: 1.0 },
+    'Tier II (Moderate)': { hpMult: 1.4, shieldMult: 1.4, fireRateSeconds: 1.3, leadAimRatio: 0.4, damageMult: 1.25 },
+    'Tier III (High)': { hpMult: 1.85, shieldMult: 1.85, fireRateSeconds: 0.7, leadAimRatio: 0.55, damageMult: 1.6 },
+    'Tier IV (Extreme)': { hpMult: 2.3, shieldMult: 2.3, fireRateSeconds: 0.5, leadAimRatio: 0.7, damageMult: 2.0 }
   } as Record<MissionDifficulty, TierScalingConfig>,
 
   RUN_SCALE_STEP: 0.02,

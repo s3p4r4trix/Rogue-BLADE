@@ -244,12 +244,13 @@ describe('ShurikenStatsService & DamageMath', () => {
     target.stats.evasionRate = 0;
 
     // 20 ENERGY damage: vs ENERGY_SHIELD = 2.0x -> 40 potential shield dmg.
-    // 10 absorbed by shields -> 30/40 = 0.75 overflow ratio -> 15 gross remaining -> 15 * 1.0 - 2 = 13 hull dmg.
+    // 10 absorbed by shields -> 30/40 = 0.75 overflow ratio -> 15 gross remaining.
+    // Armor ratio: 2 / (2 + 25) = 0.074 -> 15 * 0.926 = 13.9 -> 14 hull dmg.
     const overflow = resolveIncomingDamage(target, 20, 'ENERGY', 0.99);
     expect(overflow.shieldDamage).toBe(10);
     expect(overflow.remainingShields).toBe(0);
-    expect(overflow.hullDamage).toBe(13);
-    expect(overflow.remainingHp).toBe(87);
+    expect(overflow.hullDamage).toBe(14);
+    expect(overflow.remainingHp).toBe(86);
 
     // Shield Flare immunity blocks everything
     const immuneTarget: CombatEntity = { ...target, damageImmunityTimer: 1.0 };
@@ -579,9 +580,9 @@ describe('ShurikenStatsService & DamageMath', () => {
       }
     };
 
-    // 50% crit armor pierce: 100 * 1.0 - (20 * 0.5) = 90 DMG
+    // 50% crit armor pierce: effective armor 10 -> reduction 10 / 35 = 0.286 -> 100 * 0.714 = 71 DMG
     const halfPierce = resolveIncomingDamage(armoredEnemy, 100, 'ENERGY', 0.99, 0.5);
-    expect(halfPierce.hullDamage).toBe(90);
+    expect(halfPierce.hullDamage).toBe(71);
 
     // Piercing Dash: guaranteed crit (even with random=0.99), 100% armor ignore, no bounce into ORBITING
     vi.spyOn(Math, 'random').mockReturnValue(0.99);

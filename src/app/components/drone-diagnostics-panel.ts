@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { Shuriken } from '../models/hardware-model';
 import { ComputedShurikenStats } from '../services/shuriken-stats.service';
+import { armorDamageReduction } from '../utils/damage-math.utils';
 
 interface StatRow {
   readonly label: string;
@@ -125,7 +126,7 @@ export class DroneDiagnosticsPanel {
         rows: [
           { label: 'Hull', value: `${stats.maxHp} HP` },
           { label: 'Shields', value: `${stats.maxShields} (+${stats.shieldRegenRate}/s)`, tone: 'text-cyan-300' },
-          { label: 'Armor', value: `blocks ${stats.armorValue} dmg` },
+          { label: 'Armor', value: `${stats.armorValue} (blocks ${Math.round(armorDamageReduction(stats.armorValue) * 100)}%)` },
           { label: 'Evasion', value: `${(stats.evasionRate * 100).toFixed(0)}%` },
           { label: 'Stealth', value: `${stats.stealthValue}` },
         ],

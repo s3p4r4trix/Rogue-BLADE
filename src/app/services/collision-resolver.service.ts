@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, Vector2D } from '../models/combat-model';
 import { accumulateDroneTelemetry, withEntityTelemetryDelta } from '../utils/combat-telemetry.utils';
-import { resolveIncomingDamage } from '../utils/damage-math.utils';
+import { kineticMomentumMultiplier, resolveIncomingDamage } from '../utils/damage-math.utils';
 import { resolveCircleObstacles } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
@@ -280,9 +280,9 @@ export class CollisionResolverService {
 
             if (attacker.stats.damageType === 'KINETIC') {
               const preImpactSpeed = VectorMath.length(preImpactVelocity);
-              const momentumMultiplier = Math.min(
-                COMBAT_CONFIG.PHYSICS.MAX_MOMENTUM_MULTIPLIER,
-                1.0 + (preImpactSpeed * attacker.stats.weight) / 10000
+              const momentumMultiplier = kineticMomentumMultiplier(
+                preImpactSpeed,
+                attacker.stats.weight
               );
               grossDamage *= momentumMultiplier;
             }

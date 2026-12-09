@@ -172,7 +172,7 @@ describe('Destructible Cover (Section 8.16.10) engine integration', () => {
 
   /**
    * WHY: The Hammer niche. A Kinetic drone slamming the crate head-on at 300 u/s deals
-   * 40 * min(5, 1 + 300 * 100 / 10000) = 160 damage, so one slam breaks even a 55 HP wreck.
+   * 40 * min(3, 1 + 300 * 100 / 30000) = 80 damage, so one slam breaks even a 55 HP wreck.
    */
   it('breaks a wreck with one head-on Kinetic slam at strike speed', () => {
     startRange([{ ...crate, propKind: 'WRECKED_VEHICLE', zHeight: 36, hp: 55, maxHp: 55 }], createDrone({ x: 400, y: 380 - 12 - 4 }, { x: 0, y: 300 }));

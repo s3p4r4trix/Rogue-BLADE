@@ -11,7 +11,7 @@ When a Shuriken is fully assembled, its components calculate these final attribu
     *   **Formula:** maxHp = hull.maxHp + engine.maxHpBonus
 *   **shields** (Integer): Current energy shield points. Regenerates via Shield Generators.
 *   **maxShields** (Integer): Maximum capacity of the energy shield.
-*   **armorValue** (Integer): Flat damage reduction against physical attacks.
+*   **armorValue** (Integer): Armor rating. Reduces hull damage by a ratio, not a flat amount (Section 5.1, step 5).
     *   **Formula:** armorValue = round((hull.armorValue + engine.armorBonus) \* formDesign.armorMult)
 *   **evasionRate** (Float 0.0 - 1.0): Percentage chance to completely dodge an attack.    
 *   **stealthValue** (Integer): Reduces enemy detection radius. Higher is better.
@@ -188,8 +188,9 @@ Part B *dominates* part A when, on the same build, B is at least as good as A on
 Blunt/Kinetic weapons deal more damage the heavier and faster the Shuriken is.
 
 **Logic:** Calculate force: Rewards heavy objects that manage to build up speed.
-*   **Example:** A shuriken with currentSpeed of 100 and baseWeight of 100 will have a momentumMultiplier of 2.0. A shuriken with currentSpeed of 200 and baseWeight of 55 will have a momentumMultiplier of 2.1.
-*   **Formula:** momentumMultiplier = min(5.0, 1.0 + ((currentSpeed \* baseWeight) / 10000))
+*   **Example:** A shuriken with currentSpeed of 300 and baseWeight of 100 will have a momentumMultiplier of 2.0. A starter-weight Hammer drone (baseWeight ~65) striking at 340 has a momentumMultiplier of ~1.74.
+*   **Formula:** momentumMultiplier = min(MAX_MOMENTUM_MULTIPLIER, 1.0 + ((currentSpeed \* baseWeight) / MOMENTUM_DIVISOR)), with `MAX_MOMENTUM_MULTIPLIER = 3.0` and `MOMENTUM_DIVISOR = 30000`.
+*   **Balance Rationale:** The earlier divisor of `10000` and cap of `5.0` gave `3-4x` at normal flight speed, so Hammer hits of `200-260` one-shot Tier I hostiles and dealt `72-97%` of squad damage in measured strikes. The new values keep Hammer the best blade against heavy armor (free hits, `1.5x` vs `HEAVY_ARMOR`) without one-shots.
 *   **Formula:** finalKineticDamage = baseDamage \* momentumMultiplier
 *   **Note:** Tangential fly-bys (see Section 8.6) help drones retain their `momentumMultiplier` between strikes by preserving velocity directionality rather than reversing it.
 
@@ -222,7 +223,7 @@ When a Shuriken attacks an enemy, the damageType is checked against the enemy's 
 
 | Damage Type | vs UNARMORED (Flesh/Light) | vs HEAVY ARMOR (Mechs) | vs ENERGY SHIELD |
 |-------------|----------------------------|------------------------|------------------|
-| SLASHING (Razor) | 1.5x (150%) | 0.4x (40%) | 0.8x (80%) |
+| SLASHING (Razor) | 1.5x (150%) | 0.6x (60%) | 0.8x (80%) |
 | KINETIC (Blunt) | 1.0x (100%) | 1.5x (150%) | 0.5x (50%) |
 | ENERGY (Plasma) | 1.0x (100%) | 1.0x (100%) | 2.0x (200%) |
 | EMP (Utility) | 0.0x (Stun only) | 0.0x (Stun only) | Shield Collapse (100%) |
@@ -234,12 +235,17 @@ All incoming attacks (strikes, glancing blows, and projectiles) resolve through 
 1.  **Immunity Check (Shield Flare):** If `damageImmunityTimer > 0`, negate all damage and EMP stun effects (`netDamage = 0`).
 2.  **Evasion Check:** Compute `effectiveEvasion = (state === 'REBOOTING') ? 0 : min(0.75, evasionRate + evasionBonus)`. If `Math.random() <= effectiveEvasion`, the attack misses (`netDamage = 0`).
 3.  **Reboot Vulnerability:** If `state === 'REBOOTING'`, multiply `grossDamage` by `1.5`.
-4.  **Shield Absorption & Overflow:** If `shields > 0`, compute `shieldDamage = round(grossDamage * effectivenessMatrix[damageType]['ENERGY_SHIELD'])` (flat `armorValue` does NOT mitigate shield damage). Deduct from `shields`:
+4.  **Shield Absorption & Overflow:** If `shields > 0`, compute `shieldDamage = round(grossDamage * effectivenessMatrix[damageType]['ENERGY_SHIELD'])` (`armorValue` does NOT mitigate shield damage). Deduct from `shields`:
     *   If `shieldDamage <= shields`: `shields -= shieldDamage`, hull takes `0` damage.
     *   If `shieldDamage > shields`: `shields = 0`, and the unabsorbed fraction `remainingGross = grossDamage * ((shieldDamage - previousShields) / shieldDamage)` passes into hull damage.
-5.  **Hull Damage & Flat Armor:** If hull takes remaining damage, `effectiveArmor = round(armorValue * (1 - armorPenetration))` and `hullDamage = max(1, round(remainingGross * effectivenessMatrix[damageType][armorType] - effectiveArmor))`.
-    *   `Dagger` chassis (`form-dagger`) grants `critArmorPenetration = 0.50` (ignores `50%` of flat `armorValue` on critical hits).
-    *   `act_piercing_dash` grants `+1.0` (`+100%`) crit chance and `armorPenetration = 1.0` (`100%` flat armor ignore) on the pass-through strike.
+5.  **Hull Damage & Armor Ratio:** If hull takes remaining damage:
+    *   `effectiveArmor = armorValue * (1 - armorPenetration)`
+    *   `armorReduction = min(MAX_ARMOR_REDUCTION, effectiveArmor / (effectiveArmor + ARMOR_HALF_VALUE))`, with `ARMOR_HALF_VALUE = 25` and `MAX_ARMOR_REDUCTION = 0.75`.
+    *   `hullDamage = max(1, round(remainingGross * effectivenessMatrix[damageType][armorType] * (1 - armorReduction)))`
+    *   **Plain English:** `25` armor halves hull damage, `8` armor cuts it by about a quarter, and no armor ever blocks more than `75%`.
+    *   **Rationale:** Flat subtraction (`gross - armor`) made armor binary. Enemy shots of `5-10` against Durasteel's `20` armor were all floored to `1`, so drones never died, and starter Slashing hits of `8.8` against Guardian (`8`) and Phalanx (`20`) armor were also floored to `1`. A ratio shrinks every hit by the same share, so armor matters against small and large hits alike, and the cap keeps every hull mortal.
+    *   `Dagger` chassis (`form-dagger`) grants `critArmorPenetration = 0.50` (ignores `50%` of `armorValue` on critical hits).
+    *   `act_piercing_dash` grants `+1.0` (`+100%`) crit chance and `armorPenetration = 1.0` (`100%` armor ignore) on the pass-through strike.
 
 _(Note: Unblocked, un-evaded hull hits always deal at least 1 point of damage to prevent zero-damage infinite loops)._
 
@@ -295,14 +301,16 @@ Missions are categorized into Tiers, each applying a multiplier to contract loot
 Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCYTHE_DRONE`, `GUARDIAN_UNIT`, `PHALANX_TANK`, `EMP_WARDEN`) so enemy archetypes preserve their armor/shield identities across tiers:
 
 *   **Tier Multipliers (`TIER_SCALING`):**
-    *   **Tier I (Low):** `hpMult = 1.0`, `shieldMult = 1.0`, `fireRateSeconds = 2.0`, `leadAimRatio = 0.25` (25%)
-    *   **Tier II (Moderate):** `hpMult = 1.4`, `shieldMult = 1.4`, `fireRateSeconds = 1.3`, `leadAimRatio = 0.40` (40%)
-    *   **Tier III (High):** `hpMult = 1.85`, `shieldMult = 1.85`, `fireRateSeconds = 0.7`, `leadAimRatio = 0.55` (55%)
-    *   **Tier IV (Extreme):** `hpMult = 2.3`, `shieldMult = 2.3`, `fireRateSeconds = 0.5`, `leadAimRatio = 0.70` (70%)
+    *   **Tier I (Low):** `hpMult = 1.0`, `shieldMult = 1.0`, `fireRateSeconds = 2.0`, `leadAimRatio = 0.25` (25%), `damageMult = 1.0`
+    *   **Tier II (Moderate):** `hpMult = 1.4`, `shieldMult = 1.4`, `fireRateSeconds = 1.3`, `leadAimRatio = 0.40` (40%), `damageMult = 1.25`
+    *   **Tier III (High):** `hpMult = 1.85`, `shieldMult = 1.85`, `fireRateSeconds = 0.7`, `leadAimRatio = 0.55` (55%), `damageMult = 1.6`
+    *   **Tier IV (Extreme):** `hpMult = 2.3`, `shieldMult = 2.3`, `fireRateSeconds = 0.5`, `leadAimRatio = 0.70` (70%), `damageMult = 2.0`
 *   **Run Progression Scale:** `runScale = min(1.5, 1.0 + (successfulRuns * 0.02))`
 *   **Final Enemy Vitals:**
     *   `finalMaxHp = floor(template.stats.maxHp * tier.hpMult * runScale)`
     *   `finalMaxShields = floor(template.stats.maxShields * tier.shieldMult * runScale)`
+    *   `finalBaseDamage = template.stats.baseDamage * tier.damageMult` (projectile damage) and `finalArcLashDamage = template.stats.arcLashDamage * tier.damageMult`. Weapon damage does not scale with `runScale`.
+*   **Why `damageMult`:** Fire rate alone left per-hit damage at `5-10`, which mid-tier hulls shrugged off. Measured in headless strikes (`successfulRuns = 3`), `1.0 / 1.25 / 1.6` lets a 3-drone Durasteel squad clear Tier II every time while Tier III costs it about `65%` of its hull and sometimes a drone (`~88%` win). A solo Durasteel drone dies in about half of its Tier II strikes instead of never.
 
 ### 6.4 Multi-Enemy Tiered Wave Compositions & Wave Transitions
 
@@ -598,7 +606,7 @@ Zenith hostiles utilize ranged attacks, AoE pulses, and distinct archetype posit
     *   **Collision Detection:**
         *   **Obstacles:** Projectiles are destroyed immediately upon entering an AABB boundary. If that box is Destructible Cover (Section 8.16, item 10), it also loses `projectile.damage` HP.
         *   **Entities:** Collision is resolved via Circle-vs-Point check: `dist(proj, target) <= target.radius + proj.radius`.
-    *   **Damage Resolution:** Upon impact, projectiles resolve through the Unified Incoming Damage pipeline (Section 5.1: Shield Flare immunity, evasion, `REBOOTING` vulnerability, shield absorption/overflow, and flat armor reduction).
+    *   **Damage Resolution:** Upon impact, projectiles resolve through the Unified Incoming Damage pipeline (Section 5.1: Shield Flare immunity, evasion, `REBOOTING` vulnerability, shield absorption/overflow, and armor reduction).
     *   **Impact Effects:** Targets sustain a 150ms hit flash and immediate reactive awareness.
 
 ### 8.11 Action Logging, ECS & Telemetry (CombatStore)
@@ -659,11 +667,12 @@ The pulse alone deals no hull damage, so a lone Warden posed no threat. The Arc 
 1.  **Cadence**: The Warden tracks `arcLashTimer` (seconds since its last lash, starting at `0` on spawn). A lash is ready when `arcLashTimer >= fireCooldownSeconds`, the tier fire rate shared by all Zenith ranged units (Section 6.3: `2.0s` Tier I, `1.3s` Tier II, `0.7s` Tier III, `0.5s` Tier IV; fallback `FIRE_RATE = 2.0s`). The cooldown is independent of `pulseCooldownSeconds`. Tier scaling keeps a Tier I Warden beatable by the starter kit while high-tier Wardens lash up to four times as often.
 2.  **Targeting**: While in `SHOOTING`, the Warden picks the nearest player drone that is alive, not `WITHDRAWN`, within `arcLashRange = 130` units, and has clear LOS (Section 8.1 ray-march). The arc is omnidirectional: it ignores the 120-degree FOV cone. With no valid drone, the lash holds and `arcLashTimer` keeps counting.
 3.  **Range Rationale**: `130` matches the pulse dive band `[95, 135]`, so the Warden lashes while it closes in to pulse, and melee drones that chase it into close range take damage.
-4.  **Damage**: `grossDamage = arcLashDamage * stunnedMult * overdriveDamageMult`, where `arcLashDamage = 4` (template stat, `ENERGY` type), and `stunnedMult = arcLashStunnedDamageMult = 2.0` if the target is `STUNNED`, else `1.0`. It resolves through the Unified Incoming Damage pipeline (Section 5.1), so Shield Flare blocks it, evasion can dodge it, shields absorb it at `2.0x`, and flat armor reduces hull damage (`max(1, ...)`).
+4.  **Damage**: `grossDamage = arcLashDamage * stunnedMult * overdriveDamageMult`, where `arcLashDamage = 2 * tier.damageMult` (template stat scaled per Section 6.3, `ENERGY` type), and `stunnedMult = arcLashStunnedDamageMult = 2.0` if the target is `STUNNED`, else `1.0`. It resolves through the Unified Incoming Damage pipeline (Section 5.1), so Shield Flare blocks it, evasion can dodge it, shields absorb it at `2.0x`, and armor reduces hull damage by its ratio (`max(1, ...)`).
+    *   **Why `2`:** With ratio armor (Section 5.1) the lash no longer floors to `1` on light hulls. At the old `4`, a lone starter drone (Scrap-Metal, `2` armor) took twice its former lash damage and won only `0-12%` of Tier I Warden contracts in headless runs. At `2`, it wins `88-100%`, matching the pre-change rate, while Tier II and higher Wardens still kill Durasteel drones that stay in range.
 5.  **Tick Order**: The AI marks the lash target during the entity pass. Lashes resolve in Phase 2 immediately after AoE pulses, so a pulse and a lash on the same tick hit a freshly stunned drone at `2.0x`.
 6.  **Reactive Awareness**: A hit drone in `PATROLLING` or `SEARCHING` switches to `PURSUING` and stores the Warden's position as `lastSeenPos` (Section 8.12). A `STUNNED` drone stays stunned.
 7.  **Visuals**: A jagged violet arc from the Warden to the target lasts `0.15s` (`ARENA_3D_CONFIG.VFX.ARC_LASH_DURATION`), plus the standard `HIT` sparks.
-8.  **Counterplay**: Stay outside `130` units (hit-and-run), break LOS with cover, use Shield Flare, or carry shields so the pulse strips shields instead of stunning. Heavy hulls blunt it: at `25` armor each lash deals `1` hull damage.
+8.  **Counterplay**: Stay outside `130` units (hit-and-run), break LOS with cover, use Shield Flare, or carry shields so the pulse strips shields instead of stunning. Heavy hulls blunt it: `25` armor halves each lash.
 
 ### 8.15 Stuck Detection and Space-Aware Escape Behavior
 
@@ -728,9 +737,9 @@ Every Liberation Strike builds its cover from a seeded **skeleton** (the lane st
 9.  **Visual Footprint Parity:** The compound beveled Three.js props (pylon emitter strips, stacked crate modules, broken pillar tops, vehicle chassis and cabin, server rack LED rows, fence posts and rails) are built only inside each box's AABB footprint and below its `zHeight`, so rendered cover always matches physical cover. The barrier fence renders as a solid panel between posts, because it blocks LOS.
 10. **Destructible Cover:** Light props carry hull points and break; heavy props are permanent, so the prop's look tells the player what can fall. Each box has its own HP, so one box of a compound piece can break while its neighbors stand.
     *   **Cover HP by Prop Kind (`COVER_MAX_HP`):** `BARRIER_FENCE = 20`, `INDUSTRIAL_CRATE = 30`, `SERVER_RACK = 35`, `WRECKED_VEHICLE = 55`. `ZENITH_PYLON` and `RUINED_PILLAR` have no HP and never break. Layout generation sets `hp = maxHp` from the kind and draws no extra random numbers, so seeded geometry is unchanged.
-    *   **Sustained Fire:** A projectile that enters a destructible box deals its raw `projectile.damage` to it (no armor, shields, evasion, crit, or Overdrive multiplier: cover is inert matter). Hostiles never aim at cover and only fire with clear LOS (Section 8.10), so cover takes grazing hits from lead-aimed shots at drones peeking past its edges. The HP values are tuned low for that: in measured 60-second three-hostile fights about one box breaks per fight at Tier I and two to three at Tier III, so cover a drone fights around is temporary.
+    *   **Sustained Fire:** A projectile that enters a destructible box deals its raw `projectile.damage` to it (no armor, shields, evasion, crit, or Overdrive multiplier: cover is inert matter). Hostiles never aim at cover and only fire with clear LOS (Section 8.10), so cover takes grazing hits from lead-aimed shots at drones peeking past its edges. The HP values are tuned low for that: in measured 60-second three-hostile fights about one box breaks per fight at Tier I and two to three at Tier III, so cover a drone fights around is temporary. Projectile damage carries the tier `damageMult` (Section 6.3), so cover breaks faster at Tier II and above.
     *   **Heavy Kinetic Slams:** When a player drone whose blade `damageType === 'KINETIC'` makes a swept contact (Section 8.4) with a destructible box, the impact speed is the inward normal component of its velocity at contact, $v_n = \max(0, -\mathbf{v} \cdot \hat{\mathbf{n}})$. If $v_n \ge$ `maxSpeed * MIN_STRIKE_SPEED_RATIO` (`0.4`, the Section 8.6 strike gate), the box takes the Section 4.2 momentum damage with $v_n$ as the speed:
-        $$\text{coverDamage} = \text{baseDamage} \times \min(5.0,\ 1 + v_n \times \text{weight} / 10000)$$
+        $$\text{coverDamage} = \text{baseDamage} \times \min(3.0,\ 1 + v_n \times \text{weight} / 30000)$$
         Using the normal component means head-on slams count and wall-sliding grazes do not. Slams roll no crit and spend no blade energy. Other blade types, hostiles, and recoiling enemies never damage cover.
     *   **Resolution Order:** Every cover hit of a tick (Phase 1 kinematic slams, Phase 5 projectile impacts) is collected and applied once at the end of Phase 5. A box whose `hp` reaches `<= 0` is removed from `obstacles` before the next tick, which removes it from movement collision, Context Steering danger, LOS, sensor locks, Corner Navigation, cover-seeking Gambits, projectile blocking, and the tactical overlays at once. Removal only widens gaps and opens paths, so the Section 8.4 gap rule and the item 7 pathing rule still hold.
     *   **Persistence:** Broken cover stays broken for the rest of the strike, across wave transitions.

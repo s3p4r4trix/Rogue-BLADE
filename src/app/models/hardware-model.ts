@@ -34,7 +34,7 @@ export interface AntiGravEngine extends HardwareComponent {
   stealthValue: number;
   /** Extra hull HP from armored engine housing (Hauler). Absent means 0. */
   maxHpBonus?: number;
-  /** Extra flat armor from armored engine housing, scaled by the chassis armorMult. Absent means 0. */
+  /** Extra armor from armored engine housing, scaled by the chassis armorMult. Absent means 0. */
   armorBonus?: number;
 }
 
@@ -95,7 +95,7 @@ export interface FormDesign extends HardwareComponent {
   damageMult: number;
   critChanceMult?: number;
   armorMult?: number;
-  /** Fraction of enemy flat armor ignored on critical hits (0.0 - 1.0). */
+  /** Fraction of enemy armor ignored on critical hits (0.0 - 1.0). */
   critArmorPenetration?: number;
   /** Short chassis passive note shown in the Workshop comparison header. */
   traitNote?: string;

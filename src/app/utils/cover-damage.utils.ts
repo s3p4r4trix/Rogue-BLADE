@@ -1,5 +1,6 @@
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity } from '../models/combat-model';
+import { kineticMomentumMultiplier } from './damage-math.utils';
 
 /** Damage dealt to one Destructible Cover box during a tick (core_mechanics.md Section 8.16.10). */
 export interface CoverHit {
@@ -24,11 +25,7 @@ export function computeKineticCoverDamage(entity: CombatEntity, normalSpeed: num
   if (entity.type !== 'PLAYER' || entity.stats.damageType !== 'KINETIC') return 0;
   const minimumSlamSpeed = entity.stats.maxSpeed * COMBAT_CONFIG.PHYSICS.MIN_STRIKE_SPEED_RATIO;
   if (normalSpeed < minimumSlamSpeed) return 0;
-  const momentumMultiplier = Math.min(
-    COMBAT_CONFIG.PHYSICS.MAX_MOMENTUM_MULTIPLIER,
-    1.0 + (normalSpeed * entity.stats.weight) / 10000
-  );
-  return entity.stats.baseDamage * momentumMultiplier;
+  return entity.stats.baseDamage * kineticMomentumMultiplier(normalSpeed, entity.stats.weight);
 }
 
 /**

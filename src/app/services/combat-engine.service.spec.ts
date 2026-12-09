@@ -206,7 +206,7 @@ describe('CombatEngineService Integration', () => {
     player.velocity = { x: 50, y: 0 };
     player.stats.baseDamage = 20;
     enemy.stats.armorValue = 5;
-    enemy.stats.shields = 5; // KINETIC vs ENERGY_SHIELD is 0.5x => 10 shield dmg absorbs 5 (50% overflow => 10 gross => 10-5=5 hull)
+    enemy.stats.shields = 5; // KINETIC vs ENERGY_SHIELD is 0.5x => 10 shield dmg absorbs 5 (50% overflow => 10 gross => 10 * (1 - 5/30) = 8.3 -> 8 hull)
 
     mockStore.entities.mockReturnValue([player, enemy]);
     mockSensorService.getEnemiesInRadar.mockReturnValue([enemy]);
@@ -216,7 +216,7 @@ describe('CombatEngineService Integration', () => {
 
     const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
     expect(updated.find((e) => e.id === 'e1')!.stats.shields).toBe(0);
-    expect(updated.find((e) => e.id === 'e1')!.stats.hp).toBe(95);
+    expect(updated.find((e) => e.id === 'e1')!.stats.hp).toBe(92);
     expect(updated.find((e) => e.id === 'p1')!.state).toBe('ORBITING');
     vi.restoreAllMocks();
   });
@@ -231,7 +231,7 @@ describe('CombatEngineService Integration', () => {
     player.state = 'STRIKING';
     player.targetId = 'e1';
     player.velocity = { x: 200, y: 0 };
-    player.stats.weight = 100; // 1 + (200 * 100)/10000 = 3.0x
+    player.stats.weight = 150; // 1 + (200 * 150)/30000 = 2.0x
     player.stats.baseDamage = 20;
     player.stats.damageType = 'KINETIC';
     enemy.stats.armorType = 'HEAVY_ARMOR'; // 1.5x
@@ -244,8 +244,8 @@ describe('CombatEngineService Integration', () => {
     service.updateTick(0.1);
 
     const updated: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
-    // Expected damage: round(20 * 3.0 * 1.5 - 10) = 80 => HP = 20
-    expect(updated.find((e) => e.id === 'e1')!.stats.hp).toBe(20);
+    // Expected damage: round(20 * 2.0 * 1.5 * (1 - 10/35)) = round(42.9) = 43 => HP = 57
+    expect(updated.find((e) => e.id === 'e1')!.stats.hp).toBe(57);
     vi.restoreAllMocks();
   });
 
