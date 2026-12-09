@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { PageHeader } from '../components/page-header';
+import { AudioPreferencesStore } from '../services/audio-preferences.store';
 import { CombatAudioService } from '../services/combat-audio.service';
 import { MissionStore } from '../services/mission.store';
 import { PlayerStore } from '../services/player.store';
@@ -90,9 +91,29 @@ import { clearAllSavedData } from '../utils/storage.utils';
               <button type="button"
                       (click)="testAudio()"
                       data-testid="audio-test-button"
+                      data-ui-cue="none"
                       [disabled]="playerStore.audioMuted() || volumePercent() === 0"
                       class="sx-btn min-h-[44px] px-4 border border-cyan-700 bg-black/40 text-cyan-100 hover:bg-cyan-950/50 hover:border-cyan-400 disabled:opacity-40 disabled:cursor-not-allowed text-sm font-semibold shrink-0">
                 Play test sound
+              </button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p id="ambient-label" class="font-medium text-white">Ambient sound</p>
+                <p class="text-sm text-slate-300">Background hum in the rooms and the arena. Button and combat sounds are not affected.</p>
+              </div>
+              <button type="button"
+                      role="switch"
+                      aria-labelledby="ambient-label"
+                      [attr.aria-checked]="audioPreferences.ambientEnabled()"
+                      (click)="toggleAmbient()"
+                      data-testid="audio-ambient-toggle"
+                      class="sx-btn min-w-[6rem] min-h-[44px] px-4 border text-sm font-semibold shrink-0"
+                      [ngClass]="audioPreferences.ambientEnabled()
+                        ? 'border-emerald-300 bg-emerald-500 text-black'
+                        : 'border-slate-600 bg-black/60 text-slate-300'">
+                {{ audioPreferences.ambientEnabled() ? 'On' : 'Off' }}
               </button>
             </div>
           </section>
@@ -158,6 +179,7 @@ export class Settings {
   private readonly researchService = inject(ResearchService);
   private readonly missionStore = inject(MissionStore);
   private readonly combatAudio = inject(CombatAudioService);
+  readonly audioPreferences = inject(AudioPreferencesStore);
 
   /** Auto-scrap tiers as shown to the player; the tier number is what PlayerStore stores. */
   readonly autoScrapOptions = [
@@ -181,6 +203,11 @@ export class Settings {
   toggleMute(): void {
     this.combatAudio.unlock();
     this.playerStore.setAudioMuted(!this.playerStore.audioMuted());
+  }
+
+  /** Flips only the ambient beds; master mute and volume still govern every other sound. */
+  toggleAmbient(): void {
+    this.audioPreferences.setAmbientEnabled(!this.audioPreferences.ambientEnabled());
   }
 
   onVolumeChange(event: Event): void {
