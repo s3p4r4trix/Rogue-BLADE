@@ -26,11 +26,16 @@ import {
  * `*.sim.spec.ts`; the default `test` target excludes them, so `npm run check` never runs a sim.
  */
 
-type PartSlot = 'engine' | 'hull' | 'blade' | 'formDesign' | 'sensor' | 'energyCell' | 'reactor' | 'processor' | 'shield';
+type PartSlot = 'engine' | 'hull' | 'blade' | 'formDesign' | 'sensor' | 'energyCell' | 'reactor' | 'processor' | 'shield' | 'semiAI';
 
 /** One drone in a simulated squad. Slots left out keep the starter part. */
 interface SimDroneSpec {
   parts?: Partial<Record<PartSlot, string>>;
+  /**
+   * Squad link, as in the Workshop. A 'SLAVE' follows the first 'MASTER' in its squad (a squad
+   * with a Follower and no Leader is rejected). Omitted means 'SOLO'. Leaders need a `semiAI` part.
+   */
+  role?: 'SOLO' | 'MASTER' | 'SLAVE';
   /** 'default' (createDefaultRoutines), 'none', or ordered [triggerId, actionId] pairs. */
   gambits?: 'default' | 'none' | [string, string][];
 }
@@ -63,7 +68,8 @@ const PART_CATALOG: Record<PartSlot, { id: string }[]> = {
   energyCell: HARDWARE_INVENTORY.energyCells,
   reactor: HARDWARE_INVENTORY.reactors,
   processor: HARDWARE_INVENTORY.processors,
-  shield: HARDWARE_INVENTORY.shields
+  shield: HARDWARE_INVENTORY.shields,
+  semiAI: HARDWARE_INVENTORY.semiAIs
 };
 
 /** Finds a catalog entry or fails loudly, so a typo in a build file never silently runs the starter part. */
@@ -74,12 +80,31 @@ function findById<T extends { id: string }>(list: readonly T[], id: string, what
 }
 
 /** Builds a Shuriken from a spec. Each drone gets its own stats object so fights never share state. */
-function buildShuriken(spec: SimDroneSpec, index: number): Shuriken {
+function buildShuriken(spec: SimDroneSpec, index: number, masterId: string | undefined): Shuriken {
   const drone = { ...DEFAULT_SHURIKEN, id: `sim-${index}`, name: `Sim ${index + 1}`, stats: { ...DEFAULT_SHURIKEN.stats } } as Shuriken;
   for (const [slot, partId] of Object.entries(spec.parts ?? {}) as [PartSlot, string][]) {
+    if (!(slot in PART_CATALOG)) throw new Error(`Unknown slot "${slot}" in parts. Valid slots: ${Object.keys(PART_CATALOG).join(', ')}`);
     (drone as unknown as Record<string, unknown>)[slot] = findById(PART_CATALOG[slot], partId, slot);
   }
+  drone.coordinationMode = spec.role ?? 'SOLO';
+  if (spec.role === 'SLAVE') drone.masterId = masterId;
   return drone;
+}
+
+/**
+ * Rejects build specs that would silently run a meaningless fight.
+ * WHY: an empty squad never settles (no wipe check without players) and burns every run at the time cap,
+ * and a Follower with no Leader would fight as an unlinked drone while the output claims a squad.
+ */
+function validateBuild(build: SimBuildSpec): void {
+  if (!Array.isArray(build.drones) || build.drones.length === 0) {
+    throw new Error(`Build "${build.name}" has no drones.`);
+  }
+  const masterCount = build.drones.filter((drone) => drone.role === 'MASTER').length;
+  if (masterCount > 1) throw new Error(`Build "${build.name}" has ${masterCount} Leaders; a squad has at most one.`);
+  if (build.drones.some((drone) => drone.role === 'SLAVE') && masterCount === 0) {
+    throw new Error(`Build "${build.name}" has a Follower but no Leader.`);
+  }
 }
 
 /** Resolves a drone's Gambit loadout. Default routines match a fresh save. */
@@ -104,10 +129,18 @@ describe('battle simulator', () => {
     const config = JSON.parse(rawConfig) as SimConfig;
 
     for (const [slot, patches] of Object.entries(config.overrides ?? {}) as [PartSlot, Record<string, Record<string, number>>][]) {
+      if (!(slot in PART_CATALOG)) throw new Error(`Unknown slot "${slot}" in overrides. Valid slots: ${Object.keys(PART_CATALOG).join(', ')}`);
       for (const [partId, patch] of Object.entries(patches)) {
-        Object.assign(findById(PART_CATALOG[slot], partId, slot), patch);
+        const part = findById(PART_CATALOG[slot], partId, slot);
+        for (const field of Object.keys(patch)) {
+          // WHY: Object.assign would add a misspelled field as a new unused property and the run would
+          // print an unmodified result under a what-if header.
+          if (!(field in part)) throw new Error(`Part "${partId}" has no field "${field}". Fields: ${Object.keys(part).join(', ')}`);
+        }
+        Object.assign(part, patch);
       }
     }
+    config.builds.forEach(validateBuild);
 
     TestBed.configureTestingModule({});
     const engine = TestBed.inject(CombatEngineService);
@@ -136,7 +169,8 @@ describe('battle simulator', () => {
             totalWaves: waves.getWaveCountForTier(difficulty),
             potentialLoot: { polymerMin: 0, polymerMax: 0, scrapMin: 0, scrapMax: 0, creditsBonus: 0 }
           };
-          const squad = build.drones.map((spec, index) => buildShuriken(spec, index));
+          const masterIndex = build.drones.findIndex((spec) => spec.role === 'MASTER');
+          const squad = build.drones.map((spec, index) => buildShuriken(spec, index, masterIndex >= 0 ? `sim-${masterIndex}` : undefined));
           const startX = 400 - ((squad.length - 1) * 120) / 2;
           const players = squad.map((drone, index) =>
             stats.createPlayerCombatEntity(drone, buildRoutines(build.drones[index]), { x: startX + index * 120, y: 720 }, squad)

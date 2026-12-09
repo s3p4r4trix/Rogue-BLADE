@@ -34,7 +34,9 @@ function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index].replace(/^--/, '');
     if (!(key in options)) throw new Error(`Unknown option --${key}`);
-    options[key] = argv[index + 1];
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith('--')) throw new Error(`--${key} needs a value.`);
+    options[key] = value;
   }
   options.runs = Number(options.runs);
   if (!Number.isInteger(options.runs) || options.runs < MIN_RUNS) {
@@ -115,6 +117,9 @@ async function runSimulator(config) {
 
 const options = parseArgs(process.argv.slice(2));
 const buildFile = JSON.parse(readFileSync(options.builds, 'utf8'));
+const unknownKeys = Object.keys(buildFile).filter((key) => key !== 'builds' && key !== 'overrides' && key !== '_comment');
+if (unknownKeys.length > 0) throw new Error(`Unknown key(s) in ${options.builds}: ${unknownKeys.join(', ')}. Allowed: builds, overrides.`);
+if (!Array.isArray(buildFile.builds) || buildFile.builds.length === 0) throw new Error(`${options.builds} has no builds.`);
 const config = {
   builds: buildFile.builds,
   overrides: buildFile.overrides,
@@ -130,6 +135,10 @@ process.stderr.write(
 );
 
 const cells = await runSimulator(config);
+const expectedCells = config.builds.length * config.boardSlots.length;
+if (cells.length !== expectedCells) {
+  throw new Error(`Expected ${expectedCells} cells (builds x tiers) but the simulator returned ${cells.length}. Results would be partial.`);
+}
 if (options.out) writeFileSync(options.out, JSON.stringify({ protocol: config, cells }, null, 1));
 
 console.log(`\nProtocol: fresh run (successfulRuns = ${SUCCESSFUL_RUNS}), fights to settlement, ${config.runs} runs per cell, board enemy mix, Wilson 95%.`);
