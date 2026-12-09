@@ -630,3 +630,39 @@ To prevent player-owned drones from becoming permanently blocked or hovering in 
         *   The actual speed recovers to at least `ESCAPE_RECOVERY_SPEED_RATIO = 0.50` (50% of `maxSpeed`).
         *   An escape timeout is reached: `ESCAPE_TIMEOUT = 0.5` seconds.
     *   **Reset**: When terminated, the escape variables are cleared, and normal Gambit or Base AI routines resume.
+
+### 8.16 Seeded Procedural Arena Layouts (Skeleton + Scatter)
+
+Every Liberation Strike builds its cover from a seeded **skeleton** (the lane structure) plus seeded **scatter** (filler cover). Symmetry, density, piece shapes, and prop types are all rolled per seed. The same seed always yields the same layout, so a contract replays identically and tests can pin exact geometry.
+
+1.  **Seed:** `arenaSeed = FNV-1a 32-bit hash of mission.id` (offset basis `2166136261`, prime `16777619`). All later draws come from one `mulberry32` stream seeded with `arenaSeed`, in this order: symmetry, density, box budget, skeleton, then skeleton and scatter pieces.
+2.  **Symmetry Roll** (weights `MIRROR_X 0.4`, `ROTATIONAL 0.3`, `NONE 0.3`):
+    *   **`MIRROR_X`:** Pieces are generated in the left half (`centerX < 400`) and reflected across the vertical midline: `x' = 800 - x - width`. Both flanks are equal.
+    *   **`ROTATIONAL`:** Pieces are generated in the top half (`centerY < 400`, or `centerY = 400` with `centerX < 400`) and rotated 180° about the arena center: `x' = 800 - x - width`, `y' = 800 - y - height`. Player and enemy sides are equal, and the flanks differ.
+    *   **`NONE`:** Pieces are generated anywhere with no twin. Each layout is unique, and either flank can be better.
+3.  **Density Roll** (equal weights): the box budget is a uniform integer in `SPARSE [5, 7]`, `MEDIUM [8, 10]`, or `DENSE [11, 14]`. Scatter stops once the placed box count reaches the budget, and a scatter piece (with its twin) that would push the count past the budget is skipped. Skeleton boxes count toward it and are always attempted.
+4.  **Skeleton Roll** (equal weights over `CORRIDOR`, `CROSSFIRE`, `CHOKEPOINT`, `COURTYARD`, `OPEN_FIELD`): each skeleton is a full-arena recipe list `{ role, x, y, width, height }` that is itself both mirror- and rotation-symmetric:
+    *   **`CORRIDOR`:** Four long walls bound a central north-south lane.
+    *   **`CROSSFIRE`:** Four wall bars near the spawns plus two midline blocks create crossing diagonals.
+    *   **`CHOKEPOINT`:** Two long barricades across the midline leave one central gap and two flank lanes.
+    *   **`COURTYARD`:** Four blocks frame an open central plaza.
+    *   **`OPEN_FIELD`:** No skeleton. The layout is scatter only.
+    Under a symmetric mode, only recipes in the source half are generated, and their twins replace the rest. A recipe centered exactly on the symmetry axis (`centerX = 400` for `MIRROR_X`) is placed once, with `dx = 0`. Under `NONE`, every recipe is jittered independently, so the structure stays readable while its details become asymmetric. Skeleton jitter is `dx, dy ∈ [-24, 24]` (`SKELETON_POSITION_JITTER = 24`) with independent scales `sw, sh ∈ [0.8, 1.2]` (`SKELETON_SIZE_JITTER_RATIO = 0.2`) around the recipe center. A skeleton piece retries up to `MAX_SKELETON_ATTEMPTS = 4` jitters, then tries its unjittered recipe, and is dropped if that also fails.
+5.  **Prop Roles & Kinds:** Each piece has a role that limits its prop kinds (uniform pick; a twin shares its source piece's kind):
+    *   **`WALL`** (long, thin: `long ∈ [90, 170]`, `short ∈ [34, 48]`): `INDUSTRIAL_CRATE`, `BARRIER_FENCE`.
+    *   **`BLOCK`** (chunky: `long ∈ [50, 90]`, `short ∈ [40, 80]`): `RUINED_PILLAR`, `WRECKED_VEHICLE`, `INDUSTRIAL_CRATE`.
+    *   **`COLUMN`** (small: `side ∈ [34, 48]`, square): `ZENITH_PYLON`, `SERVER_RACK`.
+6.  **Scatter Pieces:** Each attempt rolls a shape (weights `SINGLE 0.4`, `L_WALL 0.15`, `T_WALL 0.1`, `CLUSTER 0.2`, `STAIR 0.15`), builds its boxes in local space, applies a random orientation (optional axis swap, then optional x flip and y flip), and drops its bounding box at a uniform position whose center lies in the source half. Boxes inside one compound piece touch along shared edges and never overlap, so the piece acts as one solid shape:
+    *   **`SINGLE`:** One box. Role weights `WALL 0.35`, `BLOCK 0.4`, `COLUMN 0.25`.
+    *   **`L_WALL`:** Arm A `(length ∈ [90, 150]) × t` and arm B `t × (length ∈ [70, 130])` hanging from one end of A (`t ∈ [36, 46]`). Kinds from `WALL`.
+    *   **`T_WALL`:** Like `L_WALL`, with arm B hanging from the middle of A. Kinds from `WALL`.
+    *   **`CLUSTER`:** Three `s × s` boxes in an L (`s ∈ [36, 50]`), like stacked cargo. Kinds `INDUSTRIAL_CRATE`, `SERVER_RACK`.
+    *   **`STAIR`:** Three `s × s` boxes (`s ∈ [40, 50]`), each offset by `(0.6s, s)` from the last, so neighbors share part of an edge. Kinds `INDUSTRIAL_CRATE`, `RUINED_PILLAR`.
+    Scatter stops at the budget or after `MAX_SCATTER_ATTEMPTS = 80` attempts.
+7.  **Incremental Validity Rules:** A piece and its twin are accepted only if, together with every piece already placed, all of these hold. Otherwise the attempt is discarded. Because every accepted state passes, the final layout always passes, and no fallback layout is needed.
+    *   **Minimum Gap (Section 8.4):** Boxes of different pieces (including a piece and its own twin) are at least `MIN_OBSTACLE_GAP = 2 * MAX_ENTITY_RADIUS + OBSTACLE_CLEARANCE_MARGIN = 2 * 25 + 2 = 52` apart, measured as the Euclidean box distance `hypot(max(0, gapX), max(0, gapY))`. Boxes in the same compound piece are exempt.
+    *   **Wall Clearance:** Every box keeps at least `52` units from the left and right arena edges.
+    *   **Clear Spawn Bands:** No box intrudes into `y < 150` or `y > 650` (`SPAWN_BAND_DEPTH = 150`).
+    *   **Spawn-to-Center Pathing:** On a `10`-unit grid (`PATH_GRID_CELL = 10`), a cell center is walkable when it lies at least `MAX_ENTITY_RADIUS` from every box and from the arena edges. A 4-connected flood fill from `(400, 400)` must reach every probe `{160, 400, 640} × {90, 720}`.
+8.  **Prop Heights (`zHeight`):** `SERVER_RACK = 64`, `ZENITH_PYLON = 72`, `RUINED_PILLAR = 58`, `INDUSTRIAL_CRATE = 44`, `BARRIER_FENCE = 40`, `WRECKED_VEHICLE = 36`. All exceed the `25`-unit player hover height, so every prop blocks movement and LOS.
+9.  **Visual Footprint Parity:** The compound beveled Three.js props (pylon emitter strips, stacked crate modules, broken pillar tops, vehicle chassis and cabin, server rack LED rows, fence posts and rails) are built only inside each box's AABB footprint and below its `zHeight`, so rendered cover always matches physical cover. The barrier fence renders as a solid panel between posts, because it blocks LOS.

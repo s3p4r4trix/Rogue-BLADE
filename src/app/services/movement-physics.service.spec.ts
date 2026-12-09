@@ -8,7 +8,9 @@ import {
   HARDWARE_INVENTORY,
   createDefaultRoutines
 } from '../data/hardware-inventory.data';
-import { AABB, CombatEntity } from '../models/combat-model';
+import { AABB, ArenaLayout, CombatEntity } from '../models/combat-model';
+import { ARENA_TEMPLATE_ORDER } from '../constants/arena-layout-config';
+import { generateArenaLayout } from '../utils/arena-layout.utils';
 import { GambitRoutine } from '../models/gambit-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract, MissionDifficulty } from '../models/mission-model';
@@ -761,4 +763,105 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
 
     expect(scytheAfter.position.y).toBeLessThan(thinWall.y);
   });
+
+  /**
+   * WHY: Procedural layouts (core_mechanics.md Section 8.16) only help if real encounters play out on
+   * them. Across every skeleton, symmetry mode, density band, and a compound-heavy dense layout, a
+   * full squad vs Phalanx Tanks (the largest radius) must finish, land hits, and never leave a unit
+   * embedded in cover, including at the seams between touching compound boxes.
+   */
+  it('plays full encounters across skeletons, symmetries, densities, and compound cover without embedding', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const engine = TestBed.inject(CombatEngineService);
+    const store = TestBed.inject(CombatStore);
+    const origRandom = Math.random;
+
+    // Pick seeds until every skeleton, symmetry mode, and density band has been played, plus a
+    // dense layout with several compound pieces (L/T walls, clusters, stairs).
+    const selectedLayouts: ArenaLayout[] = [];
+    const uncovered = new Set<string>([
+      ...ARENA_TEMPLATE_ORDER,
+      'MIRROR_X',
+      'ROTATIONAL',
+      'NONE',
+      'SPARSE',
+      'MEDIUM',
+      'DENSE',
+      'COMPOUND_HEAVY'
+    ]);
+    for (let seed = 1; uncovered.size > 0 && seed < 5000; seed++) {
+      const layout = generateArenaLayout(seed);
+      const compoundCount = layout.pieces.filter((piece) => piece.length > 1).length;
+      const keys: string[] = [layout.templateId, layout.symmetry, layout.density];
+      if (layout.density === 'DENSE' && compoundCount >= 3) keys.push('COMPOUND_HEAVY');
+      if (keys.some((key) => uncovered.has(key))) {
+        keys.forEach((key) => uncovered.delete(key));
+        selectedLayouts.push(layout);
+      }
+    }
+    expect(uncovered.size).toBe(0);
+    const layoutsByTemplate = selectedLayouts.map((layout) => [layout.templateId, layout] as const);
+
+    try {
+      for (const [templateId, layout] of layoutsByTemplate) {
+        Math.random = createSeededRandom(layout.seed);
+        const squad = [1, 2, 3].map((bay) =>
+          buildDrone(bay, {
+            engineId: 'eng-ghost',
+            hullId: 'hull-durasteel',
+            formId: 'form-shuriken',
+            bladeId: 'blade-vibro',
+            cellId: 'cell-voltiac',
+            reactorId: 'react-fusion',
+            sensorId: 'sens-thermal',
+            procId: 'proc-cortex',
+            shieldId: 'shield-basic'
+          })
+        );
+        const playerEntities = squad.map((drone, index) =>
+          statsService.createPlayerCombatEntity(
+            drone,
+            createDefaultRoutines(),
+            { x: 280 + index * 120, y: 720 },
+            squad
+          )
+        );
+        engine.initializeEncounter(
+          playerEntities,
+          makeMission('Tier II (Moderate)', 'PHALANX_TANK', 90),
+          0,
+          layout.obstacles
+        );
+
+        let deepestPenetration = 0;
+        let lastSeq = 0;
+        let enemyHits = 0;
+        for (let step = 0; step < 60 * 240 && !store.isFinished(); step++) {
+          engine.updateTick(1 / 60);
+          for (const ev of store.combatEvents()) {
+            if (ev.seq <= lastSeq) continue;
+            lastSeq = ev.seq;
+            if (ev.type === 'HIT' && ev.targetType === 'ENEMY') enemyHits++;
+          }
+          for (const entity of store.entities()) {
+            if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') continue;
+            for (const obstacle of layout.obstacles) {
+              if (entity.z >= obstacle.zHeight) continue;
+              const nearestX = Math.max(obstacle.x, Math.min(entity.position.x, obstacle.x + obstacle.width));
+              const nearestY = Math.max(obstacle.y, Math.min(entity.position.y, obstacle.y + obstacle.height));
+              const penetration =
+                entity.radius - Math.hypot(entity.position.x - nearestX, entity.position.y - nearestY);
+              deepestPenetration = Math.max(deepestPenetration, penetration);
+            }
+          }
+        }
+
+        expect(store.isFinished(), `${templateId} seed ${layout.seed} finished`).toBe(true);
+        expect(enemyHits, `${templateId} seed ${layout.seed} landed hits`).toBeGreaterThan(0);
+        expect(deepestPenetration, `${templateId} seed ${layout.seed} penetration`).toBeLessThan(1);
+      }
+    } finally {
+      Math.random = origRandom;
+    }
+  }, 180_000);
 });

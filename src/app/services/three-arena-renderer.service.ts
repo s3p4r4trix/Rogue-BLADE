@@ -4,6 +4,7 @@ import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, Projectile, PulseEffect } from '../models/combat-model';
 import { ArenaRenderFrame, CameraMode, UnitVisualRig } from '../models/visual-rig-model';
+import { createBeveledBoxGeometry, getArenaPropParts } from '../utils/arena-prop-geometry.utils';
 import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from '../utils/three-loader.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import {
@@ -415,55 +416,78 @@ export class ThreeArenaRendererService {
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * Rebuilds cover meshes only when the layout signature changes. Each obstacle becomes a compound
+   * prop (beveled hull plus emissive trim) whose parts never leave its physics footprint, so the
+   * diorama reads as varied cover while staying honest about what blocks movement and LOS.
+   */
   private syncObstacles(THREE: ThreeModule, obstacles: AABB[]): void {
     if (!this.obstacleGroup) return;
 
-    const sig = obstacles.map((o) => `${o.id}:${o.x},${o.y},${o.width},${o.height},${o.zHeight}`).join('|');
+    const sig = obstacles
+      .map((o) => `${o.id}:${o.x},${o.y},${o.width},${o.height},${o.zHeight},${o.propKind ?? ''}`)
+      .join('|');
     if (sig === this.obstacleSignature) return;
     this.obstacleSignature = sig;
 
     this.clearGroup(this.obstacleGroup);
     const half = ARENA_3D_CONFIG.WORLD_HALF_SIZE;
-    const cfg = ARENA_3D_CONFIG.SCENE;
+    const sceneCfg = ARENA_3D_CONFIG.SCENE;
+    const propCfg = ARENA_3D_CONFIG.PROPS;
 
     for (const obs of obstacles) {
-      const height = Math.max(12, obs.zHeight || 50);
-      const centerX = obs.x + obs.width / 2 - half;
-      const centerZ = obs.y + obs.height / 2 - half;
+      const paletteKey = obs.propKind ?? 'DEFAULT';
+      // Materials are created on first use: a plain obstacle has no ACCENT part, and an
+      // unattached material would never be reached by clearGroup's dispose pass.
+      let bodyMat: THREE.MeshStandardMaterial | null = null;
+      let accentMat: THREE.MeshStandardMaterial | null = null;
+      let trimMat: THREE.LineBasicMaterial | null = null;
+      const getBodyMat = (): THREE.MeshStandardMaterial =>
+        (bodyMat ??= new THREE.MeshStandardMaterial({
+          color: propCfg.BODY_HEX[paletteKey],
+          metalness: 0.6,
+          roughness: 0.45,
+          flatShading: true
+        }));
+      const getAccentMat = (): THREE.MeshStandardMaterial =>
+        (accentMat ??= new THREE.MeshStandardMaterial({
+          color: propCfg.ACCENT_HEX[paletteKey],
+          emissive: propCfg.ACCENT_HEX[paletteKey],
+          emissiveIntensity: obs.propKind ? propCfg.ACCENT_EMISSIVE_INTENSITY : 0,
+          metalness: 0.4,
+          roughness: 0.4,
+          flatShading: true
+        }));
+      const getTrimMat = (): THREE.LineBasicMaterial =>
+        (trimMat ??= new THREE.LineBasicMaterial({
+          color: sceneCfg.OBSTACLE_TRIM_HEX,
+          transparent: true,
+          opacity: sceneCfg.OBSTACLE_TRIM_OPACITY
+        }));
 
-      const boxGeo = new THREE.BoxGeometry(obs.width, height, obs.height);
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color: cfg.OBSTACLE_BODY_HEX,
-        metalness: 0.6,
-        roughness: 0.45,
-        flatShading: true
-      });
-      const monolith = new THREE.Mesh(boxGeo, bodyMat);
-      monolith.position.set(centerX, height / 2, centerZ);
-      this.obstacleGroup.add(monolith);
+      for (const propPart of getArenaPropParts(obs)) {
+        if (propPart.width <= 0 || propPart.depth <= 0 || propPart.height <= 0) continue;
+        const geometry = propPart.beveled
+          ? createBeveledBoxGeometry(THREE, propPart.width, propPart.depth, propPart.height, propCfg.BEVEL_SIZE)
+          : new THREE.BoxGeometry(propPart.width, propPart.height, propPart.depth).translate(0, propPart.height / 2, 0);
+        const mesh = new THREE.Mesh(geometry, propPart.role === 'BODY' ? getBodyMat() : getAccentMat());
+        mesh.position.set(
+          propPart.x + propPart.width / 2 - half,
+          propPart.baseHeight,
+          propPart.y + propPart.depth / 2 - half
+        );
+        this.obstacleGroup.add(mesh);
 
-      // Top cap plate for crisp diorama silhouette
-      const capGeo = new THREE.BoxGeometry(obs.width - 4, 2.5, obs.height - 4);
-      const capMat = new THREE.MeshStandardMaterial({
-        color: cfg.OBSTACLE_TOP_HEX,
-        metalness: 0.5,
-        roughness: 0.35,
-        flatShading: true
-      });
-      const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.set(centerX, height + 1.25, centerZ);
-      this.obstacleGroup.add(cap);
-
-      // Glowing neon wireframe edge trim
-      const edgesGeo = new THREE.EdgesGeometry(boxGeo);
-      const edgesMat = new THREE.LineBasicMaterial({
-        color: cfg.OBSTACLE_TRIM_HEX,
-        transparent: true,
-        opacity: cfg.OBSTACLE_TRIM_OPACITY
-      });
-      const trim = new THREE.LineSegments(edgesGeo, edgesMat);
-      trim.position.copy(monolith.position);
-      this.obstacleGroup.add(trim);
+        // Neon edge trim on hull parts keeps cover silhouettes crisp against the dark floor.
+        if (propPart.role === 'BODY') {
+          const trim = new THREE.LineSegments(
+            new THREE.EdgesGeometry(geometry, propCfg.TRIM_EDGE_THRESHOLD_DEGREES),
+            getTrimMat()
+          );
+          trim.position.copy(mesh.position);
+          this.obstacleGroup.add(trim);
+        }
+      }
     }
   }
 

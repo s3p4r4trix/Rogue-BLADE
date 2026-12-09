@@ -22,6 +22,38 @@ export interface AABB {
   width: number;
   height: number;
   zHeight: number;
+  /** Visual prop family for procedural arena cover; plain monolith when absent. */
+  propKind?: ArenaPropKind;
+}
+
+/** Seeded lane skeletons for procedural arena layouts (core_mechanics.md Section 8.16). */
+export type ArenaTemplateId = 'CORRIDOR' | 'CROSSFIRE' | 'CHOKEPOINT' | 'COURTYARD' | 'OPEN_FIELD';
+
+/** How pieces are twinned: mirrored across the vertical midline, rotated 180 degrees, or not at all. */
+export type ArenaSymmetry = 'MIRROR_X' | 'ROTATIONAL' | 'NONE';
+
+/** Cover density band that sets the layout's box budget. */
+export type ArenaDensity = 'SPARSE' | 'MEDIUM' | 'DENSE';
+
+/** Compound Three.js prop families used to dress procedural cover. */
+export type ArenaPropKind =
+  | 'ZENITH_PYLON'
+  | 'INDUSTRIAL_CRATE'
+  | 'RUINED_PILLAR'
+  | 'WRECKED_VEHICLE'
+  | 'SERVER_RACK'
+  | 'BARRIER_FENCE';
+
+/** A fully resolved arena layout: the seed it came from, its rolls, and its cover. */
+export interface ArenaLayout {
+  seed: number;
+  templateId: ArenaTemplateId;
+  symmetry: ArenaSymmetry;
+  density: ArenaDensity;
+  /** Solid cover pieces; boxes inside one piece touch and are exempt from the gap rule. */
+  pieces: AABB[][];
+  /** Flattened `pieces`, as consumed by the combat engine. */
+  obstacles: AABB[];
 }
 
 export type DamageType = 'KINETIC' | 'SLASHING' | 'ENERGY' | 'EMP';
