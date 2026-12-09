@@ -63,10 +63,10 @@ Unlisted `maxHpBonus` and `armorBonus` are `0`.
 
 ### C. Blades & Edges
 
-Blades have `0` passive flight drain; `energyDrain` is spent per impact (both full strikes and glancing blows). If `currentEnergy < bladeEnergyCost`, the strike deals `0.5x` (`UNPOWERED_BLADE_DAMAGE_MULT`) unpowered damage and spends `0 EU` so blade hits never trigger a surprise Emergency Reboot.
+Every blade has `critMultiplier = 1.5` except the Hammer Profile (`2.0`, so its rare crits pay for the low crit chance). Blades have `0` passive flight drain; `energyDrain` is spent per impact (both full strikes and glancing blows). If `currentEnergy < bladeEnergyCost`, the strike deals `0.5x` (`UNPOWERED_BLADE_DAMAGE_MULT`) unpowered damage and spends `0 EU` so blade hits never trigger a surprise Emergency Reboot.
 
 *   **Sharpened Edge:** damage: 20, type: SLASHING, critChance: 0.05, energyDrain: 0/hit, weight: 5
-*   **Hammer Profile:** damage: 40, type: KINETIC, critChance: 0.02, energyDrain: 0/hit, weight: 15
+*   **Hammer Profile:** damage: 40, type: KINETIC, critChance: 0.02, critMultiplier: 2.0, energyDrain: 0/hit, weight: 15
 *   **Vibro-Blade:** damage: 50, type: SLASHING, critChance: 0.12, energyDrain: 5/hit, weight: 5
 *   **Energy Blade:** damage: 100, type: ENERGY, critChance: 0.15, energyDrain: 15/hit, weight: 12
 
@@ -334,6 +334,30 @@ Hardware blueprints (`unlockedComponentIds`) are shared across all `1–5` Drone
 | Drone Bay 5 | 750 | 200 | 20s | Drone Bay 4 |
 | `res-semi-feral` / Scrap-Code "Feral" | 60 | 18 | 7s | Drone Bay 2 |
 | Aegis "Guardian" | 160 | 45 | 12s | Scrap-Code "Feral" + Cortex CPU |
+
+Blueprint prices (`research-projects.data.ts`; `Polymer` / `Zenith Data` / decode seconds). A project is `Available` once all its prerequisites are `Done`.
+
+| Blueprint | Polymer | Zenith Data | Decode Timer | Prerequisites |
+| :--- | :---: | :---: | :---: | :--- |
+| Carbon-Composite, Hauler, Ghost | 50 / 45 / 60 | 12 / 13 / 16 | 5s / 6s / 7s | None |
+| Hammer Profile, EM Scanner, Thermal/Lidar Matrix | 55 / 40 / 50 | 15 / 14 / 16 | 6s / 5s / 6s | None |
+| Disc, Dagger, Fusion Reactor | 45 / 55 / 70 | 13 / 15 / 20 | 5s / 6s / 8s | None |
+| Durasteel | 130 | 36 | 10s | Carbon-Composite |
+| Cortex CPU | 120 | 38 | 10s | EM Scanner |
+| Vibro-Blade | 125 | 35 | 10s | Hammer Profile |
+| Voltiac Cell | 140 | 40 | 10s | Fusion Reactor |
+| Terahertz Array | 135 | 39 | 11s | Thermal/Lidar Matrix |
+| Radar Array | 110 | 34 | 10s | Thermal/Lidar Matrix |
+| Sphere | 140 | 40 | 11s | Disc |
+| Ion-Edge | 130 | 38 | 11s | Dagger |
+| Scrap-Capacitor (shield generator) | 160 | 45 | 12s | Fusion Reactor |
+| Neutronium-Cast | 360 | 100 | 15s | Durasteel |
+| Omni-Node Core | 320 | 95 | 15s | Cortex CPU |
+| Energy Blade | 340 | 90 | 15s | Vibro-Blade |
+| Screamer | 300 | 85 | 15s | Ghost |
+| Antimatter Reactor | 380 | 110 | 15s | Scrap-Capacitor |
+
+The starter kit (Section 2.I) needs no blueprint. Bay and Semi-AI projects are in the table above.
 
 ### 6.6 Sudden-Death Overdrive (Anti-Stalemate)
 
@@ -737,3 +761,20 @@ Every Liberation Strike builds its cover from a seeded **skeleton** (the lane st
     *   **Resolution Order:** Every cover hit of a tick (Phase 1 kinematic slams, Phase 5 projectile impacts) is collected and applied once at the end of Phase 5. A box whose `hp` reaches `<= 0` is removed from `obstacles` before the next tick, which removes it from movement collision, Context Steering danger, LOS, sensor locks, Corner Navigation, cover-seeking Gambits, projectile blocking, and the tactical overlays at once. Removal only widens gaps and opens paths, so the Section 8.4 gap rule and the item 7 pathing rule still hold.
     *   **Persistence:** Broken cover stays broken for the rest of the strike, across wave transitions.
     *   **Shatter Feedback:** Each break emits a `COVER_DESTROYED` combat event and a `[COVER] <Prop> destroyed.` log line. The renderer drops the prop meshes and plays a presentation-only shatter: tumbling debris chunks in the prop's body color thrown outward under gravity, an accent-colored spark burst, and a light screen shake. No sound plays.
+
+### 8.17 Procedural Audio (WebAudio, Zero Assets)
+
+All sound is synthesized at runtime on one shared `AudioContext` (`AudioContextService`). The context is created or resumed only inside a user gesture (browser autoplay policy), and a missing context (headless tests) means silence, never an error. Three layers share it, each with its own bus level so they never fight for loudness. Master `volume` (`0..1`, default `0.6`) and `muted` come from Settings and persist in the save (`rogueBlade_audioSettings`); they scale every layer.
+
+1.  **Combat SFX (`CombatAudioService`):** Drains `CombatStore` events once each via a monotonic `seq` cursor. Event mapping: `HIT` plays `shieldDeflect` if the shield absorbed it, otherwise `kineticThud` (KINETIC), `laserShot` (ENERGY), or `slash` (everything else); a `HIT` that broke the shield plays nothing, because its `SHIELD_BREAK` event plays `shieldBreak`; `PROJECTILE_FIRED` plays `laserShot`; `EMP_PULSE` plays `empPulse`; `WAVE_CLEARED` plays `waveClear`. Every other event is silent, including `COVER_DESTROYED` (Section 8.16.10).
+    *   **Gain:** `min(1, volume * intensity * 0.35)`. `intensity = 1.25` on a critical or Kinetic Ram `HIT`, else `1.0`.
+    *   **Throttle (`SFX_MIN_INTERVAL_MS`):** the same cue cannot replay inside its window, which keeps a 5v3 swarm from clipping: `slash 55`, `kineticThud 65`, `laserShot 60`, `shieldDeflect 55`, `shieldBreak 120`, `empPulse 220`, `waveClear 250` ms.
+2.  **UI Cues (`UiAudioService`):** One document-level click listener plays a cue for any `button`, `a[href]`, `[role=tab|switch|radio]`, or element with `data-ui-cue`. Text, panels, and the 3D canvas stay silent. Cues: `tap` (default, a `35ms` 1850 Hz tick), `equip` (part slotted into the Workshop, set with `data-ui-cue="equip"`), and `confirm` (rising two-note chirp for committing a strike, `data-ui-cue="confirm"`). `data-ui-cue="none"` silences a control that plays its own sound (the Settings `Play test sound` button).
+    *   **Gain:** `volume * UI_BUS_LEVEL`, `UI_BUS_LEVEL = 0.22`, well under combat SFX.
+    *   **Throttle:** `tap 45 ms`, `equip 90 ms`, `confirm 160 ms`, per cue, so a double-tap or a held key does not machine-gun ticks.
+3.  **Ambient Beds (`AmbientAudioService`):** Two looping layers that follow the router: `arena` while the URL starts with `/strike-report`, `workshop` on every other route. Switching routes crossfades.
+    *   **Workshop (server-room hum):** `55 Hz` sine (`0.5`) + `110.6 Hz` sine (`0.22`, beats against the first at `0.6 Hz`) + low-passed noise at `380 Hz` (`0.6`) whose cutoff swells `±140 Hz` at `0.07 Hz`.
+    *   **Arena (tension bed):** `41.2 Hz` sine sub (`0.6`) + `82.4 Hz` sawtooth through a `180 Hz` low-pass (`0.25`) pulsed at `0.5 Hz` with depth `0.2` + band-passed static at `900 Hz` (`0.18`) drifting `±400 Hz` at `0.11 Hz`.
+    *   **Bus gain:** `ambientBusGain = clamp(volume, 0, 1) * AMBIENT_BUS_LEVEL` with `AMBIENT_BUS_LEVEL = 0.12`, and `0` when `ambientEnabled` is false, `muted` is true, or the page is hidden (a backgrounded phone must not hum).
+    *   **Envelope:** gain glides with time constant `AMBIENT_FADE_TIME_CONSTANT_SECONDS = 0.6`. A layer that has faded out is stopped after `AMBIENT_RELEASE_SECONDS = 3`, and layers are only built while the context is running and some gain is wanted, so a muted game runs no oscillators.
+    *   **Preference:** `ambientEnabled` (default `true`) is a device-level listening setting in `AudioPreferencesStore`, stored under `rogueBlade_ambientEnabled`, deliberately outside the versioned save so it survives resets and schema migrations. It silences only the ambient beds; master mute and volume stay authoritative.
