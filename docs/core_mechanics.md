@@ -322,16 +322,16 @@ Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCY
 
 ### 6.5 Drone Bay 2–5 & Semi-AI Genesis Chamber Progression
 
-Hardware blueprints (`unlockedComponentIds`) are shared across all `1–5` Drone Bays in Milestone 2. Unlocking a bay auto-initializes that drone with the starter kit.
+Hardware blueprints (`unlockedComponentIds`) are shared across all `1–5` Drone Bays. Genesis research is paid only in the **permanent** currencies (Section 6.7): `Polymer` and `Zenith Data`. Every blueprint's Zenith Data price is its former Credits price divided by `10`; its former Scrap price is dropped. Completing a Drone Bay project unlocks the bay permanently; the drone inside it must still be fabricated with run-bound currency (Section 6.7.4).
 
-| Project | Polymer | Scrap | Credits | Decode Timer | Prerequisites |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| Drone Bay 2 | 100 | 140 | 250 | 8s | None |
-| Drone Bay 3 | 220 | 300 | 600 | 12s | Drone Bay 2 |
-| Drone Bay 4 | 420 | 560 | 1100 | 15s | Drone Bay 3 |
-| Drone Bay 5 | 750 | 950 | 2000 | 20s | Drone Bay 4 |
-| `res-semi-feral` / Scrap-Code "Feral" | 60 | 90 | 180 | 7s | Drone Bay 2 |
-| Aegis "Guardian" | 160 | 200 | 450 | 12s | Scrap-Code "Feral" + Cortex CPU |
+| Project | Polymer | Zenith Data | Decode Timer | Prerequisites |
+| :--- | :---: | :---: | :---: | :--- |
+| Drone Bay 2 | 100 | 25 | 8s | None |
+| Drone Bay 3 | 220 | 60 | 12s | Drone Bay 2 |
+| Drone Bay 4 | 420 | 110 | 15s | Drone Bay 3 |
+| Drone Bay 5 | 750 | 200 | 20s | Drone Bay 4 |
+| `res-semi-feral` / Scrap-Code "Feral" | 60 | 18 | 7s | Drone Bay 2 |
+| Aegis "Guardian" | 160 | 45 | 12s | Scrap-Code "Feral" + Cortex CPU |
 
 ### 6.6 Sudden-Death Overdrive (Anti-Stalemate)
 
@@ -339,6 +339,47 @@ Instead of an abrupt mission timeout cancel, long engagements enter **Sudden-Dea
 
 *   **Escalation:** `overdriveStep = floor((timeElapsed - overdriveStartSeconds) / OVERDRIVE_STEP_SECONDS) + 1`, `overdriveDamageMult = 1 + overdriveStep * OVERDRIVE_DAMAGE_STEP` (`OVERDRIVE_STEP_SECONDS = 10`, `OVERDRIVE_DAMAGE_STEP = 0.25`, yielding `1.25x`, `1.50x`, `1.75x`, ...).
 *   **Effects:** All incoming combat damage (strikes, glancing blows, and projectiles) is multiplied by `overdriveDamageMult`, and per-tick shield regeneration is disabled while Overdrive is active until the battle resolves or the player retreats.
+
+### 6.7 Two-Tier Economy & Hardcore Squad Wipe
+
+Resources split into two tiers so a lost run hurts without ever blocking a relaunch.
+
+1.  **Run-Bound (lost on wipe):** `Credits`, `Scrap`, every fabricated drone in Bays 2–5, and the hardware equipped on Bay 1. Spent on in-run drone fabrication (6.7.4).
+2.  **Permanent (kept on wipe):** `Zenith Data`, `Polymer`, unlocked Drone Bay count, unlocked blueprints (`unlockedComponentIds`), Genesis research progress, Gambit routines (`routinesMap`), and career stats. Spent on Genesis research (6.5).
+
+#### 6.7.1 Zenith Data Income
+Zenith Data is awarded after every settled strike, win or loss, so even a failed run moves long-term progress forward:
+
+*   `zenithDataEarned = squadKills * ZENITH_DATA_PER_KILL + wavesCleared * ZENITH_DATA_PER_WAVE`
+*   `ZENITH_DATA_PER_KILL = 2`, `ZENITH_DATA_PER_WAVE = 5`.
+*   `squadKills` is the sum of `telemetry.kills` across all deployed drones. `wavesCleared` is the Section 6.4 counter (equal to `totalWaves` on victory).
+*   Zenith Data bypasses the Auto-Scrap Filter. Elite and boss bonuses are deferred until elites exist.
+
+#### 6.7.2 Wipe Condition
+A **total squad wipe** happens only when a strike is lost (`success = false`) AND every deployed drone has `hp <= 0`. A tactical retreat, or a defeat where any drone ended `WITHDRAWN` with `hp > 0`, loses the contract but keeps the run.
+
+#### 6.7.3 Wipe Resolution
+Applied once during strike settlement, after career stats are recorded:
+1.  Defeat salvage `Credits` and `Scrap` (Section 6.4) is forfeited, not awarded. `Polymer` and `Zenith Data` earnings are still awarded.
+2.  `credits = 0`, `scrap = 0`.
+3.  Bay 1 keeps its id, name, and career stats, but its hardware resets to the free Starter Kit (Section 2.I), with `coordinationMode = SOLO`.
+4.  Drones in Bays 2–5 are scrapped. The bays stay unlocked and empty.
+5.  The active drone becomes Bay 1.
+
+#### 6.7.4 In-Run Drone Fabrication (Escalating Squad Curve)
+An unlocked, empty Bay `n` (`2 <= n <= unlockedBayCount`) is filled by fabricating a fresh Starter Kit drone. Cost is paid in run-bound currency on a steep curve so a 5-drone squad is a peak-run milestone:
+
+| Drone | Credits | Scrap |
+| :--- | :---: | :---: |
+| Bay 2 | 200 | 100 |
+| Bay 3 | 500 | 250 |
+| Bay 4 | 1000 | 500 |
+| Bay 5 | 2000 | 1000 |
+
+*   `fabricationScrap(n) = fabricationCredits(n) / 2`.
+*   Fabrication fails without partial charge when the bay is locked, already filled, or the player cannot pay both costs.
+*   A fabricated drone restores the bay's saved Gambit routines if any exist; otherwise it gets the default routines.
+*   Zenith Data Fabricator discounts (up to 40%) arrive with Workshop NPC Meta-Upgrades and are not applied yet.
 
 7\. Movement & Physics Logic (The Base AI & Gambit Overrides)
 -------------------------------------------------------------
