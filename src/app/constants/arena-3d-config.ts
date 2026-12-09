@@ -124,6 +124,11 @@ export const ARENA_3D_CONFIG = {
     POWER_DOWN_PITCH_RAD: 0.42,
     ENEMY_DEFAULT_ELEVATION: 14,
     WRECK_ELEVATION: 2,
+    WRECK_PITCH_RAD: 0.45,
+    WRECK_ROLL_RAD: 0.55,
+    STUN_ROLL_JITTER_RAD: 0.12,
+    /** Gap kept between the lowest tilted chassis vertex and the floor in wreck/power-down poses. */
+    FLOOR_CLEARANCE_MARGIN: 0.5,
     WITHDRAWN_OPACITY: 0.28,
     CHAOS_FLICKER_HZ: 10,
     SHIELD_PULSE_SPEED: 4.5,
@@ -161,8 +166,18 @@ export const ARENA_3D_CONFIG = {
       DIM_GLOW_EMISSIVE_INTENSITY: 0.15,
       /** Strength of the procedural studio reflection map on player chassis metal. */
       ENV_MAP_INTENSITY: 0.9,
-      /** Upper bound per player rig (chassis + core) so 5 drones stay cheap on phones. */
-      MAX_TRIANGLES: 3000
+      /**
+       * Upper bound per whole player rig (chassis, core, and root overlays: shield dome,
+       * role/chaos/immunity rings, shadow) so 5 drones stay cheap on phones.
+       */
+      MAX_TRIANGLES: 3000,
+      /** Chassis material slots (face, edge, glow, grip); the role core is separate. */
+      MAX_MATERIAL_SLOTS: 4,
+      /**
+       * Max distance of any chassis vertex from the rig center, as a multiple of the visual
+       * radius. Stays inside the smallest overlay (Follower ring at 1.32x) and the shield dome.
+       */
+      MAX_EXTENT_RADIUS_MULT: 1.3
     },
 
     /** Chassis edge metal per Hull finish: progression from rusty scrap to near-black neutronium. */

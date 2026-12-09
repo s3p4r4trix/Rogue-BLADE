@@ -39,7 +39,7 @@ Work the steps in order, one PR each. A step is done only when the owner approve
 - **One Shared Foundation, Then One Form Per Step:** Refining forms one at a time on the shared material slots keeps the squad in one style; building each form from scratch on its own would drift into five styles, the problem the concept art already has.
 - **Arena First, Turntable Second:** Drones must look good mainly in the arena, where a drone is ~30 px on a phone. Every refinement prioritizes silhouette, glow placement, and exhaust readability at arena scale over close-up detail.
 - **Size And Camera Stay Fixed:** `RIG_VISUAL_SCALE = 1.45` and the arena camera framing stay as they are; arena readability comes only from silhouette, glow, and exhaust work in the refinement steps. Why: a larger draw size makes models look like they clip into cover, and a closer camera costs the whole-map overview the passive *Observe & Learn* loop needs.
-- **Mobile Budget:** At most `3000` triangles and 4 material slots per player rig, one model per form, no LOD levels (enforced by `unit-mesh-factory.service.spec.ts`).
+- **Mobile Budget:** At most `3000` triangles per whole player rig (overlays included) and 4 chassis material slots plus the role core, every vertex within `1.3x` the visual radius, one model per form, no LOD levels (enforced by `unit-mesh-factory.service.spec.ts`).
 
 ### M2.8 Checklist
 - [ ] **2. Shuriken Refinement:** Tune blade sweep, hub detail, and panel lights against the mockup at turntable and arena scale.

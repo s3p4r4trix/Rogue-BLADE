@@ -70,6 +70,8 @@ export interface UnitVisualRig {
   readonly baseEmissiveHex: number;
   readonly baseEmissiveIntensity: number;
   readonly profileKey: string;
+  /** Minimum root heights that keep the tilted chassis above the floor in wreck/power-down poses. */
+  readonly floorClearance: { readonly wreck: number; readonly poweredDown: number };
   dispose(): void;
 }
 

@@ -72,19 +72,23 @@ interface ChassisMaterials {
 
 /** Dagger fuller thickness as a fraction of the visual radius. */
 const FULLER_THICKNESS_RATIO = 0.17;
+/** Uniform scale that fits the authored dagger span inside the shield dome. */
+const DAGGER_FIT_SCALE = 0.77;
 
 const STUDIO_ENV_WIDTH = 64;
 const STUDIO_ENV_HEIGHT = 32;
 let cachedStudioEnvironmentMap: THREE.DataTexture | null = null;
+let studioEnvironmentMapUserCount = 0;
 
 /**
- * Returns one shared procedural "studio" reflection map: a dark room with two bright
+ * Acquires the shared procedural "studio" reflection map: a dark room with two bright
  * softbox bands. Why: without any environment, MeshStandardMaterial metal reflects
  * nothing and reads as flat plastic. An equirect DataTexture needs no renderer and no
- * extra import; three.js converts it to PMREM on first use and caches it per texture.
- * Flagged as shared so per-rig disposal never frees it.
+ * extra import; three.js converts it to PMREM on first use per renderer.
+ * Each call must be paired with releaseStudioEnvironmentMap (done by rig.dispose).
  */
-function getStudioEnvironmentMap(THREE: ThreeModule): THREE.DataTexture {
+function acquireStudioEnvironmentMap(THREE: ThreeModule): THREE.DataTexture {
+  studioEnvironmentMapUserCount++;
   if (cachedStudioEnvironmentMap) {
     return cachedStudioEnvironmentMap;
   }
@@ -114,6 +118,22 @@ function getStudioEnvironmentMap(THREE: ThreeModule): THREE.DataTexture {
   texture.needsUpdate = true;
   cachedStudioEnvironmentMap = texture;
   return texture;
+}
+
+/**
+ * Releases one user of the shared reflection map and disposes it when the last rig is gone.
+ * Why: each WebGLRenderer that rendered the map registers a 'dispose' listener on it for its
+ * PMREM copy. Disposing the texture fires those listeners, which detach themselves and free
+ * the PMREM targets; a map that is never disposed would keep every past renderer and canvas
+ * reachable after route changes. The flagged texture is skipped by disposeObject3D, so only
+ * this counter frees it.
+ */
+function releaseStudioEnvironmentMap(): void {
+  studioEnvironmentMapUserCount = Math.max(0, studioEnvironmentMapUserCount - 1);
+  if (studioEnvironmentMapUserCount === 0 && cachedStudioEnvironmentMap) {
+    cachedStudioEnvironmentMap.dispose();
+    cachedStudioEnvironmentMap = null;
+  }
 }
 
 interface RigFpvMotionState {
@@ -153,6 +173,7 @@ export class UnitMeshFactoryService {
         : this.buildEnemyChassis(THREE, spinGroup, scaledProfile);
 
     const radius = visualRadius;
+    const floorClearance = this.measureFloorClearance(THREE, spinGroup);
 
     // Translucent faceted energy shield dome
     const shieldGeo = new THREE.IcosahedronGeometry(radius * 1.48, 1);
@@ -224,6 +245,7 @@ export class UnitMeshFactoryService {
     root.add(trailAnchor);
 
     const profileKey = getVisualProfileKey(profile);
+    let isDisposed = false;
 
     return {
       root,
@@ -238,8 +260,14 @@ export class UnitMeshFactoryService {
       baseEmissiveHex,
       baseEmissiveIntensity,
       profileKey,
+      floorClearance,
       dispose: () => {
+        if (isDisposed) return;
+        isDisposed = true;
         disposeObject3D(root);
+        if (profile.entityType === 'PLAYER') {
+          releaseStudioEnvironmentMap();
+        }
       }
     };
   }
@@ -278,9 +306,9 @@ export class UnitMeshFactoryService {
 
     let worldY = baseElevation + bobOffset;
     if (isDestroyed) {
-      worldY = anim.WRECK_ELEVATION;
+      worldY = Math.max(anim.WRECK_ELEVATION, rig.floorClearance.wreck);
     } else if (isPoweredDown) {
-      worldY = Math.max(4, baseElevation - anim.POWER_DOWN_DROOP_Y);
+      worldY = Math.max(4, baseElevation - anim.POWER_DOWN_DROOP_Y, rig.floorClearance.poweredDown);
     }
 
     rig.root.position.set(worldX, worldY, worldZ);
@@ -293,12 +321,12 @@ export class UnitMeshFactoryService {
 
     if (isDestroyed) {
       this.fpvMotionState.delete(rig);
-      rig.spinGroup.rotation.x = 0.45;
-      rig.spinGroup.rotation.z = 0.55;
+      rig.spinGroup.rotation.x = anim.WRECK_PITCH_RAD;
+      rig.spinGroup.rotation.z = anim.WRECK_ROLL_RAD;
     } else if (isPoweredDown) {
       this.fpvMotionState.delete(rig);
       rig.spinGroup.rotation.x = anim.POWER_DOWN_PITCH_RAD;
-      rig.spinGroup.rotation.z = Math.sin(timeElapsed * 18) * (entity.state === 'STUNNED' ? 0.12 : 0.03);
+      rig.spinGroup.rotation.z = Math.sin(timeElapsed * 18) * (entity.state === 'STUNNED' ? anim.STUN_ROLL_JITTER_RAD : 0.03);
     } else if (deltaTime > 0) {
       // Aggressive FPV dive-pitch into travel vector + lateral turn-banking roll (core_mechanics.md Sec 8.2)
       const isPlayer = entity.type === 'PLAYER';
@@ -440,6 +468,30 @@ export class UnitMeshFactoryService {
   }
 
   /**
+   * Measures how high the root must sit so the tilted chassis never sinks below the arena floor.
+   * Why: wreck and power-down poses tilt the chassis while the root drops low; a tall form
+   * (Sphere) or a wide form tilted on edge would otherwise clip through the floor. Measured
+   * from the built meshes, so it also holds for future glTF chassis.
+   */
+  private measureFloorClearance(
+    THREE: ThreeModule,
+    spinGroup: THREE.Group
+  ): { wreck: number; poweredDown: number } {
+    const anim = ARENA_3D_CONFIG.ANIMATION;
+    const clearanceFor = (pitchRad: number, rollRad: number): number => {
+      spinGroup.rotation.set(pitchRad, 0, rollRad);
+      spinGroup.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(spinGroup, true);
+      return Math.max(0, -bounds.min.y) + anim.FLOOR_CLEARANCE_MARGIN;
+    };
+    const wreck = clearanceFor(anim.WRECK_PITCH_RAD, anim.WRECK_ROLL_RAD);
+    const poweredDown = clearanceFor(anim.POWER_DOWN_PITCH_RAD, anim.STUN_ROLL_JITTER_RAD);
+    spinGroup.rotation.set(0, 0, 0);
+    spinGroup.updateMatrixWorld(true);
+    return { wreck, poweredDown };
+  }
+
+  /**
    * Builds the player chassis for the equipped Form Design.
    * Why: each form must read by silhouette at ~30 px on a phone, so every form is a flat,
    * beveled outline (docs/game_design.md §9.1). Hull tier sets the edge metal finish and
@@ -490,7 +542,7 @@ export class UnitMeshFactoryService {
     const accentHex =
       ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS[profile.damageType] ??
       ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS.SLASHING;
-    const environmentMap = getStudioEnvironmentMap(THREE);
+    const environmentMap = acquireStudioEnvironmentMap(THREE);
 
     return {
       face: new THREE.MeshStandardMaterial({
@@ -560,7 +612,7 @@ export class UnitMeshFactoryService {
     coreMaterial: THREE.MeshStandardMaterial
   ): THREE.Mesh {
     const pointCount = 4;
-    const tipRadius = radius * 1.35;
+    const tipRadius = radius * 1.15;
     const waistRadius = radius * 0.22;
     // Offsetting the curve control point backwards hooks each leading edge into a swept blade
     const sweepOffsetRad = 0.35;
@@ -580,11 +632,12 @@ export class UnitMeshFactoryService {
       );
     }
     const hubHole = new THREE.Path();
-    hubHole.absarc(0, 0, radius * 0.2, 0, Math.PI * 2, true);
+    // Inner bevel grows into the hole by 1.2 x bevel (0.096r), so 0.3r leaves room for the 0.19r core
+    hubHole.absarc(0, 0, radius * 0.3, 0, Math.PI * 2, true);
     star.holes.push(hubHole);
     spinGroup.add(this.extrudePlate(THREE, star, radius * 0.06, radius * 0.08, materials));
 
-    const hubRingGeometry = new THREE.TorusGeometry(radius * 0.27, radius * 0.07, 8, 24);
+    const hubRingGeometry = new THREE.TorusGeometry(radius * 0.36, radius * 0.06, 8, 24);
     hubRingGeometry.rotateX(Math.PI / 2);
     const hubRing = new THREE.Mesh(hubRingGeometry, materials.edge);
     hubRing.position.y = radius * 0.1;
@@ -597,9 +650,9 @@ export class UnitMeshFactoryService {
         materials.glow
       );
       panelLight.position.set(
-        Math.cos(armAngle) * radius * 0.55,
+        Math.cos(armAngle) * radius * 0.62,
         radius * 0.1,
-        -Math.sin(armAngle) * radius * 0.55
+        -Math.sin(armAngle) * radius * 0.62
       );
       panelLight.rotation.y = armAngle;
       spinGroup.add(panelLight);
@@ -675,9 +728,13 @@ export class UnitMeshFactoryService {
   ): THREE.Mesh {
     const bladeLength = radius * 1.9;
     const bladeWidth = radius * 0.5;
-    // Shifts the whole dagger so the blade/grip mass is centered on the rig origin
-    const centerShiftX = -radius * 0.35;
+    // Authored span runs from the pommel (-1.16r) to the blade tip (+2.0r). Scaling by
+    // DAGGER_FIT_SCALE and shifting by the span midpoint keeps both ends inside the
+    // shield dome and role rings (CHASSIS.MAX_EXTENT_RADIUS_MULT).
+    const authoredSpanMidpointX = radius * 0.42;
+    const centerShiftX = -authoredSpanMidpointX * DAGGER_FIT_SCALE;
     const dagger = new THREE.Group();
+    dagger.scale.setScalar(DAGGER_FIT_SCALE);
     dagger.position.x = centerShiftX;
     spinGroup.add(dagger);
 
@@ -735,8 +792,11 @@ export class UnitMeshFactoryService {
     dagger.add(pommel);
 
     // Role-colored gem seated on the guard
-    const coreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(radius * 0.14, 0), coreMaterial);
-    coreMesh.position.set(centerShiftX, radius * 0.14, 0);
+    const coreMesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(radius * 0.14 * DAGGER_FIT_SCALE, 0),
+      coreMaterial
+    );
+    coreMesh.position.set(centerShiftX, radius * 0.14 * DAGGER_FIT_SCALE, 0);
     spinGroup.add(coreMesh);
     return coreMesh;
   }
@@ -751,29 +811,29 @@ export class UnitMeshFactoryService {
     materials: ChassisMaterials,
     coreMaterial: THREE.MeshStandardMaterial
   ): THREE.Mesh {
-    spinGroup.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 0.9, 24, 16), materials.face));
+    // 0.72r keeps the orb above the Workshop pedestal at the bottom of the hover bob
+    const orbRadius = radius * 0.72;
+    spinGroup.add(new THREE.Mesh(new THREE.SphereGeometry(orbRadius, 20, 14), materials.face));
 
-    const equatorGeometry = new THREE.TorusGeometry(radius * 0.92, radius * 0.1, 8, 32);
+    const equatorGeometry = new THREE.TorusGeometry(orbRadius * 1.02, radius * 0.08, 8, 24);
     equatorGeometry.rotateX(Math.PI / 2);
     spinGroup.add(new THREE.Mesh(equatorGeometry, materials.edge));
 
-    for (const seamHeight of [-0.42, 0.42]) {
-      const seamRadius = Math.sqrt(1 - seamHeight * seamHeight) * radius * 0.91;
-      const seamGeometry = new THREE.TorusGeometry(seamRadius, radius * 0.022, 6, 32);
+    for (const seamHeight of [-0.45, 0.45]) {
+      const seamRadius = Math.sqrt(1 - seamHeight * seamHeight) * orbRadius * 1.01;
+      const seamGeometry = new THREE.TorusGeometry(seamRadius, radius * 0.022, 6, 24);
       seamGeometry.rotateX(Math.PI / 2);
       const seam = new THREE.Mesh(seamGeometry, materials.glow);
-      seam.position.y = seamHeight * radius * 0.9;
+      seam.position.y = seamHeight * orbRadius;
       spinGroup.add(seam);
     }
 
-    const meridianGeometry = new THREE.TorusGeometry(radius * 0.91, radius * 0.05, 6, 32);
-    spinGroup.add(new THREE.Mesh(meridianGeometry, materials.edge));
-
+    // Flat role-colored cap seated on the pole (no meridian band crossing it)
     const coreMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.24, radius * 0.3, radius * 0.16, 20),
+      new THREE.CylinderGeometry(radius * 0.2, radius * 0.25, radius * 0.14, 20),
       coreMaterial
     );
-    coreMesh.position.y = radius * 0.86;
+    coreMesh.position.y = orbRadius * 0.97;
     spinGroup.add(coreMesh);
     return coreMesh;
   }
@@ -1000,8 +1060,12 @@ export class UnitMeshFactoryService {
       const materials = Array.isArray(materialProp) ? materialProp : [materialProp];
       for (const mat of materials) {
         if (!('opacity' in mat)) continue;
-        if (mat.opacity !== opacity || mat.transparent !== isTranslucent) {
+        if (mat.transparent !== isTranslucent) {
+          // three.js bakes OPAQUE into the shader program; toggling transparency needs a recompile
           mat.transparent = isTranslucent;
+          mat.needsUpdate = true;
+        }
+        if (mat.opacity !== opacity) {
           mat.opacity = opacity;
         }
       }

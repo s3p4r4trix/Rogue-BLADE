@@ -97,53 +97,150 @@ describe('UnitMeshFactoryService', () => {
     }
   });
 
+  const ALL_FORMS: FormShape[] = ['shuriken', 'disc', 'dagger', 'sphere', 'ion-edge'];
+
+  function makePlayerProfile(formShape: FormShape, overrides: Partial<UnitVisualProfile> = {}): UnitVisualProfile {
+    return {
+      entityType: 'PLAYER',
+      formShape,
+      hullFinish: 'neutronium',
+      damageType: 'SLASHING',
+      squadRole: 'SOLO',
+      hasShieldCap: false,
+      radius: 12,
+      baseColor: '#06b6d4',
+      ...overrides
+    };
+  }
+
+  function countTriangles(root: THREE.Object3D): number {
+    let triangleCount = 0;
+    root.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const geometry = mesh.geometry;
+      const vertexCount = geometry.index ? geometry.index.count : geometry.getAttribute('position').count;
+      triangleCount += vertexCount / 3;
+    });
+    return triangleCount;
+  }
+
   /**
-   * WHY: Up to 5 drones render every frame on mid-range phones. The asset contract caps each
-   * player rig at ARENA_3D_CONFIG.PALETTE.CHASSIS.MAX_TRIANGLES, and the same budget will
-   * apply to future glTF chassis, so a form that blows it must fail here, not on a device.
+   * WHY: Up to 5 drones render every frame on mid-range phones. The budget covers the whole rig,
+   * including the shield dome and role, chaos, and immunity rings, so the worst case (a shielded
+   * Leader) is what the test measures. The same budget applies to future glTF chassis.
    */
-  it('keeps every player form within the per-rig triangle budget', () => {
-    const forms: FormShape[] = ['shuriken', 'disc', 'dagger', 'sphere', 'ion-edge'];
-    for (const formShape of forms) {
-      const rig = factory.createUnitRig(THREE, {
-        entityType: 'PLAYER',
-        formShape,
-        hullFinish: 'neutronium',
-        damageType: 'SLASHING',
-        hasShieldCap: false,
-        radius: 12,
-        baseColor: '#06b6d4'
-      });
-      let triangleCount = 0;
+  it('keeps every whole player rig, worst-case overlays included, within the triangle budget', () => {
+    for (const formShape of ALL_FORMS) {
+      for (const squadRole of ['MASTER', 'SLAVE'] as const) {
+        const rig = factory.createUnitRig(THREE, makePlayerProfile(formShape, { squadRole, hasShieldCap: true }));
+        expect(countTriangles(rig.root), `${formShape}/${squadRole}`).toBeLessThanOrEqual(
+          ARENA_3D_CONFIG.PALETTE.CHASSIS.MAX_TRIANGLES
+        );
+        rig.dispose();
+      }
+    }
+  });
+
+  /**
+   * WHY: The glTF asset contract names exactly four chassis material slots (face, edge, glow,
+   * grip) plus the separate role core. A form that invents a fifth chassis material breaks the
+   * contract and adds draw-state changes on phones.
+   */
+  it('uses at most the four chassis material slots plus the role core', () => {
+    for (const formShape of ALL_FORMS) {
+      const rig = factory.createUnitRig(THREE, makePlayerProfile(formShape));
+      const chassisMaterials = new Set<THREE.Material>();
       rig.spinGroup.traverse((node) => {
-        const mesh = node as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        const geometry = mesh.geometry;
-        const vertexCount = geometry.index ? geometry.index.count : geometry.getAttribute('position').count;
-        triangleCount += vertexCount / 3;
+        const material = (node as THREE.Mesh).material;
+        const materials = Array.isArray(material) ? material : material ? [material] : [];
+        for (const candidate of materials) {
+          if (candidate !== rig.coreMesh.material) chassisMaterials.add(candidate);
+        }
       });
-      expect(triangleCount, formShape).toBeLessThanOrEqual(ARENA_3D_CONFIG.PALETTE.CHASSIS.MAX_TRIANGLES);
+      expect(chassisMaterials.size, formShape).toBeLessThanOrEqual(
+        ARENA_3D_CONFIG.PALETTE.CHASSIS.MAX_MATERIAL_SLOTS
+      );
       rig.dispose();
     }
   });
 
   /**
-   * WHY: All player rigs share one studio reflection map. Rigs are disposed on every Workshop
-   * part swap and battle reset; if disposal freed the shared map, three.js would re-upload and
-   * re-convert it each time. Disposal must free per-rig materials but leave the shared map alone.
+   * WHY: The shield dome (1.48x), Leader ring (1.44x), Follower ring (1.32x), and Chaos ring (1.56x)
+   * are sized from the visual radius. A blade tip or pommel that reaches past them pokes through
+   * the overlay and reads as a rendering bug.
    */
-  it('shares one reflection map across rigs and never disposes it with a rig', () => {
-    const profile: UnitVisualProfile = {
-      entityType: 'PLAYER',
-      formShape: 'shuriken',
-      damageType: 'SLASHING',
-      hasShieldCap: false,
-      radius: 12,
-      baseColor: '#06b6d4'
-    };
-    const firstRig = factory.createUnitRig(THREE, profile);
-    const secondRig = factory.createUnitRig(THREE, profile);
-    const findEnvMap = (rig: typeof firstRig): THREE.Texture | null => {
+  it('keeps every chassis vertex inside the smallest role ring', () => {
+    for (const formShape of ALL_FORMS) {
+      const profile = makePlayerProfile(formShape);
+      const rig = factory.createUnitRig(THREE, profile);
+      const visualRadius = Math.max(8, profile.radius) * ARENA_3D_CONFIG.ANIMATION.RIG_VISUAL_SCALE;
+      rig.root.updateMatrixWorld(true);
+      let maxDistance = 0;
+      const vertex = new THREE.Vector3();
+      rig.spinGroup.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const positions = mesh.geometry.getAttribute('position');
+        for (let index = 0; index < positions.count; index++) {
+          vertex.fromBufferAttribute(positions, index).applyMatrix4(mesh.matrixWorld);
+          maxDistance = Math.max(maxDistance, vertex.length());
+        }
+      });
+      expect(maxDistance / visualRadius, formShape).toBeLessThanOrEqual(
+        ARENA_3D_CONFIG.PALETTE.CHASSIS.MAX_EXTENT_RADIUS_MULT
+      );
+      rig.dispose();
+    }
+  });
+
+  /**
+   * WHY: Wrecked and rebooting drones drop low and tilt. A tall form (Sphere) or a wide form tilted
+   * on edge must not sink through the arena floor; the rig measures its own clearance so this also
+   * holds for future glTF chassis.
+   */
+  it('keeps wrecked and rebooting chassis above the arena floor', () => {
+    for (const formShape of ALL_FORMS) {
+      for (const pose of ['wreck', 'rebooting'] as const) {
+        const rig = factory.createUnitRig(THREE, makePlayerProfile(formShape));
+        const baseEntity = makePlayerEntity({ visual: makePlayerProfile(formShape) });
+        const entity =
+          pose === 'wreck'
+            ? makePlayerEntity({ visual: baseEntity.visual, stats: { ...baseEntity.stats, hp: 0 } })
+            : makePlayerEntity({ visual: baseEntity.visual, state: 'REBOOTING' });
+        factory.animateUnitRig(rig, entity, 0.016, 1);
+        rig.root.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(rig.spinGroup, true);
+        expect(bounds.min.y, `${formShape}/${pose}`).toBeGreaterThanOrEqual(0);
+        rig.dispose();
+      }
+    }
+  });
+
+  /**
+   * WHY: The Workshop turntable floats the rig at y = 3 with a 2-unit bob over a pedestal at y = -11.
+   * A form that reaches lower than that cuts through the pedestal in the most-viewed close-up.
+   */
+  it('keeps every form above the Workshop turntable pedestal at the bottom of the hover bob', () => {
+    const lowestTurntableRootY = 1;
+    const pedestalY = -11;
+    for (const formShape of ALL_FORMS) {
+      const rig = factory.createUnitRig(THREE, makePlayerProfile(formShape, { radius: 11 }));
+      rig.root.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(rig.spinGroup, true);
+      expect(bounds.min.y + lowestTurntableRootY, formShape).toBeGreaterThan(pedestalY);
+      rig.dispose();
+    }
+  });
+
+  /**
+   * WHY: All player rigs share one studio reflection map. Each WebGLRenderer that drew it hooks a
+   * 'dispose' listener onto it, so a map that is never disposed keeps every past renderer and canvas
+   * alive after route changes. Rigs must share it while any is alive, free it with the last one, and
+   * survive a double dispose without freeing it early for the others.
+   */
+  it('shares one reflection map across live rigs and disposes it with the last rig', () => {
+    const findEnvMap = (rig: ReturnType<typeof factory.createUnitRig>): THREE.Texture | null => {
       let found: THREE.Texture | null = null;
       rig.spinGroup.traverse((node) => {
         const material = (node as THREE.Mesh).material;
@@ -155,33 +252,47 @@ describe('UnitMeshFactoryService', () => {
       });
       return found;
     };
+    const firstRig = factory.createUnitRig(THREE, makePlayerProfile('shuriken'));
+    const secondRig = factory.createUnitRig(THREE, makePlayerProfile('dagger'));
     const sharedMap = findEnvMap(firstRig);
     expect(sharedMap).not.toBeNull();
     expect(findEnvMap(secondRig)).toBe(sharedMap);
 
     const disposeSpy = vi.spyOn(sharedMap!, 'dispose');
     firstRig.dispose();
-    secondRig.dispose();
+    firstRig.dispose();
     expect(disposeSpy).not.toHaveBeenCalled();
+    secondRig.dispose();
+    expect(disposeSpy).toHaveBeenCalledTimes(1);
+
+    const thirdRig = factory.createUnitRig(THREE, makePlayerProfile('disc'));
+    expect(findEnvMap(thirdRig)).not.toBe(sharedMap);
+    thirdRig.dispose();
   });
 
   /**
-   * WHY: Extruded plates use a [face, edge] material pair. The WITHDRAWN ghosting pass used to
-   * skip material arrays, so a withdrawn drone left its main plate fully opaque.
+   * WHY: three.js compiles opaque materials with an OPAQUE shader define. Flipping `transparent`
+   * without `needsUpdate` keeps that program, so a WITHDRAWN drone stayed fully opaque in WebGL.
+   * Extruded plates also carry a [face, edge] material pair that the ghosting pass must reach.
    */
-  it('ghosts both materials of extruded plates when a drone is WITHDRAWN', () => {
+  it('ghosts every chassis material, pairs included, and flags a shader rebuild when WITHDRAWN', () => {
     const rig = factory.createUnitRig(THREE, makePlayerEntity().visual!);
-    factory.animateUnitRig(rig, makePlayerEntity({ state: 'WITHDRAWN' }), 0.016, 1);
-    const pairedMaterials: THREE.Material[] = [];
+    const allMaterials: THREE.Material[] = [];
+    let pairedMaterialCount = 0;
     rig.spinGroup.traverse((node) => {
       const material = (node as THREE.Mesh).material;
-      if (Array.isArray(material)) pairedMaterials.push(...material);
+      if (Array.isArray(material)) pairedMaterialCount += material.length;
+      allMaterials.push(...(Array.isArray(material) ? material : material ? [material] : []));
     });
-    expect(pairedMaterials.length).toBeGreaterThan(0);
-    for (const material of pairedMaterials) {
+    expect(pairedMaterialCount).toBeGreaterThan(0);
+    const versionsBefore = allMaterials.map((material) => material.version);
+
+    factory.animateUnitRig(rig, makePlayerEntity({ state: 'WITHDRAWN' }), 0.016, 1);
+    allMaterials.forEach((material, index) => {
       expect(material.opacity).toBeCloseTo(ARENA_3D_CONFIG.ANIMATION.WITHDRAWN_OPACITY);
       expect(material.transparent).toBe(true);
-    }
+      expect(material.version).toBeGreaterThan(versionsBefore[index]);
+    });
     rig.dispose();
   });
 
