@@ -167,7 +167,7 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 *   **act_kinetic_ram** (Designation: `Execute: Kinetic Ram`, Energy: `30`)
     *   `behavior`: Charges at `1.35x` maxSpeed directly into the target to maximize Kinetic momentum.
 *   **act_piercing_dash** (Designation: `Execute: Piercing Dash`, Energy: `35`)
-    *   `behavior`: Dashes through the target at `1.50x` maxSpeed without bouncing, gaining `+100%` crit chance and `100%` flat armor ignore on the pass-through strike. Unlocked with the Dagger Chassis Blueprint.
+    *   `behavior`: Dashes through the target at `1.50x` maxSpeed without bouncing, gaining `+100%` crit chance and `100%` armor ignore on the pass-through strike. Unlocked with the Dagger Chassis Blueprint and runs only on a drone with the Dagger chassis equipped; on any other chassis the rule is skipped.
 *   **act_flank_maneuver** (Designation: `Execute: Flank Maneuver`, Energy: `15`)
     *   `behavior`: Steers behind the target's facing vector (`100u` offset) at `1.15x` maxSpeed.
 *   **act_take_cover** (Designation: `Execute: Take Cover`, Energy: `10`)
@@ -194,7 +194,7 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 *   **Scrap-Metal**: Rusted appliance parts. The starter hull and the deliberate worst choice: lowest HP and armor for its weight.
 *   **Carbon-Composite**: Lightweight salvaged airframe plating. The lightest hull.
 *   **Durasteel**: Heavy, heat-resistant, and extremely tough.
-*   **Neutronium-Cast**: Near-indestructible but requires elite engines to fly.
+*   **Neutronium-Cast**: The toughest hull (1000 HP, 60 armor) but requires elite engines to fly.
 
 ## 6.3 Energy Systems
 
@@ -273,7 +273,7 @@ The Liberation Strike's Phase 2 is accompanied by a Tactical Map – a 2D combat
 *   Walled Arena: An 800x800 unit arena bounded by solid walls.
 *   **Solid Cover:** Cover is physically real for drones and hostiles alike: nothing clips through it, even at burst speed or under enemy recoil (`core_mechanics.md` §8.4).
 *   **Procedural Layouts:** Every contract rolls a seeded layout: a lane skeleton (`Corridor`, `Crossfire`, `Chokepoint`, `Courtyard`, or `Open field`) plus scattered L-walls, T-walls, crate clusters, and stair-step barriers, with mirrored, rotated, or asymmetric symmetry and sparse to dense cover. The same contract always replays the same map, and a path from every spawn to the center is guaranteed (§8.16).
-*   **Prop Types & Destructible Cover:** Cover reads by silhouette: Zenith pylons, industrial crates, ruined pillars, wrecked vehicles, server racks, and barrier fences. Light props (crates, fences, server racks, wrecks) wear down under enemy fire and shatter in one Kinetic-blade slam, which opens sight lines and paths mid-fight. Pylons and pillars are permanent. This gives Gambits and hardware choices (Kinetic blades, `Take cover`) real counterplay.
+*   **Prop Types & Destructible Cover:** Cover reads by silhouette: Zenith pylons, industrial crates, ruined pillars, wrecked vehicles, server racks, and barrier fences. Light props (crates, fences, server racks, wrecks) wear down under enemy fire and shatter under Kinetic-blade slams (fences, crates, and racks in one; a wreck takes one fast slam from most Hammer builds and two from light or slow ones), which opens sight lines and paths mid-fight. Pylons and pillars are permanent. This gives Gambits and hardware choices (Kinetic blades, `Take cover`) real counterplay.
 *   **Floor Hazard Zones Deferred:** Jammer Zones and Gravity Wells are not in the game. No Gambit can read a zone, so they would only add clutter (`docs/roadmap.md`, M2.7 decisions).
 
 ## 12.4 AI Movement Behaviors

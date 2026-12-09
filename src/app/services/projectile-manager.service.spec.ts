@@ -129,10 +129,11 @@ describe('ProjectileManagerService Arc Lash resolution', () => {
   });
 
   /**
-   * WHY: The lash goes through the unified pipeline, so ENERGY hits shields at 2.0x and flat armor
-   * clamps hull damage to at least 1. Heavy hulls blunting the lash is an intended trade-off.
+   * WHY: The lash goes through the unified pipeline, so ENERGY hits shields at 2.0x and armor
+   * shrinks hull damage by its ratio. Heavy hulls blunting the lash (25 armor halves it) is an
+   * intended trade-off, but never to zero.
    */
-  it('should hit shields at 2x and clamp armored hull damage to a minimum of 1', () => {
+  it('should hit shields at 2x and halve hull damage at 25 armor', () => {
     const shielded = lash([
       createWarden(),
       createEntity({ stats: { ...createEntity().stats, shields: 50, maxShields: 50 } })
@@ -144,7 +145,7 @@ describe('ProjectileManagerService Arc Lash resolution', () => {
       createWarden(),
       createEntity({ stats: { ...createEntity().stats, armorValue: 25 } })
     ]).drone;
-    expect(armored.stats.hp).toBe(99);
+    expect(armored.stats.hp).toBe(95); // 10 * (1 - 25/50) = 5
   });
 
   /**

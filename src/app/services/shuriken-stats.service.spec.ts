@@ -45,11 +45,11 @@ describe('ShurikenStatsService & DamageMath', () => {
 
     const stats = service.calculateStats(shuriken);
 
-    // Sphere: speedMult 0.7, weightMult 1.5, damageMult 2.0, armorMult 1.7, critChanceMult 0.3
+    // Sphere: speedMult 0.7, weightMult 1.5, damageMult 1.2, armorMult 1.7, critChanceMult 0.3
     // Drifter speed 340 * 0.7 = 238; Durasteel armor 25 * 1.7 = 42.5 -> 43
     expect(stats.topSpeed).toBe(238);
     expect(stats.armorValue).toBe(43);
-    expect(stats.baseDamage).toBe(80); // Hammer 40 * 2.0
+    expect(stats.baseDamage).toBe(48); // Hammer 40 * 1.2
     expect(stats.critMultiplier).toBe(2.0);
     expect(stats.maxShields).toBe(50); // Scrap-Capacitor only; hulls grant no shields
     expect(stats.isDeployable).toBe(true);
@@ -160,6 +160,25 @@ describe('ShurikenStatsService & DamageMath', () => {
   });
 
   /**
+   * WHY: Piercing Dash is locked to the Dagger chassis (core_mechanics.md Section 7.2). On Sphere +
+   * Hammer its guaranteed crit and full armor ignore one-shot Tier I hostiles, so a dash rule on
+   * any other chassis must be dropped before combat, and kept on a Dagger.
+   */
+  it('should run Piercing Dash only on the Dagger chassis', () => {
+    const trigger = AVAILABLE_TRIGGERS.find((t) => t.id === 'trig_target_acquired')!;
+    const dash = AVAILABLE_ACTIONS.find((a) => a.id === 'act_piercing_dash')!;
+    const routines = [{ priority: 1, trigger, action: dash }];
+    const sphere = HARDWARE_INVENTORY.formDesigns.find((f) => f.id === 'form-sphere')!;
+    const dagger = HARDWARE_INVENTORY.formDesigns.find((f) => f.id === 'form-dagger')!;
+
+    const onSphere = service.createPlayerCombatEntity(createShuriken({ formDesign: sphere }), routines, { x: 0, y: 0 });
+    const onDagger = service.createPlayerCombatEntity(createShuriken({ formDesign: dagger }), routines, { x: 0, y: 0 });
+
+    expect(onSphere.gambits).toEqual([]);
+    expect(onDagger.gambits.map((g) => g.action?.id)).toEqual(['act_piercing_dash']);
+  });
+
+  /**
    * WHY: Enemy templates must scale cleanly by Tier and successfulRuns while keeping each
    * Zenith archetype's armor/shield identity intact instead of flattening all enemies to one HP formula.
    */
@@ -244,12 +263,13 @@ describe('ShurikenStatsService & DamageMath', () => {
     target.stats.evasionRate = 0;
 
     // 20 ENERGY damage: vs ENERGY_SHIELD = 2.0x -> 40 potential shield dmg.
-    // 10 absorbed by shields -> 30/40 = 0.75 overflow ratio -> 15 gross remaining -> 15 * 1.0 - 2 = 13 hull dmg.
+    // 10 absorbed by shields -> 30/40 = 0.75 overflow ratio -> 15 gross remaining.
+    // Armor ratio: 2 / (2 + 25) = 0.074 -> 15 * 0.926 = 13.9 -> 14 hull dmg.
     const overflow = resolveIncomingDamage(target, 20, 'ENERGY', 0.99);
     expect(overflow.shieldDamage).toBe(10);
     expect(overflow.remainingShields).toBe(0);
-    expect(overflow.hullDamage).toBe(13);
-    expect(overflow.remainingHp).toBe(87);
+    expect(overflow.hullDamage).toBe(14);
+    expect(overflow.remainingHp).toBe(86);
 
     // Shield Flare immunity blocks everything
     const immuneTarget: CombatEntity = { ...target, damageImmunityTimer: 1.0 };
@@ -552,7 +572,7 @@ describe('ShurikenStatsService & DamageMath', () => {
 
   /**
    * WHY: Dagger chassis owns high-speed crit + 50% crit armor pierce, while Piercing Dash
-   * must pass cleanly through targets without bouncing, guarantee a crit, and ignore 100% flat armor.
+   * must pass cleanly through targets without bouncing, guarantee a crit, and ignore 100% of armor.
    */
   it('applies Dagger crit armor pierce and Piercing Dash pass-through', () => {
     const collisionResolver = TestBed.inject(CollisionResolverService);
@@ -579,9 +599,9 @@ describe('ShurikenStatsService & DamageMath', () => {
       }
     };
 
-    // 50% crit armor pierce: 100 * 1.0 - (20 * 0.5) = 90 DMG
+    // 50% crit armor pierce: effective armor 10 -> reduction 10 / 35 = 0.286 -> 100 * 0.714 = 71 DMG
     const halfPierce = resolveIncomingDamage(armoredEnemy, 100, 'ENERGY', 0.99, 0.5);
-    expect(halfPierce.hullDamage).toBe(90);
+    expect(halfPierce.hullDamage).toBe(71);
 
     // Piercing Dash: guaranteed crit (even with random=0.99), 100% armor ignore, no bounce into ORBITING
     vi.spyOn(Math, 'random').mockReturnValue(0.99);

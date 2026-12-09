@@ -15,6 +15,30 @@ export interface DamageResolutionResult {
 }
 
 /**
+ * Fraction of hull damage that armor absorbs (core_mechanics.md Section 5.1, step 5).
+ *
+ * WHY: Flat subtraction made armor binary. Small hits (5-10 dmg shots, starter blades vs heavy
+ * armor) were floored to 1, which made mid-tier hulls immune and cheap blades useless, while big
+ * hits ignored armor almost entirely. A ratio scales with the hit, so armor matters by the same
+ * share for every attacker. The cap keeps even the heaviest hull mortal.
+ */
+export function armorDamageReduction(effectiveArmor: number): number {
+  const armor = Math.max(0, effectiveArmor);
+  const { ARMOR_HALF_VALUE, MAX_ARMOR_REDUCTION } = COMBAT_CONFIG.PHYSICS;
+  return Math.min(MAX_ARMOR_REDUCTION, armor / (armor + ARMOR_HALF_VALUE));
+}
+
+/**
+ * Kinetic momentum multiplier (core_mechanics.md Section 4.2), shared by strikes and cover slams.
+ *
+ * WHY: One formula for both call sites keeps Hammer strike damage and Hammer cover damage in step.
+ */
+export function kineticMomentumMultiplier(speed: number, weight: number): number {
+  const { MAX_MOMENTUM_MULTIPLIER, MOMENTUM_DIVISOR } = COMBAT_CONFIG.PHYSICS;
+  return Math.min(MAX_MOMENTUM_MULTIPLIER, 1.0 + (speed * weight) / MOMENTUM_DIVISOR);
+}
+
+/**
  * Single damage resolution pipeline for strikes, glancing blows, and projectiles.
  * Enforces core_mechanics.md Sections 4.3, 5.1, and 5.4.
  */
@@ -93,10 +117,10 @@ export function resolveIncomingDamage(
     const hullEffectiveness =
       COMBAT_CONFIG.EFFECTIVENESS_MATRIX[damageType]?.[target.stats.armorType] ?? 1.0;
     const clampedPenetration = Math.min(1, Math.max(0, armorPenetration));
-    const effectiveArmor = Math.round(target.stats.armorValue * (1 - clampedPenetration));
+    const effectiveArmor = target.stats.armorValue * (1 - clampedPenetration);
     hullDamage = Math.max(
       1,
-      Math.round(remainingGross * hullEffectiveness - effectiveArmor)
+      Math.round(remainingGross * hullEffectiveness * (1 - armorDamageReduction(effectiveArmor)))
     );
     remainingHp = Math.max(0, target.stats.hp - hullDamage);
   }

@@ -164,10 +164,10 @@ describe('Kinetic cover slams (core_mechanics.md Section 8.16.10)', () => {
 
   /**
    * WHY: The roadmap promises cover cracks under heavy Kinetic strikes. The damage must follow the
-   * Section 4.2 momentum formula with the inward normal speed: 40 * (1 + 150 * 100 / 10000) = 100.
+   * Section 4.2 momentum formula with the inward normal speed: 40 * (1 + 150 * 100 / 30000) = 60.
    */
   it('deals Section 4.2 momentum damage for a Kinetic drone above the strike gate', () => {
-    expect(computeKineticCoverDamage(createDrone(), 150)).toBeCloseTo(100);
+    expect(computeKineticCoverDamage(createDrone(), 150)).toBeCloseTo(60);
   });
 
   /**
@@ -180,11 +180,11 @@ describe('Kinetic cover slams (core_mechanics.md Section 8.16.10)', () => {
   });
 
   /**
-   * WHY: The momentum multiplier is capped at 5x everywhere else; an extreme burst must not one-shot
+   * WHY: The momentum multiplier is capped at 3x everywhere else; an extreme burst must not one-shot
    * cover harder than it could one-shot an enemy.
    */
-  it('caps the momentum multiplier at 5x for extreme speeds', () => {
-    expect(computeKineticCoverDamage(createDrone(), Number.MAX_SAFE_INTEGER)).toBe(40 * 5);
+  it('caps the momentum multiplier at 3x for extreme speeds', () => {
+    expect(computeKineticCoverDamage(createDrone(), Number.MAX_SAFE_INTEGER)).toBe(40 * 3);
   });
 
   /**

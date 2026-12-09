@@ -1,4 +1,5 @@
 import { ComputedShurikenStats } from '../services/shuriken-stats.service';
+import { armorDamageReduction } from './damage-math.utils';
 
 /** Which direction of change helps the drone. Drives the better/worse tone of a delta chip. */
 type BetterDirection = 'higher' | 'lower';
@@ -28,7 +29,8 @@ interface PreviewedStat {
 export const PART_PREVIEW_STATS: readonly PreviewedStat[] = [
   { key: 'maxHp', unitLabel: 'Hull', betterWhen: 'higher', read: (stats) => stats.maxHp, decimals: 0, suffix: ' HP' },
   { key: 'maxShields', unitLabel: 'Shields', betterWhen: 'higher', read: (stats) => stats.maxShields, decimals: 0, suffix: ' shield' },
-  { key: 'armorValue', unitLabel: 'Armor', betterWhen: 'higher', read: (stats) => stats.armorValue, decimals: 0, suffix: ' armor' },
+  // Armor previews the share of hull damage it blocks, not the raw rating: past the 75% cap more armor blocks nothing (core_mechanics.md Section 5.1).
+  { key: 'armorValue', unitLabel: 'Armor', betterWhen: 'higher', read: (stats) => armorDamageReduction(stats.armorValue) * 100, decimals: 0, suffix: '% blocked' },
   { key: 'evasionRate', unitLabel: 'Evasion', betterWhen: 'higher', read: (stats) => stats.evasionRate * 100, decimals: 0, suffix: '% evasion' },
   { key: 'stealthValue', unitLabel: 'Stealth', betterWhen: 'higher', read: (stats) => stats.stealthValue, decimals: 0, suffix: ' stealth' },
   { key: 'baseDamage', unitLabel: 'Damage per hit', betterWhen: 'higher', read: (stats) => stats.baseDamage, decimals: 0, suffix: ' dmg' },

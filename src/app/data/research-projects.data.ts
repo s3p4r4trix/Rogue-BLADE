@@ -202,7 +202,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-neutronium',
     name: 'Neutronium-Cast Hull',
-    description: 'Endgame 1500 HP fortress armor; pairs with Hauler/Sphere.',
+    description: 'Endgame 1000 HP fortress armor; pairs with Hauler/Sphere.',
     category: 'ALLOY',
     cost: { polymer: 360, zenithData: 100 },
     timeToCompleteSeconds: 15,
