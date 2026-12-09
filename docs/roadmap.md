@@ -15,16 +15,14 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ### Locked M2.7 Decisions
 - **Physical Obstacle Parity (No Clipping):** Steering alone fails under high-momentum deflection and enemy recoil; Circle-vs-AABB resolution (`core_mechanics.md` §8.4) is mandatory so cover is physically real for both drones and enemies.
-- **Readable Geometry + Real Hindrances:** Plain blocks kill spatial depth and offer no tactical trade-offs. Seeded templates + compound props preserve clear pathing while Jammer Zones, Gravity Wells, and Destructible Cover create real Gambit/hardware counterplay.
+- **Readable Geometry + Real Hindrances:** Plain blocks kill spatial depth and offer no tactical trade-offs. Seeded templates + compound props preserve clear pathing while Destructible Cover creates real Gambit/hardware counterplay.
+- **Floor Hazard Zones Deferred:** Jammer Zones and Gravity Wells were built and shelved (closed PR #5, branch `claude/project-thread-rwm3u3`). Combat is 100% passive and no Gambit trigger can read a zone, so they added visual clutter without counterplay. Revisit only together with Gambit triggers/actions that react to hazards.
 - **Soft Tactical Shroud (Never Hard Black FoW):** Because combat is 100% passive, hard black-out FoW hides why Gambits fail and cramps `375x812` viewports. Dimmed terrain (`~35%`) + live sensor pools + `lastSeenPos` ghosts make Radar/Terahertz/Stealth visceral without sacrificing *Observe & Learn*.
 
 ### M2.7 Checklist
-- [ ] **Real Tactical Hindrances:** Add environmental hazard and cover mechanics to the seeded procedural layouts (`core_mechanics.md` §8.16) (update `core_mechanics.md` prior to implementation):
-  - **Static/EMP Jammer Zones:** Circular floor hazards that drain energy regen and reduce sensor range inside.
-  - **Slowing Debris / Gravity Wells:** Viscosity zones cutting `topSpeed` by 40% and integrated into `SteeringService` avoidance.
-  - **Destructible Cover:** HP-bearing cover props that shatter under heavy Kinetic strikes or sustained fire.
+- [ ] **Destructible Cover:** HP-bearing cover props in the seeded procedural layouts (`core_mechanics.md` §8.16) that shatter under heavy Kinetic strikes or sustained fire (update `core_mechanics.md` prior to implementation).
 - [ ] **Sensor-Linked Tactical Shroud (Soft Fog of War):** Keep arena terrain and cover dimly visible (~35% brightness) while hiding enemies outside active squad sensor locks (`effectiveRange` + LOS):
-  - Project live illuminated sensor pools per drone (visibly clipped by cover and shrunk inside EMP Jammer Zones).
+  - Project live illuminated sensor pools per drone (visibly clipped by cover).
   - Render `Terahertz Array` detections behind solid cover as wireframe silhouettes.
   - Display a `3.0s` pulsing ghost blip at `lastSeenPos` when a drone loses LOS and enters `SEARCHING`.
 - [ ] **Arena Floor & Lighting Atmosphere Polish:** Refine arena perimeter geometry, sector floor grid/markings, and rim/ambient lighting so the 3D diorama matches the visual polish of the Substrata rooms.
