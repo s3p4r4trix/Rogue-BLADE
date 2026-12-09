@@ -347,5 +347,6 @@ The game uses a finite map structure to provide players with a clear ultimate go
 
 * **Mega-City Sectors:** The game is divided into distinct Sectors (e.g., Slums, Industrial Core, Zenith Monolith).
 * **Node-Based Navigation:** Similar to Slay the Spire, players chart a course through a web of nodes (Combat, Elite, Scavenge, Rest/Workshop) culminating in a Sector Boss.
+* **Threat Bar (Tier Escalation):** A run opens on Tier I contracts only. Every strike raises a run-bound threat bar that lifts the contract board to harder tiers and drops the easiest ones, so a run always pushes forward. The bar never falls during a run and resets when the squad is wiped. Once the node map exists, sector depth drives the bar.
 * **Permadeath:** If all deployed drones are destroyed, the run ends. The physical hardware equipped is lost forever. The player returns to the base with only their Stash, permanent Drone Bays, and Reverse-Engineered data.
 * **Endgame:** After defeating the final Zenith Monolith, players unlock the "Endless Simulation Matrix" for testing extreme, limit-breaking builds.
