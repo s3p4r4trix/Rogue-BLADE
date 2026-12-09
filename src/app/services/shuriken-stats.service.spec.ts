@@ -160,6 +160,25 @@ describe('ShurikenStatsService & DamageMath', () => {
   });
 
   /**
+   * WHY: Piercing Dash is locked to the Dagger chassis (core_mechanics.md Section 7.2). On Sphere +
+   * Hammer its guaranteed crit and full armor ignore one-shot Tier I hostiles, so a dash rule on
+   * any other chassis must be dropped before combat, and kept on a Dagger.
+   */
+  it('should run Piercing Dash only on the Dagger chassis', () => {
+    const trigger = AVAILABLE_TRIGGERS.find((t) => t.id === 'trig_target_acquired')!;
+    const dash = AVAILABLE_ACTIONS.find((a) => a.id === 'act_piercing_dash')!;
+    const routines = [{ priority: 1, trigger, action: dash }];
+    const sphere = HARDWARE_INVENTORY.formDesigns.find((f) => f.id === 'form-sphere')!;
+    const dagger = HARDWARE_INVENTORY.formDesigns.find((f) => f.id === 'form-dagger')!;
+
+    const onSphere = service.createPlayerCombatEntity(createShuriken({ formDesign: sphere }), routines, { x: 0, y: 0 });
+    const onDagger = service.createPlayerCombatEntity(createShuriken({ formDesign: dagger }), routines, { x: 0, y: 0 });
+
+    expect(onSphere.gambits).toEqual([]);
+    expect(onDagger.gambits.map((g) => g.action?.id)).toEqual(['act_piercing_dash']);
+  });
+
+  /**
    * WHY: Enemy templates must scale cleanly by Tier and successfulRuns while keeping each
    * Zenith archetype's armor/shield identity intact instead of flattening all enemies to one HP formula.
    */

@@ -238,6 +238,10 @@ export class ShurikenStatsService {
         if (routine.trigger.requiredSensor && routine.trigger.requiredSensor !== equippedSensorName) {
           return false;
         }
+        // Chassis-bound actions (Piercing Dash) only run on their chassis (core_mechanics.md Section 7.2).
+        if (routine.action.requiredFormId && routine.action.requiredFormId !== shuriken.formDesign?.id) {
+          return false;
+        }
         return true;
       });
   }

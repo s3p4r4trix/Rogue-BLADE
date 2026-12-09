@@ -10,7 +10,7 @@ import { WorkshopStore } from '../services/workshop.store';
   imports: [CommonModule],
   template: `
     <div class="sx-well p-3 grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-3 gap-y-3"
-         [ngClass]="isInvalid() ? 'border-rose-500/80 bg-rose-950/20' : isOverCapacity() ? 'border-amber-500/60 opacity-80' : isFocusFireNonFollower() ? 'border-amber-500/60' : 'border-emerald-700/50 hover:border-emerald-500/70'">
+         [ngClass]="isInvalid() ? 'border-rose-500/80 bg-rose-950/20' : isOverCapacity() ? 'border-amber-500/60 opacity-80' : isFocusFireNonFollower() || isWrongChassis() ? 'border-amber-500/60' : 'border-emerald-700/50 hover:border-emerald-500/70'">
 
       <!-- Priority: number plus move buttons -->
       <div class="row-span-2 sm:row-span-1 flex flex-col items-center gap-1">
@@ -93,6 +93,11 @@ import { WorkshopStore } from '../services/workshop.store';
           Inactive: exceeds this processor's {{ processorCapacity() }}-slot limit. Equip a larger processor or remove a rule above.
         </p>
       }
+      @if (isWrongChassis()) {
+        <p data-testid="gambit-chassis-warning" role="status" class="col-span-full text-sm text-amber-200 border-l-2 border-amber-500 pl-2">
+          {{ routine().action?.name }} only runs on the Dagger chassis. Equip it in the Workshop or this rule is skipped.
+        </p>
+      }
       @if (isFocusFireNonFollower()) {
         <p data-testid="gambit-role-warning" role="status" class="col-span-full text-sm text-amber-200 border-l-2 border-amber-500 pl-2">
           Focus Fire only runs when this drone is set to Follower in the Workshop; otherwise this rule is skipped.
@@ -118,6 +123,11 @@ export class GambitSlot {
       this.routine().action?.id === 'act_focus_master_target' &&
       this.workshopStore.activeShuriken()?.coordinationMode !== 'SLAVE'
   );
+  /** WHY: A chassis-bound action on the wrong chassis is skipped in combat, so the rule must say so. */
+  readonly isWrongChassis = computed(() => {
+    const requiredFormId = this.routine().action?.requiredFormId;
+    return !!requiredFormId && this.workshopStore.activeShuriken()?.formDesign?.id !== requiredFormId;
+  });
   readonly isLast = computed(() => this.index() === this.workshopStore.routines().length - 1);
 
   readonly triggerOptions = computed(() => {

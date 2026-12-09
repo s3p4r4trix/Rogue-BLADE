@@ -165,7 +165,7 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 *   **act_kinetic_ram** (Designation: `Execute: Kinetic Ram`, Energy: `30`)
     *   `behavior`: Charges at `1.35x` maxSpeed directly into the target to maximize Kinetic momentum.
 *   **act_piercing_dash** (Designation: `Execute: Piercing Dash`, Energy: `35`)
-    *   `behavior`: Dashes through the target at `1.50x` maxSpeed without bouncing, gaining `+100%` crit chance and `100%` armor ignore on the pass-through strike. Unlocked with the Dagger Chassis Blueprint.
+    *   `behavior`: Dashes through the target at `1.50x` maxSpeed without bouncing, gaining `+100%` crit chance and `100%` armor ignore on the pass-through strike. Unlocked with the Dagger Chassis Blueprint and runs only on a drone with the Dagger chassis equipped; on any other chassis the rule is skipped.
 *   **act_flank_maneuver** (Designation: `Execute: Flank Maneuver`, Energy: `15`)
     *   `behavior`: Steers behind the target's facing vector (`100u` offset) at `1.15x` maxSpeed.
 *   **act_take_cover** (Designation: `Execute: Take Cover`, Energy: `10`)

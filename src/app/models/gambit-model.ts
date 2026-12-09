@@ -58,6 +58,12 @@ export interface Action {
   energyCost?: number;
   /** Optional hardware component ID (e.g. `form-dagger`) required to unlock this action. */
   unlockedByComponentId?: string;
+  /**
+   * Optional chassis (Form Design ID) the drone must have equipped for this action to run.
+   * WHY: Piercing Dash is the Dagger's signature; on heavier chassis its guaranteed crit and full
+   * armor ignore one-shot Tier I hostiles (core_mechanics.md Section 7.2).
+   */
+  requiredFormId?: string;
 }
 
 /**

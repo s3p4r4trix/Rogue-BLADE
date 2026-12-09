@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { CombatEntity } from '../models/combat-model';
-import { Shuriken } from '../models/hardware-model';
+import { FormDesign, Shuriken } from '../models/hardware-model';
 import { MissionContract, MissionDifficulty } from '../models/mission-model';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { armorDamageReduction, kineticMomentumMultiplier, resolveIncomingDamage } from '../utils/damage-math.utils';
@@ -38,11 +38,11 @@ function drone(parts: Partial<Shuriken>): CombatEntity {
   return { ...entity, stats: { ...entity.stats, evasionRate: 0 } };
 }
 
-/** Every buildable blade x chassis x hull x engine combination, other slots at the starter kit. */
-function everyStrikeBuild(): CombatEntity[] {
+/** Every buildable blade x chassis x hull x engine combination (optionally one chassis), other slots at the starter kit. */
+function everyStrikeBuild(onlyForm?: FormDesign): CombatEntity[] {
   const builds: CombatEntity[] = [];
   for (const blade of HARDWARE_INVENTORY.blades) {
-    for (const formDesign of HARDWARE_INVENTORY.formDesigns) {
+    for (const formDesign of onlyForm ? [onlyForm] : HARDWARE_INVENTORY.formDesigns) {
       for (const hull of HARDWARE_INVENTORY.hulls) {
         for (const engine of HARDWARE_INVENTORY.engines) {
           builds.push(drone({ blade, formDesign, hull, engine }));
@@ -211,4 +211,21 @@ describe('Balance guardrails across every strike build', () => {
     }
     expect(neutronium).toBeLessThan(3000);
   });
+
+  /**
+   * WHY: Piercing Dash adds a guaranteed crit and 100% armor ignore at 1.50x speed. On Sphere +
+   * Hammer that one-shot full-health Tier I primaries, so it is locked to the Dagger chassis. Every
+   * Dagger build dashing at full crit must still leave a full-health Tier I primary alive.
+   */
+  it('never one-shots a full-health Tier I primary with a Dagger Piercing Dash crit', () => {
+    const formDesign = HARDWARE_INVENTORY.formDesigns.find((form) => form.id === 'form-dagger');
+    for (const attacker of everyStrikeBuild(formDesign)) {
+      const gross = fastestStrikeGross(attacker) * attacker.stats.critMultiplier;
+      for (const templateId of tierOnePrimaries) {
+        const result = resolveIncomingDamage(enemy(templateId), gross, attacker.stats.damageType, NO_EVADE_ROLL, 1.0);
+        expect(result.remainingHp, `${attacker.stats.baseDamage} ${attacker.stats.damageType} dash vs ${templateId}`).toBeGreaterThan(0);
+      }
+    }
+  });
 });
+
