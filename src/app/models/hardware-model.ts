@@ -45,7 +45,6 @@ export interface HullMaterial extends HardwareComponent {
   tier: number;
   maxHp: number;
   armorValue: number;
-  shieldCapacity: number;
 }
 
 /**

@@ -140,8 +140,8 @@ Part B *dominates* part A when, on the same build, B is at least as good as A on
 | | | Screamer | Highest speed, acceleration, evasion |
 | | | Ghost | Highest stealth |
 | Hull | Scrap-Metal | Carbon-Composite | Lightest hull |
-| | | Durasteel | Tier II armor and shields at moderate weight |
-| | | Neutronium-Cast | Maximum HP, armor, shields |
+| | | Durasteel | Tier II HP and armor at moderate weight |
+| | | Neutronium-Cast | Maximum HP and armor |
 | Energy Cell | Scrap Dynamo | Voltiac Cell | 3x energy pool, lighter |
 | Reactor | Atomic | Fusion | No heat signature (stealth builds), light |
 | | | Antimatter | Highest regen |
@@ -266,7 +266,7 @@ If a **Player-owned Shuriken** collides with an enemy while NOT in the `STRIKING
 
 ### 5.4 Shield Capacity & Regeneration
 
-*   **Total Shield Capacity:** `maxShields = hull.shieldCapacity + (shieldGenerator ? shieldGenerator.shieldCapacity : 0)`.
+*   **Total Shield Capacity:** `maxShields = shieldGenerator ? shieldGenerator.shieldCapacity : 0` (hulls grant no shields; an empty Shield slot means `maxShields = 0`).
 *   **Per-Tick Shield Regeneration:** When `shields < maxShields`, `shieldRegenRate > 0`, and `state` is neither `REBOOTING` nor `STUNNED`:
     *   `deltaShield = min(maxShields - shields, shieldRegenRate * deltaTime)`
     *   `energyCost = deltaShield * shieldEnergyCostPerRegen`
