@@ -57,7 +57,7 @@ export const HARDWARE_INVENTORY = {
     { id: 'form-shuriken', name: 'Shuriken', description: 'Aerodynamic cutting geometry.', shape: 'shuriken', speedMult: 1.0, weightMult: 0.7, damageMult: 1.1, armorMult: 0.8, critChanceMult: 1.0, weight: 0 } as FormDesign,
     { id: 'form-disc', name: 'Disc', description: 'Armored all-rounder geometry.', shape: 'disc', speedMult: 1.0, weightMult: 1.1, damageMult: 1.0, armorMult: 1.3, critChanceMult: 1.0, weight: 0 } as FormDesign,
     { id: 'form-dagger', name: 'Dagger', description: 'High-crit piercing needle; ignores 50% armor on critical hits.', shape: 'dagger', speedMult: 1.25, weightMult: 0.7, damageMult: 0.75, armorMult: 0.5, critChanceMult: 2.0, critArmorPenetration: 0.5, traitNote: '50% armor pierce on crit', weight: 0 } as FormDesign,
-    { id: 'form-sphere', name: 'Sphere', description: 'Reinforced mass-driver.', shape: 'sphere', speedMult: 0.7, weightMult: 1.5, damageMult: 2.0, armorMult: 1.7, critChanceMult: 0.3, weight: 0 } as FormDesign,
+    { id: 'form-sphere', name: 'Sphere', description: 'Reinforced mass-driver.', shape: 'sphere', speedMult: 0.7, weightMult: 1.5, damageMult: 1.3, armorMult: 1.7, critChanceMult: 0.3, weight: 0 } as FormDesign,
     { id: 'form-ion', name: 'Ion-Edge', description: 'Plasma-infused perimeter.', shape: 'ion-edge', speedMult: 1.1, weightMult: 0.9, damageMult: 0.9, armorMult: 0.9, critChanceMult: 1.2, weight: 0 } as FormDesign
   ],
   hulls: [

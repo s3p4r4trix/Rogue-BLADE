@@ -63,7 +63,7 @@ Unlisted `maxHpBonus` and `armorBonus` are `0`.
 
 **Why Neutronium is 1000 / 60 (was 1500 / 150):** With ratio armor (Section 5.1), `150` armor sat on the `75%` cap on every chassis, so 1500 HP soaked 6000 effective damage and the hull never died at Tier I-III. At `60` armor (`48` on Shuriken, about `66%` reduction) and `1000` HP it keeps the highest HP and armor of any hull. On `Disc`, `Sphere`, or with the `Hauler` engine its armor reaches the `75` cap, so those armor bonuses add nothing on Neutronium; the cap is the hull's ceiling by design.
 
-**Balance Measurement Setup:** Win and death rates quoted in this document come from headless `CombatEngineService` runs: solo drones or the stated squad, starter parts in every slot not named, `createDefaultRoutines()` Gambits, `successfulRuns = 3`, `1/30 s` ticks, seeded arena layouts, 8 seeds per enemy type, every fight run to settlement (Overdrive included). Treat each rate as roughly `±15` points. Measured with Neutronium at 1000 / 60: a plain Neutronium drone (starter blade) loses every Tier III strike once Overdrive ramps up; `Energy Blade + Disc + Voltiac + Antimatter` wins about `100%` at Tier III and `59%` at Tier IV; `Hammer + Sphere` wins every Tier III and Tier IV strike.
+**Balance Measurement Setup:** Win and death rates quoted in this document come from headless `CombatEngineService` runs: solo drones or the stated squad, starter parts in every slot not named, `createDefaultRoutines()` Gambits, `successfulRuns = 0` (a fresh run, so no `runScale` or Overdrive timer growth; the approved Threat Bar change deletes that scaling, Section 6.2), `1/30 s` ticks, seeded arena layouts, 5-8 seeds per enemy type, every fight run to settlement (Overdrive included). Treat each rate as roughly `±15` points. Measured with Neutronium at 1000 / 60 and Sphere at `1.3x` damage: a plain Neutronium drone (starter blade) loses every Tier III strike once Overdrive ramps up; `Energy Blade + Disc + Voltiac + Antimatter` wins every Tier III strike and about `65%` at Tier IV; `Hammer + Sphere + Neutronium` wins every Tier III strike and about `95%` at Tier IV, ending Tier IV with about `68%` of its hull lost.
 
 ### C. Blades & Edges
 
@@ -81,8 +81,10 @@ Forms apply a global multiplier to the final stats.
 *   **Shuriken:** speedMult: 1.0, weightMult: 0.7, damageMult: 1.1, armorMult: 0.8
 *   **Disc:** speedMult: 1.0, weightMult: 1.1, damageMult: 1.0, armorMult: 1.3
 *   **Dagger:** speedMult: 1.25, weightMult: 0.7, damageMult: 0.75, armorMult: 0.5, critChanceMult: 2.0, critArmorPenetration: 0.50
-*   **Sphere:** speedMult: 0.7, weightMult: 1.5, damageMult: 2.0, armorMult: 1.7, critChanceMult: 0.3
+*   **Sphere:** speedMult: 0.7, weightMult: 1.5, damageMult: 1.3, armorMult: 1.7, critChanceMult: 0.3
 *   **Ion-Edge:** speedMult: 1.1, weightMult: 0.9, damageMult: 0.9, armorMult: 0.9, critChanceMult: 1.2
+
+**Why Sphere is `1.3x` damage (was `2.0x`):** Sphere's weight already pushes Hammer momentum to the `3.0x` cap (Section 4.2), so `2.0x` damage on top made Hammer + Sphere hit for `170-200` and win every Tier IV strike with half its hull left. It also let regular crits one-shot full-health Tier I primaries on Sphere builds with a Hammer or Energy Blade. At `1.3x` no regular crit one-shots a Tier I primary, Sphere still has the highest non-critical hit of any chassis (`130` vs Shuriken's `114` on a Guardian), and Hammer + Sphere + Neutronium stays the strongest Tier IV build (about `95%` win vs `80%` for Hammer + Disc) at a real hull cost. Sphere is now a kinetic chassis: with the Energy Blade it gains no momentum and wins only about `10%` of Tier IV strikes, so Energy builds belong on Disc.
 
 ### E. Processors & AI
 
@@ -194,7 +196,7 @@ Blunt/Kinetic weapons deal more damage the heavier and faster the Shuriken is.
 **Logic:** Calculate force: Rewards heavy objects that manage to build up speed.
 *   **Example:** A shuriken with currentSpeed of 300 and baseWeight of 100 will have a momentumMultiplier of 2.0. A starter-weight Hammer drone (baseWeight ~65) striking at 340 has a momentumMultiplier of ~1.74.
 *   **Formula:** momentumMultiplier = min(MAX_MOMENTUM_MULTIPLIER, 1.0 + ((currentSpeed \* baseWeight) / MOMENTUM_DIVISOR)), with `MAX_MOMENTUM_MULTIPLIER = 3.0` and `MOMENTUM_DIVISOR = 30000`.
-*   **Balance Rationale:** The earlier divisor of `10000` and cap of `5.0` gave `3-4x` at normal flight speed, so Hammer hits of `200-260` one-shot Tier I hostiles and dealt `72-97%` of squad damage in measured strikes. The new values keep Hammer the best blade against heavy armor (free hits, `1.5x` vs `HEAVY_ARMOR`) without non-critical one-shots of full-health Tier I primaries. Regular critical hits still one-shot full-health Tier I primaries only on `Sphere` with a Hammer or Energy Blade (crit chance `2%` and `4.5%`), an open balance item tied to Sphere's `2.0x` damage. Piercing Dash runs only on the Dagger chassis (Section 7.2), because on Sphere + Hammer its guaranteed `2.0x` crit and full armor ignore one-shot full-health Tier I primaries (64 blade, chassis, hull, and engine combinations; 0 with the Dagger gate).
+*   **Balance Rationale:** The earlier divisor of `10000` and cap of `5.0` gave `3-4x` at normal flight speed, so Hammer hits of `200-260` one-shot Tier I hostiles and dealt `72-97%` of squad damage in measured strikes. The new values keep Hammer the best blade against heavy armor (free hits, `1.5x` vs `HEAVY_ARMOR`) without non-critical one-shots of full-health Tier I primaries. Regular critical hits never one-shot a full-health Tier I primary on any chassis since Sphere dropped to `1.3x` damage (Section 2.D); at `2.0x`, Sphere crits with a Hammer (`0.6%` crit chance) or Energy Blade (`4.5%`) did. Piercing Dash runs only on the Dagger chassis (Section 7.2), because on Sphere + Hammer its guaranteed `2.0x` crit and full armor ignore one-shot full-health Tier I primaries (64 blade, chassis, hull, and engine combinations; 0 with the Dagger gate).
 *   **Formula:** finalKineticDamage = baseDamage \* momentumMultiplier
 *   **Note:** Tangential fly-bys (see Section 8.6) help drones retain their `momentumMultiplier` between strikes by preserving velocity directionality rather than reversing it.
 
@@ -316,7 +318,7 @@ Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCY
     *   `finalMaxHp = floor(template.stats.maxHp * tier.hpMult * runScale)`
     *   `finalMaxShields = floor(template.stats.maxShields * tier.shieldMult * runScale)`
     *   `finalBaseDamage = template.stats.baseDamage * tier.damageMult` (projectile damage) and `finalArcLashDamage = template.stats.arcLashDamage * tier.damageMult`. Weapon damage does not scale with `runScale`.
-*   **Why `damageMult`:** Fire rate alone left per-hit damage at `5-10`, which mid-tier hulls shrugged off. Measured in headless strikes (`successfulRuns = 3`), `1.0 / 1.25 / 1.6` lets a 3-drone Durasteel squad (one Hammer) clear Tier II every time while Tier III costs it about `65%` of its hull and sometimes a drone (`~81%` win). A solo starter-blade Durasteel drone dies in about half of its Tier II strikes instead of never. Setup: see Section 2.B, Balance Measurement Setup.
+*   **Why `damageMult`:** Fire rate alone left per-hit damage at `5-10`, which mid-tier hulls shrugged off. Measured in headless strikes, `1.0 / 1.25 / 1.6` lets a 3-drone Durasteel squad (one Hammer) clear Tier II every time while Tier III costs it about `60%` of its hull and occasionally a drone (`~94%` win). A solo starter-blade Durasteel drone dies in more than half of its Tier II strikes (`~41%` win) instead of never. Setup: see Section 2.B, Balance Measurement Setup.
 
 ### 6.4 Multi-Enemy Tiered Wave Compositions & Wave Transitions
 

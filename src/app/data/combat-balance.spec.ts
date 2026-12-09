@@ -213,6 +213,28 @@ describe('Balance guardrails across every strike build', () => {
   });
 
   /**
+   * WHY: At damageMult 2.0, Sphere + Hammer or Energy Blade regular crits one-shot full-health Tier I
+   * primaries on many hull and engine combinations, which is the playtest "one drone
+   * one-shots everything" complaint. Sphere is now 1.3x (core_mechanics.md Section 2.D). Every build
+   * critting at Kinetic Ram speed, the fastest maneuver open to every chassis, must leave the target
+   * alive, with the chassis crit armor penetration applied (Dagger 50%).
+   */
+  it('never one-shots a full-health Tier I primary with a regular crit on any chassis', () => {
+    const ramSpeedMult = COMBAT_CONFIG.GAMBIT_ACTIONS.act_kinetic_ram.speedMult;
+    for (const attacker of everyStrikeBuild()) {
+      const speed = attacker.stats.maxSpeed * ramSpeedMult;
+      const momentum =
+        attacker.stats.damageType === 'KINETIC' ? kineticMomentumMultiplier(speed, attacker.stats.weight) : 1;
+      const gross = attacker.stats.baseDamage * momentum * attacker.stats.critMultiplier;
+      const penetration = attacker.stats.critArmorPenetration ?? 0;
+      for (const templateId of tierOnePrimaries) {
+        const result = resolveIncomingDamage(enemy(templateId), gross, attacker.stats.damageType, NO_EVADE_ROLL, penetration);
+        expect(result.remainingHp, `${attacker.stats.baseDamage} ${attacker.stats.damageType} crit vs ${templateId}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  /**
    * WHY: Piercing Dash adds a guaranteed crit and 100% armor ignore at 1.50x speed. On Sphere +
    * Hammer that one-shot full-health Tier I primaries, so it is locked to the Dagger chassis. Every
    * Dagger build dashing at full crit must still leave a full-health Tier I primary alive.
