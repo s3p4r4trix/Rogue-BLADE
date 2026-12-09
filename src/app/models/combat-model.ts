@@ -22,6 +22,21 @@ export interface AABB {
   width: number;
   height: number;
   zHeight: number;
+  /** Visual prop family for procedural arena cover; plain monolith when absent. */
+  propKind?: ArenaPropKind;
+}
+
+/** Seeded encounter templates for procedural arena layouts (core_mechanics.md Section 8.16). */
+export type ArenaTemplateId = 'CORRIDOR' | 'CROSSFIRE' | 'CHOKEPOINT' | 'COURTYARD';
+
+/** Compound Three.js prop families used to dress procedural cover. */
+export type ArenaPropKind = 'ZENITH_PYLON' | 'INDUSTRIAL_CRATE' | 'RUINED_PILLAR';
+
+/** A fully resolved arena layout: the seed it came from, its template, and its cover. */
+export interface ArenaLayout {
+  seed: number;
+  templateId: ArenaTemplateId;
+  obstacles: AABB[];
 }
 
 export type DamageType = 'KINETIC' | 'SLASHING' | 'ENERGY' | 'EMP';

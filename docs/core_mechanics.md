@@ -585,3 +585,24 @@ To prevent player-owned drones from becoming permanently blocked or hovering in 
         *   The actual speed recovers to at least `ESCAPE_RECOVERY_SPEED_RATIO = 0.50` (50% of `maxSpeed`).
         *   An escape timeout is reached: `ESCAPE_TIMEOUT = 0.5` seconds.
     *   **Reset**: When terminated, the escape variables are cleared, and normal Gambit or Base AI routines resume.
+
+### 8.16 Seeded Procedural Arena Layouts
+
+Every Liberation Strike builds its cover from one of four encounter templates instead of a fixed block set. The same seed always yields the same layout, so a contract replays identically and tests can pin exact geometry.
+
+1.  **Seed:** `arenaSeed = FNV-1a 32-bit hash of mission.id` (offset basis `2166136261`, prime `16777619`). Mission ids are unique per generated contract, so no save-schema field is needed. All later draws come from a `mulberry32` stream seeded with `arenaSeed`.
+2.  **Template Pick:** `templateIndex = floor(rng() * 4)` over `[CORRIDOR, CROSSFIRE, CHOKEPOINT, COURTYARD]`:
+    *   **`CORRIDOR`:** Two broken crate walls flank a central north-south lane, with pylons in the side lanes and ruined pillars splitting the central lane near each spawn.
+    *   **`CROSSFIRE`:** Crate bars near both spawns, flank pylons, and two centered pillars create crossing diagonal sightlines.
+    *   **`CHOKEPOINT`:** A crate barricade across the midline leaves one central gap plus two outer flank lanes, screened by pylons and pillars.
+    *   **`COURTYARD`:** Pillars and crate walls frame an open central plaza, with pylons guarding the outer lanes.
+3.  **Prop Recipes:** Each template is a table of recipes `{ propKind, x, y, width, height, symmetry }`. `MIRRORED` recipes emit a twin reflected across the vertical midline (`x' = ARENA_SIZE - x - width`); `CENTERED` recipes stay on `x = ARENA_SIZE / 2 - width / 2`. Mirroring keeps both flanks equally viable for the passive squad.
+4.  **Seeded Jitter:** Per recipe, draw `dx, dy ∈ [-12, 12]` (`POSITION_JITTER = 12`, `dx = 0` for `CENTERED`) and independent scales `sw, sh ∈ [0.88, 1.12]` (`SIZE_JITTER_RATIO = 0.12`). Size scales around the recipe center, then all values round to whole units. A mirrored twin reuses the same draw, reflected.
+5.  **Validity Rules** (a candidate must pass all of them):
+    *   **Minimum Gap (Section 8.4):** Every pair of obstacles is separated by at least `MIN_OBSTACLE_GAP = 2 * MAX_ENTITY_RADIUS + OBSTACLE_CLEARANCE_MARGIN = 2 * 25 + 2 = 52`, where `MAX_ENTITY_RADIUS` is the largest radius of any player or Zenith template (Phalanx Tank `25`). Separation is the Euclidean distance between the two boxes (`hypot(max(0, gapX), max(0, gapY))`).
+    *   **Wall Clearance:** Every obstacle keeps at least `52` units from each arena edge so perimeter lanes stay open.
+    *   **Clear Spawn Bands:** No obstacle intrudes into `y < 150` or `y > 650` (`SPAWN_BAND_DEPTH = 150`), which contain the enemy (`y = 90`) and player (`y = 720`) spawn rows.
+    *   **Spawn-to-Center Pathing:** On a `10`-unit grid (`PATH_GRID_CELL = 10`), a cell center is walkable when it lies at least `MAX_ENTITY_RADIUS` from every obstacle and from the arena edges. A 4-connected flood fill from the arena center `(400, 400)` must reach every probe point `{160, 400, 640} × {90, 720}`. This guarantees the largest unit can travel from any spawn slot to the center.
+6.  **Rolls & Fallback:** Up to `MAX_LAYOUT_ATTEMPTS = 8` jittered candidates are drawn from the same stream; the first valid one wins. If all fail, the unjittered base template is used. Every base template satisfies the rules above (enforced by unit tests), so a layout always exists.
+7.  **Prop Heights (`zHeight`):** `ZENITH_PYLON = 72`, `RUINED_PILLAR = 58`, `INDUSTRIAL_CRATE = 44`. All exceed the `25`-unit player hover height, so every prop blocks movement and LOS for ground and hovering units.
+8.  **Visual Footprint Parity:** The compound beveled Three.js props (pylon emitter strips, stacked crate modules, broken pillar tops) are built only inside each obstacle's AABB footprint and below its `zHeight`, so rendered cover always matches physical cover.
