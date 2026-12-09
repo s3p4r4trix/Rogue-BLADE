@@ -243,6 +243,10 @@ export class CombatEngineService {
           ? finalEntity.stateTimer
           : finalEntity.stateTimer + deltaTime,
         retaliationTimer: (finalEntity.retaliationTimer || 0) + deltaTime,
+        arcLashTimer:
+          finalEntity.archetype === 'EMP_WARDEN'
+            ? (finalEntity.arcLashTimer || 0) + deltaTime
+            : finalEntity.arcLashTimer,
         strikeCooldown: Math.max(0, (finalEntity.strikeCooldown || 0) - deltaTime),
         hitFlash: Math.max(0, (finalEntity.hitFlash || 0) - deltaTime),
         empGroundingTimer: Math.max(0, (finalEntity.empGroundingTimer || 0) - deltaTime)
@@ -273,6 +277,16 @@ export class CombatEngineService {
           processedEntities
         );
         processedEntities[i] = { ...processedEntities[i], pulseTriggered: false };
+      }
+    }
+
+    // ─── Phase 2b: EMP Warden Arc Lash resolution (after pulses so fresh stuns take 2x) ───
+    for (let i = 0; i < processedEntities.length; i++) {
+      if (processedEntities[i].arcLashTargetId) {
+        processedEntities = this.projectileManagerService.executeArcLash(
+          processedEntities[i].id,
+          processedEntities
+        );
       }
     }
 

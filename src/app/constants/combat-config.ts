@@ -170,7 +170,11 @@ export const COMBAT_CONFIG = {
       approachTangentWeight: 0.6,
       backoffRadialWeight: 0.7,
       backoffTangentWeight: 0.7,
-      defaultAoeRadius: 150
+      defaultAoeRadius: 150,
+      /** Arc Lash reach; matches the pulse dive band so the Warden lashes while closing to pulse. */
+      arcLashRange: 130,
+      /** Gross damage multiplier against STUNNED drones, turning the pulse stun into a damage window. */
+      arcLashStunnedDamageMult: 2.0
     }
   },
 
