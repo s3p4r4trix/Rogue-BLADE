@@ -48,7 +48,7 @@ function makePlayerEntity(overrides: Partial<CombatEntity> = {}): CombatEntity {
     visual: {
       entityType: 'PLAYER',
       formShape: 'shuriken',
-      hullTier: 1,
+      hullFinish: 'scrap',
       damageType: 'SLASHING',
       squadRole: 'SOLO',
       hasShieldCap: true,
@@ -69,7 +69,7 @@ describe('UnitMeshFactoryService', () => {
       const profile: UnitVisualProfile = {
         entityType: 'PLAYER',
         formShape,
-        hullTier: 2,
+        hullFinish: 'durasteel',
         damageType: 'ENERGY',
         squadRole: formShape === 'shuriken' ? 'MASTER' : 'SOLO',
         hasShieldCap: true,
@@ -95,6 +95,94 @@ describe('UnitMeshFactoryService', () => {
       rig.dispose();
       expect(disposeSpy).toHaveBeenCalledTimes(1);
     }
+  });
+
+  /**
+   * WHY: Up to 5 drones render every frame on mid-range phones. The asset contract caps each
+   * player rig at ARENA_3D_CONFIG.PALETTE.CHASSIS.MAX_TRIANGLES, and the same budget will
+   * apply to future glTF chassis, so a form that blows it must fail here, not on a device.
+   */
+  it('keeps every player form within the per-rig triangle budget', () => {
+    const forms: FormShape[] = ['shuriken', 'disc', 'dagger', 'sphere', 'ion-edge'];
+    for (const formShape of forms) {
+      const rig = factory.createUnitRig(THREE, {
+        entityType: 'PLAYER',
+        formShape,
+        hullFinish: 'neutronium',
+        damageType: 'SLASHING',
+        hasShieldCap: false,
+        radius: 12,
+        baseColor: '#06b6d4'
+      });
+      let triangleCount = 0;
+      rig.spinGroup.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const geometry = mesh.geometry;
+        const vertexCount = geometry.index ? geometry.index.count : geometry.getAttribute('position').count;
+        triangleCount += vertexCount / 3;
+      });
+      expect(triangleCount, formShape).toBeLessThanOrEqual(ARENA_3D_CONFIG.PALETTE.CHASSIS.MAX_TRIANGLES);
+      rig.dispose();
+    }
+  });
+
+  /**
+   * WHY: All player rigs share one studio reflection map. Rigs are disposed on every Workshop
+   * part swap and battle reset; if disposal freed the shared map, three.js would re-upload and
+   * re-convert it each time. Disposal must free per-rig materials but leave the shared map alone.
+   */
+  it('shares one reflection map across rigs and never disposes it with a rig', () => {
+    const profile: UnitVisualProfile = {
+      entityType: 'PLAYER',
+      formShape: 'shuriken',
+      damageType: 'SLASHING',
+      hasShieldCap: false,
+      radius: 12,
+      baseColor: '#06b6d4'
+    };
+    const firstRig = factory.createUnitRig(THREE, profile);
+    const secondRig = factory.createUnitRig(THREE, profile);
+    const findEnvMap = (rig: typeof firstRig): THREE.Texture | null => {
+      let found: THREE.Texture | null = null;
+      rig.spinGroup.traverse((node) => {
+        const material = (node as THREE.Mesh).material;
+        const materials = Array.isArray(material) ? material : material ? [material] : [];
+        for (const candidate of materials) {
+          const envMap = (candidate as THREE.MeshStandardMaterial).envMap;
+          if (envMap) found = envMap;
+        }
+      });
+      return found;
+    };
+    const sharedMap = findEnvMap(firstRig);
+    expect(sharedMap).not.toBeNull();
+    expect(findEnvMap(secondRig)).toBe(sharedMap);
+
+    const disposeSpy = vi.spyOn(sharedMap!, 'dispose');
+    firstRig.dispose();
+    secondRig.dispose();
+    expect(disposeSpy).not.toHaveBeenCalled();
+  });
+
+  /**
+   * WHY: Extruded plates use a [face, edge] material pair. The WITHDRAWN ghosting pass used to
+   * skip material arrays, so a withdrawn drone left its main plate fully opaque.
+   */
+  it('ghosts both materials of extruded plates when a drone is WITHDRAWN', () => {
+    const rig = factory.createUnitRig(THREE, makePlayerEntity().visual!);
+    factory.animateUnitRig(rig, makePlayerEntity({ state: 'WITHDRAWN' }), 0.016, 1);
+    const pairedMaterials: THREE.Material[] = [];
+    rig.spinGroup.traverse((node) => {
+      const material = (node as THREE.Mesh).material;
+      if (Array.isArray(material)) pairedMaterials.push(...material);
+    });
+    expect(pairedMaterials.length).toBeGreaterThan(0);
+    for (const material of pairedMaterials) {
+      expect(material.opacity).toBeCloseTo(ARENA_3D_CONFIG.ANIMATION.WITHDRAWN_OPACITY);
+      expect(material.transparent).toBe(true);
+    }
+    rig.dispose();
   });
 
   it('builds distinct procedural rigs for all 4 Zenith enemy archetypes', () => {

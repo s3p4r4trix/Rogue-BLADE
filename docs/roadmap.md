@@ -24,7 +24,28 @@ This document tracks **only unfinished** development milestones and the locked c
   - Project live illuminated sensor pools per drone (visibly clipped by cover).
   - Render `Terahertz Array` detections behind solid cover as wireframe silhouettes.
   - Display a `3.0s` pulsing ghost blip at `lastSeenPos` when a drone loses LOS and enters `SEARCHING`.
-- [ ] **Arena Floor & Lighting Atmosphere Polish:** Refine arena perimeter geometry, sector floor grid/markings, and rim/ambient lighting so the 3D diorama matches the visual polish of the Substrata rooms.
+- [ ] **Arena Floor & Lighting Atmosphere Polish:** Refine arena perimeter geometry, sector floor grid/markings, and rim/ambient lighting so the 3D diorama matches the visual polish of the Substrata rooms. Run it after the M2.8 form refinements (step 7 there): the strong cyan hemisphere/ambient light currently tints every drone face teal, so tune it against the final forms.
+
+---
+
+## Milestone 2.8: Drone Visual Identity (Sequential)
+
+Work the steps in order, one PR each. A step is done only when the owner approves Workshop turntable and live arena screenshots. Step 1 (shared foundation plus a first pass on all five forms) has shipped.
+
+### Locked M2.8 Decisions
+- **Procedural Now, glTF-Ready:** Drones stay procedural Three.js. Nobody is committed to authoring Blender art yet; the asset contract in `docs/game_design.md` §9.1 (axes, radius, material slots `face`/`edge`/`glow`/`grip`, `core` node, `UnitVisualRig` anchor names, triangle budget) is locked so any later source (owner in Blender, an artist, AI text-to-3D plus cleanup) can drop in without code changes. Why: at arena scale a drone is ~30 px on a phone, so hand-made detail mostly pays off in the Workshop turntable, and an AI scripting Blender would land close to procedural quality anyway.
+- **Only Visible Parts Change The Model:** Form = model, Hull = edge metal finish, Blade = glow color/strength, Engine = exhaust trail preset, role = core color. Cell, reactor, sensor, processor, shield generator, and AI module get no model change. Why: every extra visible slot multiplies variants across 5 forms, and most of it is invisible in the arena.
+- **Visuals Key On Part Id, Not Tier Or Damage Type:** Scrap-Metal and Carbon-Composite share tier 1 and Sharpened Edge and Vibro-Blade share Slashing, so tier/damage-type keys made those swaps invisible. `PART_VISUALS` maps ids; unknown ids fall back to defaults, so saves need no migration.
+- **One Shared Foundation, Then One Form Per Step:** Refining forms one at a time on the shared material slots keeps the squad in one style; building each form from scratch on its own would drift into five styles, the problem the concept art already has.
+- **Mobile Budget:** At most `3000` triangles and 4 material slots per player rig, one model per form, no LOD levels (enforced by `unit-mesh-factory.service.spec.ts`).
+
+### M2.8 Checklist
+- [ ] **2. Shuriken Refinement:** Tune blade sweep, hub detail, and panel lights against the mockup at turntable and arena scale.
+- [ ] **3. Dagger Refinement:** Tune blade curve, fuller, and grip proportions; check nose alignment at 2x speed.
+- [ ] **4. Disc Refinement:** Make the crescent rim blades read as hooked blades rather than ring segments.
+- [ ] **5. Sphere Refinement:** Add panel breakup so the orb does not read as a plain ball at arena scale.
+- [ ] **6. Ion-Edge Refinement:** Balance the plasma ring brightness against the other forms' glow.
+- [ ] **7. Arena Lighting Pass:** The M2.7 "Arena Floor & Lighting Atmosphere Polish" item, tuned against the finished forms.
 
 ---
 
@@ -55,7 +76,7 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ## Milestone 4: Onboarding, PWA & Endgame Polish
 
-- [ ] **Optional `.glb` 3D Chassis Pipeline:** Add lazy Draco-compressed `.glb` mesh swap-in through `UnitMeshFactoryService` (`UnitVisualRig` anchors) with dynamic Hull Tier, Blade damage, and future cosmetic skin material hooks.
+- [ ] **Optional `.glb` 3D Chassis Pipeline:** Add lazy Draco-compressed `.glb` mesh swap-in through `UnitMeshFactoryService` (`UnitVisualRig` anchors) following the asset contract in `docs/game_design.md` §9.1: material slots `face`/`edge`/`glow`/`grip` receive the hull finish and blade glow at load, a `core` node takes the role color, plus future cosmetic skin material hooks. Decide the art source (owner in Blender, artist, or AI text-to-3D plus cleanup) when this starts. Ship with an in-repo validator script (axes, radius, slot and node names, triangle budget, compression) and a Blender export script; add a Blender agent skill at that point that only tells agents how to run them.
 - [ ] **Onboarding & Late-Game Balance:** Concise first-run Gambit/Workshop walkthrough and full campaign economy/difficulty tuning across M3 Sectors.
 - [ ] **Bounded Recent Strikes History (Build Tuning):** Persist the last 5–10 `StrikeSettlement` snapshots (contract tier, outcome, and per-drone combat telemetry), accessible from `/liberation` or `/hub`, so players can compare build and gambit iterations across runs.
 - [ ] **Mobile PWA & Ergonomics:** Installable PWA manifest, refined mobile touch targets, and save export/import in Settings.

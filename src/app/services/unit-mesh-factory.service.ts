@@ -1,9 +1,9 @@
 import { Injectable } from '@angular/core';
 import type * as THREE from 'three';
-import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
+import { ARENA_3D_CONFIG, PART_VISUALS } from '../constants/arena-3d-config';
 import { CombatEntity } from '../models/combat-model';
-import { UnitVisualProfile, UnitVisualRig } from '../models/visual-rig-model';
-import { ThreeModule, disposeObject3D } from '../utils/three-loader.utils';
+import { FormShape, UnitVisualProfile, UnitVisualRig } from '../models/visual-rig-model';
+import { SHARED_RESOURCE_FLAG, ThreeModule, disposeObject3D } from '../utils/three-loader.utils';
 
 /**
  * Deterministic phase seed derived from entity ID so hovering units bob out of sync.
@@ -24,8 +24,10 @@ export function getVisualProfileKey(profile: UnitVisualProfile): string {
   return [
     profile.entityType,
     profile.formShape ?? 'none',
-    profile.hullTier ?? 1,
+    profile.hullFinish ?? PART_VISUALS.DEFAULT_HULL_FINISH,
     profile.damageType,
+    profile.bladeGlow === false ? 'dim' : 'glow',
+    profile.exhaust ?? PART_VISUALS.DEFAULT_EXHAUST,
     profile.squadRole ?? 'SOLO',
     profile.archetype ?? 'none',
     profile.hasShieldCap ? 'sh' : 'no',
@@ -47,7 +49,7 @@ export function resolveEntityVisualProfile(entity: CombatEntity): UnitVisualProf
   return {
     entityType: entity.type,
     formShape: entity.type === 'PLAYER' ? 'shuriken' : undefined,
-    hullTier: entity.stats.armorType === 'HEAVY_ARMOR' ? 2 : 1,
+    hullFinish: entity.stats.armorType === 'HEAVY_ARMOR' ? 'durasteel' : PART_VISUALS.DEFAULT_HULL_FINISH,
     damageType: entity.stats.damageType,
     squadRole: entity.squadRole ?? 'SOLO',
     archetype: entity.archetype,
@@ -55,6 +57,63 @@ export function resolveEntityVisualProfile(entity: CombatEntity): UnitVisualProf
     radius: entity.radius,
     baseColor: entity.color
   };
+}
+
+/**
+ * Material slots shared by every player chassis form. A future glTF chassis names its
+ * materials after these slots (docs/game_design.md §9.1 asset contract).
+ */
+interface ChassisMaterials {
+  face: THREE.MeshStandardMaterial;
+  edge: THREE.MeshStandardMaterial;
+  glow: THREE.MeshStandardMaterial;
+  grip: THREE.MeshStandardMaterial;
+}
+
+/** Dagger fuller thickness as a fraction of the visual radius. */
+const FULLER_THICKNESS_RATIO = 0.17;
+
+const STUDIO_ENV_WIDTH = 64;
+const STUDIO_ENV_HEIGHT = 32;
+let cachedStudioEnvironmentMap: THREE.DataTexture | null = null;
+
+/**
+ * Returns one shared procedural "studio" reflection map: a dark room with two bright
+ * softbox bands. Why: without any environment, MeshStandardMaterial metal reflects
+ * nothing and reads as flat plastic. An equirect DataTexture needs no renderer and no
+ * extra import; three.js converts it to PMREM on first use and caches it per texture.
+ * Flagged as shared so per-rig disposal never frees it.
+ */
+function getStudioEnvironmentMap(THREE: ThreeModule): THREE.DataTexture {
+  if (cachedStudioEnvironmentMap) {
+    return cachedStudioEnvironmentMap;
+  }
+  const pixels = new Uint8Array(STUDIO_ENV_WIDTH * STUDIO_ENV_HEIGHT * 4);
+  for (let row = 0; row < STUDIO_ENV_HEIGHT; row++) {
+    // row 0 is the bottom of the equirect (floor), last row is the sky
+    const elevation = row / (STUDIO_ENV_HEIGHT - 1);
+    for (let column = 0; column < STUDIO_ENV_WIDTH; column++) {
+      const azimuth = column / STUDIO_ENV_WIDTH;
+      let brightness = 18 + elevation * 50;
+      const isKeySoftbox = elevation > 0.62 && elevation < 0.8 && azimuth > 0.1 && azimuth < 0.35;
+      const isRimSoftbox = elevation > 0.5 && elevation < 0.62 && azimuth > 0.6 && azimuth < 0.72;
+      if (isKeySoftbox) brightness = 255;
+      if (isRimSoftbox) brightness = 170;
+      const offset = (row * STUDIO_ENV_WIDTH + column) * 4;
+      pixels[offset] = brightness;
+      pixels[offset + 1] = brightness;
+      pixels[offset + 2] = Math.min(255, brightness + 12);
+      pixels[offset + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, STUDIO_ENV_WIDTH, STUDIO_ENV_HEIGHT, THREE.RGBAFormat);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.userData[SHARED_RESOURCE_FLAG] = true;
+  texture.needsUpdate = true;
+  cachedStudioEnvironmentMap = texture;
+  return texture;
 }
 
 interface RigFpvMotionState {
@@ -67,7 +126,7 @@ interface RigFpvMotionState {
 }
 
 /**
- * Factory and animator for procedural flat-shaded low-poly UnitVisualRigs.
+ * Factory and animator for procedural beveled-metal UnitVisualRigs.
  * Shared by ThreeArenaRendererService and DroneTurntableComponent so Workshop previews
  * match live combat rigs 1:1 while allowing future .glb asset swaps without animation rewrites.
  */
@@ -380,220 +439,379 @@ export class UnitMeshFactoryService {
     this.applyChassisOpacity(rig.spinGroup, isWithdrawn ? anim.WITHDRAWN_OPACITY : 1.0);
   }
 
+  /**
+   * Builds the player chassis for the equipped Form Design.
+   * Why: each form must read by silhouette at ~30 px on a phone, so every form is a flat,
+   * beveled outline (docs/game_design.md §9.1). Hull tier sets the edge metal finish and
+   * the Blade damage type sets the glow accent; the core mesh carries the squad-role color
+   * and the hit-flash state driven by animateUnitRig.
+   */
   private buildPlayerChassis(
     THREE: ThreeModule,
     spinGroup: THREE.Group,
     profile: UnitVisualProfile
   ): { coreMesh: THREE.Mesh; baseEmissiveHex: number; baseEmissiveIntensity: number } {
-    const r = Math.max(8, profile.radius);
-    const hullStyle =
-      ARENA_3D_CONFIG.PALETTE.HULL_TINTS[profile.hullTier ?? 1] ??
-      ARENA_3D_CONFIG.PALETTE.HULL_TINTS[1];
+    const radius = Math.max(8, profile.radius);
     const roleHex =
       ARENA_3D_CONFIG.PALETTE.ROLES[profile.squadRole ?? 'SOLO'] ??
       ARENA_3D_CONFIG.PALETTE.ROLES.SOLO;
-    const bladeHex =
-      ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS[profile.damageType] ??
-      ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS.SLASHING;
-
-    const hullMat = new THREE.MeshStandardMaterial({
-      color: hullStyle.hex,
-      metalness: hullStyle.metalness,
-      roughness: hullStyle.roughness,
-      flatShading: true
-    });
-
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      metalness: 0.78,
-      roughness: 0.32,
-      flatShading: true
-    });
-
-    const bladeMat = new THREE.MeshStandardMaterial({
-      color: bladeHex,
-      emissive: bladeHex,
-      emissiveIntensity: 0.44,
-      metalness: 0.65,
-      roughness: 0.24,
-      flatShading: true
-    });
-
-    const coreMat = new THREE.MeshStandardMaterial({
+    const materials = this.createChassisMaterials(THREE, profile);
+    const coreMaterial = new THREE.MeshStandardMaterial({
       color: roleHex,
       emissive: roleHex,
       emissiveIntensity: 0.92,
       metalness: 0.25,
-      roughness: 0.22,
-      flatShading: true
+      roughness: 0.22
     });
 
     const shape = profile.formShape ?? 'shuriken';
-
-    if (shape === 'disc') {
-      // Segmented gold/gunmetal saucer: stepped concentric hull plates + armored rim segments + radial vents
-      const lowerSaucer = new THREE.Mesh(
-        new THREE.CylinderGeometry(r * 0.92, r * 0.62, 2.4, 16),
-        hullMat
-      );
-      lowerSaucer.position.y = -0.8;
-      spinGroup.add(lowerSaucer);
-
-      const upperDeck = new THREE.Mesh(
-        new THREE.CylinderGeometry(r * 0.56, r * 0.84, 2.2, 16),
-        trimMat
-      );
-      upperDeck.position.y = 1.1;
-      spinGroup.add(upperDeck);
-
-      const outerRimGeo = new THREE.TorusGeometry(r * 0.98, r * 0.14, 6, 20);
-      outerRimGeo.rotateX(Math.PI / 2);
-      spinGroup.add(new THREE.Mesh(outerRimGeo, bladeMat));
-
-      const goldCollarGeo = new THREE.TorusGeometry(r * 0.62, r * 0.08, 6, 16);
-      goldCollarGeo.rotateX(Math.PI / 2);
-      const goldCollar = new THREE.Mesh(goldCollarGeo, bladeMat);
-      goldCollar.position.y = 1.8;
-      spinGroup.add(goldCollar);
-
-      for (let i = 0; i < 6; i++) {
-        const segmentPlate = new THREE.Mesh(new THREE.BoxGeometry(r * 0.44, 1.4, r * 0.28), hullMat);
-        const angle = (i * Math.PI * 2) / 6;
-        segmentPlate.position.set(Math.cos(angle) * r * 0.68, 1.3, Math.sin(angle) * r * 0.68);
-        segmentPlate.rotation.y = -angle;
-        spinGroup.add(segmentPlate);
-      }
-    } else if (shape === 'dagger') {
-      // Sleek carbon/crimson piercing needle aligned along +X nose with swept delta fins & dorsal spine
-      const fuselageGeo = new THREE.ConeGeometry(r * 0.42, r * 2.35, 4);
-      fuselageGeo.rotateZ(-Math.PI / 2);
-      fuselageGeo.scale(1, 0.58, 1);
-      const fuselage = new THREE.Mesh(fuselageGeo, hullMat);
-      fuselage.position.x = r * 0.25;
-      spinGroup.add(fuselage);
-
-      const dorsalRidge = new THREE.Mesh(new THREE.BoxGeometry(r * 1.45, 2.2, r * 0.16), trimMat);
-      dorsalRidge.position.set(-r * 0.05, 1.2, 0);
-      spinGroup.add(dorsalRidge);
-
-      const noseTipGeo = new THREE.ConeGeometry(r * 0.18, r * 0.72, 4);
-      noseTipGeo.rotateZ(-Math.PI / 2);
-      const noseTip = new THREE.Mesh(noseTipGeo, bladeMat);
-      noseTip.position.x = r * 1.22;
-      spinGroup.add(noseTip);
-
-      for (const side of [-1, 1]) {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(r * 1.15, 1.1, r * 0.42), trimMat);
-        wing.position.set(-r * 0.36, -0.2, side * r * 0.46);
-        wing.rotation.y = -side * 0.48;
-        spinGroup.add(wing);
-
-        const edgeStrip = new THREE.Mesh(new THREE.BoxGeometry(r * 1.12, 0.7, r * 0.12), bladeMat);
-        edgeStrip.position.set(-r * 0.32, 0.2, side * r * 0.64);
-        edgeStrip.rotation.y = -side * 0.48;
-        spinGroup.add(edgeStrip);
-      }
-
-      const thrusterGeo = new THREE.CylinderGeometry(r * 0.18, r * 0.26, r * 0.38, 6);
-      thrusterGeo.rotateZ(Math.PI / 2);
-      const thruster = new THREE.Mesh(thrusterGeo, bladeMat);
-      thruster.position.x = -r * 0.96;
-      spinGroup.add(thruster);
-    } else if (shape === 'sphere') {
-      // Armored dark/amber mass-driver orb with machined equatorial collar and orthogonal armor ribs
-      const innerOrb = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 0.88, 1), trimMat);
-      spinGroup.add(innerOrb);
-
-      const armorShell = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 0.94, 0), hullMat);
-      armorShell.scale.set(1.04, 0.94, 1.04);
-      spinGroup.add(armorShell);
-
-      const eqBandGeo = new THREE.TorusGeometry(r * 1.02, r * 0.15, 6, 16);
-      eqBandGeo.rotateX(Math.PI / 2);
-      spinGroup.add(new THREE.Mesh(eqBandGeo, bladeMat));
-
-      const ribGeo = new THREE.TorusGeometry(r * 0.96, r * 0.1, 5, 14);
-      spinGroup.add(new THREE.Mesh(ribGeo, bladeMat));
-
-      const crossRibGeo = new THREE.TorusGeometry(r * 0.96, r * 0.1, 5, 14);
-      crossRibGeo.rotateY(Math.PI / 2);
-      spinGroup.add(new THREE.Mesh(crossRibGeo, trimMat));
-    } else if (shape === 'ion-edge') {
-      // Brushed metallic low-profile disc encircled by glowing plasma containment ring & 4 emitter pylons
-      const discBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(r * 0.62, r * 0.7, 3.0, 16),
-        hullMat
-      );
-      spinGroup.add(discBody);
-
-      const topBevel = new THREE.Mesh(
-        new THREE.CylinderGeometry(r * 0.38, r * 0.58, 1.6, 16),
-        trimMat
-      );
-      topBevel.position.y = 1.6;
-      spinGroup.add(topBevel);
-
-      const plasmaRingMat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: bladeHex,
-        emissiveIntensity: 0.9,
-        metalness: 0.3,
-        roughness: 0.18,
-        flatShading: true
-      });
-      const plasmaRingGeo = new THREE.TorusGeometry(r * 1.02, r * 0.12, 8, 24);
-      plasmaRingGeo.rotateX(Math.PI / 2);
-      spinGroup.add(new THREE.Mesh(plasmaRingGeo, plasmaRingMat));
-
-      for (let i = 0; i < 4; i++) {
-        const pylon = new THREE.Mesh(new THREE.BoxGeometry(r * 0.44, 1.6, r * 0.18), bladeMat);
-        const angle = (i * Math.PI) / 2 + Math.PI / 4;
-        pylon.position.set(Math.cos(angle) * r * 0.8, 0, Math.sin(angle) * r * 0.8);
-        pylon.rotation.y = -angle;
-        spinGroup.add(pylon);
-      }
-    } else {
-      // Canonical 4-point swept Shuriken (gunmetal/silver blades, zero quadcopter rotors)
-      const hubOuter = new THREE.Mesh(
-        new THREE.CylinderGeometry(r * 0.44, r * 0.54, 2.8, 8),
-        trimMat
-      );
-      spinGroup.add(hubOuter);
-
-      const hubCap = new THREE.Mesh(
-        new THREE.CylinderGeometry(r * 0.28, r * 0.42, 1.8, 8),
-        hullMat
-      );
-      hubCap.position.y = 1.4;
-      spinGroup.add(hubCap);
-
-      for (let i = 0; i < 4; i++) {
-        const angle = (i * Math.PI) / 2;
-        const bladeGroup = new THREE.Group();
-        bladeGroup.rotation.y = -angle;
-
-        const spine = new THREE.Mesh(new THREE.BoxGeometry(r * 0.95, 1.6, r * 0.26), hullMat);
-        spine.position.set(r * 0.62, 0, 0);
-        spine.rotation.y = 0.28;
-        bladeGroup.add(spine);
-
-        const sweptTipGeo = new THREE.ConeGeometry(r * 0.25, r * 1.28, 4);
-        sweptTipGeo.scale(1, 1, 0.34);
-        sweptTipGeo.rotateZ(-Math.PI / 2);
-        const sweptTip = new THREE.Mesh(sweptTipGeo, bladeMat);
-        sweptTip.position.set(r * 0.82, 0.1, r * 0.14);
-        sweptTip.rotation.y = 0.36;
-        bladeGroup.add(sweptTip);
-
-        spinGroup.add(bladeGroup);
-      }
-    }
-
-    const coreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.34, 0), coreMat);
-    coreMesh.position.y = shape === 'sphere' ? r * 0.92 : 2.6;
-    spinGroup.add(coreMesh);
+    const builders: Record<FormShape, () => THREE.Mesh> = {
+      shuriken: () => this.buildShurikenForm(THREE, spinGroup, radius, materials, coreMaterial),
+      disc: () => this.buildDiscForm(THREE, spinGroup, radius, materials, coreMaterial),
+      dagger: () => this.buildDaggerForm(THREE, spinGroup, radius, materials, coreMaterial),
+      sphere: () => this.buildSphereForm(THREE, spinGroup, radius, materials, coreMaterial),
+      'ion-edge': () => this.buildIonEdgeForm(THREE, spinGroup, radius, materials, coreMaterial)
+    };
+    const coreMesh = (builders[shape] ?? builders.shuriken)();
 
     return { coreMesh, baseEmissiveHex: roleHex, baseEmissiveIntensity: 0.9 };
+  }
+
+  /**
+   * Creates the four chassis material slots shared by every player form.
+   * Why: one slot contract (face, edge, glow, grip) keeps procedural forms and future glTF
+   * assets interchangeable, since a .glb only has to name its materials the same way.
+   */
+  private createChassisMaterials(THREE: ThreeModule, profile: UnitVisualProfile): ChassisMaterials {
+    const chassis = ARENA_3D_CONFIG.PALETTE.CHASSIS;
+    const hullFinish =
+      ARENA_3D_CONFIG.PALETTE.HULL_FINISHES[profile.hullFinish ?? PART_VISUALS.DEFAULT_HULL_FINISH] ??
+      ARENA_3D_CONFIG.PALETTE.HULL_FINISHES[PART_VISUALS.DEFAULT_HULL_FINISH];
+    const accentHex =
+      ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS[profile.damageType] ??
+      ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS.SLASHING;
+    const environmentMap = getStudioEnvironmentMap(THREE);
+
+    return {
+      face: new THREE.MeshStandardMaterial({
+        color: chassis.FACE_HEX,
+        metalness: chassis.FACE_METALNESS,
+        roughness: chassis.FACE_ROUGHNESS,
+        envMap: environmentMap,
+        envMapIntensity: chassis.ENV_MAP_INTENSITY
+      }),
+      edge: new THREE.MeshStandardMaterial({
+        color: hullFinish.hex,
+        metalness: hullFinish.metalness,
+        roughness: hullFinish.roughness,
+        envMap: environmentMap,
+        envMapIntensity: chassis.ENV_MAP_INTENSITY
+      }),
+      glow: new THREE.MeshStandardMaterial({
+        color: accentHex,
+        emissive: accentHex,
+        emissiveIntensity:
+          profile.bladeGlow === false ? chassis.DIM_GLOW_EMISSIVE_INTENSITY : chassis.GLOW_EMISSIVE_INTENSITY,
+        roughness: 0.3
+      }),
+      grip: new THREE.MeshStandardMaterial({
+        color: chassis.GRIP_HEX,
+        metalness: 0.3,
+        roughness: 0.85
+      })
+    };
+  }
+
+  /**
+   * Extrudes a flat 2D outline into a beveled plate lying in the XZ plane, centered on Y = 0.
+   * Why: ExtrudeGeometry emits caps as group 0 and sides plus bevel as group 1, so the
+   * face/edge material pair gives dark plates with bright machined edges in one mesh.
+   */
+  private extrudePlate(
+    THREE: ThreeModule,
+    outline: THREE.Shape,
+    thickness: number,
+    bevel: number,
+    materials: ChassisMaterials,
+    curveSegments = 10
+  ): THREE.Mesh {
+    const geometry = new THREE.ExtrudeGeometry(outline, {
+      depth: thickness,
+      bevelEnabled: true,
+      bevelThickness: bevel,
+      bevelSize: bevel * 1.2,
+      bevelSegments: 1,
+      curveSegments
+    });
+    geometry.translate(0, 0, -thickness / 2);
+    geometry.rotateX(-Math.PI / 2);
+    return new THREE.Mesh(geometry, [materials.face, materials.edge]);
+  }
+
+  /**
+   * Shuriken: flat 4-point star with concave swept edges, a hub ring and a glowing core
+   * seated in the center hole (mockup: docs/references/mockup-hardware-workshop.jpg).
+   */
+  private buildShurikenForm(
+    THREE: ThreeModule,
+    spinGroup: THREE.Group,
+    radius: number,
+    materials: ChassisMaterials,
+    coreMaterial: THREE.MeshStandardMaterial
+  ): THREE.Mesh {
+    const pointCount = 4;
+    const tipRadius = radius * 1.35;
+    const waistRadius = radius * 0.22;
+    // Offsetting the curve control point backwards hooks each leading edge into a swept blade
+    const sweepOffsetRad = 0.35;
+    const star = new THREE.Shape();
+    for (let pointIndex = 0; pointIndex < pointCount; pointIndex++) {
+      const tipAngle = (pointIndex / pointCount) * Math.PI * 2;
+      const nextTipAngle = ((pointIndex + 1) / pointCount) * Math.PI * 2;
+      const waistAngle = (tipAngle + nextTipAngle) / 2 - sweepOffsetRad;
+      if (pointIndex === 0) {
+        star.moveTo(Math.cos(tipAngle) * tipRadius, Math.sin(tipAngle) * tipRadius);
+      }
+      star.quadraticCurveTo(
+        Math.cos(waistAngle) * waistRadius,
+        Math.sin(waistAngle) * waistRadius,
+        Math.cos(nextTipAngle) * tipRadius,
+        Math.sin(nextTipAngle) * tipRadius
+      );
+    }
+    const hubHole = new THREE.Path();
+    hubHole.absarc(0, 0, radius * 0.2, 0, Math.PI * 2, true);
+    star.holes.push(hubHole);
+    spinGroup.add(this.extrudePlate(THREE, star, radius * 0.06, radius * 0.08, materials));
+
+    const hubRingGeometry = new THREE.TorusGeometry(radius * 0.27, radius * 0.07, 8, 24);
+    hubRingGeometry.rotateX(Math.PI / 2);
+    const hubRing = new THREE.Mesh(hubRingGeometry, materials.edge);
+    hubRing.position.y = radius * 0.1;
+    spinGroup.add(hubRing);
+
+    for (let pointIndex = 0; pointIndex < pointCount; pointIndex++) {
+      const armAngle = (pointIndex / pointCount) * Math.PI * 2;
+      const panelLight = new THREE.Mesh(
+        new THREE.BoxGeometry(radius * 0.28, radius * 0.04, radius * 0.06),
+        materials.glow
+      );
+      panelLight.position.set(
+        Math.cos(armAngle) * radius * 0.55,
+        radius * 0.1,
+        -Math.sin(armAngle) * radius * 0.55
+      );
+      panelLight.rotation.y = armAngle;
+      spinGroup.add(panelLight);
+    }
+
+    const coreMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.19, radius * 0.19, radius * 0.24, 20),
+      coreMaterial
+    );
+    spinGroup.add(coreMesh);
+    return coreMesh;
+  }
+
+  /**
+   * Disc: heavy round armored saucer with a raised hull collar and four crescent rim blades.
+   * Why: the heaviest form needs the widest, most solid silhouette of the set.
+   */
+  private buildDiscForm(
+    THREE: ThreeModule,
+    spinGroup: THREE.Group,
+    radius: number,
+    materials: ChassisMaterials,
+    coreMaterial: THREE.MeshStandardMaterial
+  ): THREE.Mesh {
+    const body = new THREE.Shape();
+    body.absarc(0, 0, radius * 0.86, 0, Math.PI * 2, false);
+    spinGroup.add(this.extrudePlate(THREE, body, radius * 0.18, radius * 0.1, materials, 16));
+
+    const crescentCount = 4;
+    for (let crescentIndex = 0; crescentIndex < crescentCount; crescentIndex++) {
+      const startAngle = (crescentIndex / crescentCount) * Math.PI * 2;
+      const arcSpan = Math.PI * 0.38;
+      // Outer arc hugs the rim and ends in a hooked point; inner arc sits under the body edge
+      const crescent = new THREE.Shape();
+      crescent.absarc(0, 0, radius * 1.18, startAngle, startAngle + arcSpan, false);
+      crescent.absarc(0, 0, radius * 0.8, startAngle + arcSpan * 0.82, startAngle - arcSpan * 0.1, true);
+      const crescentPlate = this.extrudePlate(THREE, crescent, radius * 0.03, radius * 0.04, materials, 8);
+      crescentPlate.material = [materials.edge, materials.edge];
+      spinGroup.add(crescentPlate);
+    }
+
+    const collarGeometry = new THREE.TorusGeometry(radius * 0.5, radius * 0.08, 8, 28);
+    collarGeometry.rotateX(Math.PI / 2);
+    const collar = new THREE.Mesh(collarGeometry, materials.edge);
+    collar.position.y = radius * 0.2;
+    spinGroup.add(collar);
+
+    const accentRingGeometry = new THREE.TorusGeometry(radius * 0.72, radius * 0.025, 6, 32);
+    accentRingGeometry.rotateX(Math.PI / 2);
+    const accentRing = new THREE.Mesh(accentRingGeometry, materials.glow);
+    accentRing.position.y = radius * 0.2;
+    spinGroup.add(accentRing);
+
+    const coreMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.28, radius * 0.34, radius * 0.22, 20),
+      coreMaterial
+    );
+    coreMesh.position.y = radius * 0.2;
+    spinGroup.add(coreMesh);
+    return coreMesh;
+  }
+
+  /**
+   * Dagger: single curved blade with a glowing fuller, cross guard, wrapped grip and ring
+   * pommel, nose along +X so animateUnitRig can align it with the travel heading.
+   */
+  private buildDaggerForm(
+    THREE: ThreeModule,
+    spinGroup: THREE.Group,
+    radius: number,
+    materials: ChassisMaterials,
+    coreMaterial: THREE.MeshStandardMaterial
+  ): THREE.Mesh {
+    const bladeLength = radius * 1.9;
+    const bladeWidth = radius * 0.5;
+    // Shifts the whole dagger so the blade/grip mass is centered on the rig origin
+    const centerShiftX = -radius * 0.35;
+    const dagger = new THREE.Group();
+    dagger.position.x = centerShiftX;
+    spinGroup.add(dagger);
+
+    // Belly edge sweeps up into the tip; the spine stays nearly straight (talon profile)
+    const blade = new THREE.Shape();
+    blade.moveTo(0, -bladeWidth * 0.5);
+    blade.quadraticCurveTo(bladeLength * 0.55, -bladeWidth * 0.75, bladeLength, bladeWidth * 0.35);
+    blade.quadraticCurveTo(bladeLength * 0.5, bladeWidth * 0.35, 0, bladeWidth * 0.5);
+    blade.lineTo(0, -bladeWidth * 0.5);
+    const bladePlate = this.extrudePlate(THREE, blade, radius * 0.02, radius * 0.06, materials, 14);
+    bladePlate.position.x = radius * 0.05;
+    dagger.add(bladePlate);
+
+    const fuller = new THREE.Shape();
+    fuller.moveTo(radius * 0.1, -bladeWidth * 0.08);
+    fuller.quadraticCurveTo(bladeLength * 0.55, -bladeWidth * 0.25, bladeLength * 0.82, bladeWidth * 0.18);
+    fuller.quadraticCurveTo(bladeLength * 0.5, bladeWidth * 0.05, radius * 0.1, bladeWidth * 0.08);
+    fuller.lineTo(radius * 0.1, -bladeWidth * 0.08);
+    const fullerGeometry = new THREE.ExtrudeGeometry(fuller, {
+      depth: FULLER_THICKNESS_RATIO * radius,
+      bevelEnabled: false,
+      curveSegments: 12
+    });
+    // Thicker than the beveled blade (0.02r core + 2 x 0.06r bevel) so it shows on both faces
+    fullerGeometry.translate(0, 0, -FULLER_THICKNESS_RATIO * radius * 0.5);
+    fullerGeometry.rotateX(-Math.PI / 2);
+    const fullerMesh = new THREE.Mesh(fullerGeometry, materials.glow);
+    fullerMesh.position.x = radius * 0.05;
+    dagger.add(fullerMesh);
+
+    const guard = new THREE.Mesh(
+      new THREE.BoxGeometry(radius * 0.14, radius * 0.16, bladeWidth * 1.9),
+      materials.edge
+    );
+    dagger.add(guard);
+
+    const gripGeometry = new THREE.CylinderGeometry(radius * 0.09, radius * 0.11, radius * 0.75, 8);
+    gripGeometry.rotateZ(Math.PI / 2);
+    const grip = new THREE.Mesh(gripGeometry, materials.grip);
+    grip.position.x = -radius * 0.42;
+    dagger.add(grip);
+
+    for (let wrapIndex = 0; wrapIndex < 3; wrapIndex++) {
+      const wrapGeometry = new THREE.TorusGeometry(radius * 0.11, radius * 0.025, 6, 12);
+      wrapGeometry.rotateY(Math.PI / 2);
+      const wrap = new THREE.Mesh(wrapGeometry, materials.edge);
+      wrap.position.x = -radius * (0.2 + wrapIndex * 0.2);
+      dagger.add(wrap);
+    }
+
+    const pommelGeometry = new THREE.TorusGeometry(radius * 0.16, radius * 0.045, 8, 20);
+    pommelGeometry.rotateX(Math.PI / 2);
+    const pommel = new THREE.Mesh(pommelGeometry, materials.edge);
+    pommel.position.x = -radius * 0.95;
+    dagger.add(pommel);
+
+    // Role-colored gem seated on the guard
+    const coreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(radius * 0.14, 0), coreMaterial);
+    coreMesh.position.set(centerShiftX, radius * 0.14, 0);
+    spinGroup.add(coreMesh);
+    return coreMesh;
+  }
+
+  /**
+   * Sphere: smooth armored orb with a machined equator band and a glowing seam line.
+   */
+  private buildSphereForm(
+    THREE: ThreeModule,
+    spinGroup: THREE.Group,
+    radius: number,
+    materials: ChassisMaterials,
+    coreMaterial: THREE.MeshStandardMaterial
+  ): THREE.Mesh {
+    spinGroup.add(new THREE.Mesh(new THREE.SphereGeometry(radius * 0.9, 24, 16), materials.face));
+
+    const equatorGeometry = new THREE.TorusGeometry(radius * 0.92, radius * 0.1, 8, 32);
+    equatorGeometry.rotateX(Math.PI / 2);
+    spinGroup.add(new THREE.Mesh(equatorGeometry, materials.edge));
+
+    for (const seamHeight of [-0.42, 0.42]) {
+      const seamRadius = Math.sqrt(1 - seamHeight * seamHeight) * radius * 0.91;
+      const seamGeometry = new THREE.TorusGeometry(seamRadius, radius * 0.022, 6, 32);
+      seamGeometry.rotateX(Math.PI / 2);
+      const seam = new THREE.Mesh(seamGeometry, materials.glow);
+      seam.position.y = seamHeight * radius * 0.9;
+      spinGroup.add(seam);
+    }
+
+    const meridianGeometry = new THREE.TorusGeometry(radius * 0.91, radius * 0.05, 6, 32);
+    spinGroup.add(new THREE.Mesh(meridianGeometry, materials.edge));
+
+    const coreMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.24, radius * 0.3, radius * 0.16, 20),
+      coreMaterial
+    );
+    coreMesh.position.y = radius * 0.86;
+    spinGroup.add(coreMesh);
+    return coreMesh;
+  }
+
+  /**
+   * Ion-Edge: thin polished disc wrapped in a bright plasma containment ring.
+   * Why: the glow ring is the form's identity, so it is the only large emissive part in the set.
+   */
+  private buildIonEdgeForm(
+    THREE: ThreeModule,
+    spinGroup: THREE.Group,
+    radius: number,
+    materials: ChassisMaterials,
+    coreMaterial: THREE.MeshStandardMaterial
+  ): THREE.Mesh {
+    const plate = new THREE.Shape();
+    plate.absarc(0, 0, radius * 0.88, 0, Math.PI * 2, false);
+    const discPlate = this.extrudePlate(THREE, plate, radius * 0.05, radius * 0.07, materials, 20);
+    discPlate.material = [materials.edge, materials.edge];
+    spinGroup.add(discPlate);
+
+    const domeGeometry = new THREE.SphereGeometry(radius * 0.42, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    domeGeometry.scale(1, 0.35, 1);
+    const dome = new THREE.Mesh(domeGeometry, materials.face);
+    dome.position.y = radius * 0.06;
+    spinGroup.add(dome);
+
+    const plasmaRingGeometry = new THREE.TorusGeometry(radius * 1.0, radius * 0.07, 8, 40);
+    plasmaRingGeometry.rotateX(Math.PI / 2);
+    spinGroup.add(new THREE.Mesh(plasmaRingGeometry, materials.glow));
+
+    const coreMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.16, radius * 0.16, radius * 0.24, 20),
+      coreMaterial
+    );
+    coreMesh.position.y = radius * 0.12;
+    spinGroup.add(coreMesh);
+    return coreMesh;
   }
 
   private buildEnemyChassis(
@@ -776,11 +994,16 @@ export class UnitMeshFactoryService {
     const isTranslucent = opacity < 0.99;
     group.traverse((node) => {
       const mesh = node as THREE.Mesh;
-      const mat = mesh.material as THREE.Material | undefined;
-      if (!mat || !('opacity' in mat)) return;
-      if (mat.opacity !== opacity || mat.transparent !== isTranslucent) {
-        mat.transparent = isTranslucent;
-        mat.opacity = opacity;
+      const materialProp = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (!materialProp) return;
+      // Extruded chassis plates carry a [face, edge] material pair
+      const materials = Array.isArray(materialProp) ? materialProp : [materialProp];
+      for (const mat of materials) {
+        if (!('opacity' in mat)) continue;
+        if (mat.opacity !== opacity || mat.transparent !== isTranslucent) {
+          mat.transparent = isTranslucent;
+          mat.opacity = opacity;
+        }
       }
     });
   }

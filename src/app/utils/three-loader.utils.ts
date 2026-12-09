@@ -5,6 +5,12 @@ import type * as THREE from 'three';
  */
 export type ThreeModule = typeof import('three');
 
+/**
+ * userData key marking a texture shared across rigs (for example the studio reflection map).
+ * disposeObject3D skips flagged textures so one rig's disposal cannot free them for the rest.
+ */
+export const SHARED_RESOURCE_FLAG = 'isSharedResource';
+
 let cachedThreePromise: Promise<ThreeModule> | null = null;
 
 /**
@@ -68,6 +74,7 @@ function disposeMaterialResources(material: THREE.Material): void {
   const record = material as unknown as Record<string, unknown>;
   for (const value of Object.values(record)) {
     if (value && typeof value === 'object' && 'isTexture' in value && typeof (value as THREE.Texture).dispose === 'function') {
+      if ((value as THREE.Texture).userData?.[SHARED_RESOURCE_FLAG]) continue;
       (value as THREE.Texture).dispose();
     }
   }
