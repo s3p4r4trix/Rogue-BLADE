@@ -61,6 +61,10 @@ export const COMBAT_CONFIG = {
     ENEMY_HIT_RECOIL_DURATION: 0.18,
     OBSTACLE_COLLISION_PASSES: 2,
     OBSTACLE_BOUNCE_DAMPING: 0.2,
+    /** Max swept contacts (hit + slide) resolved per tick before the entity halts at the last contact (Sec 8.4). */
+    OBSTACLE_SWEEP_MAX_CONTACTS: 3,
+    /** Outward separation applied at each swept contact so float error never starts the next sweep inside cover (Sec 8.4). */
+    OBSTACLE_SWEEP_CONTACT_SKIN: 0.001,
     EMP_GROUNDING_DURATION: 3.0,
     MAX_DEPLOYABLE_WEIGHT: 999,
     WEIGHT_SCALE_DIVISOR: 1000,

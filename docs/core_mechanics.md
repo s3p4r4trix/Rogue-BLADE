@@ -406,8 +406,14 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
 
 **Circle vs. AABB (Entity vs. Obstacle):** Entities are modeled as circles. Obstacles are Axis-Aligned Bounding Boxes (AABB).
 
-*   **Multi-pass Resolution:** Collision checks run for 2 iterations per frame to handle corner cases and multi-object intersections.
-*   **Velocity Damping:** Upon impact, the velocity component perpendicular to the surface is dampened: `vx/vy *= -0.2` to prevent clipping and add "bounce".
+*   **Swept (Continuous) Resolution & Wall-Sliding:** Every integrated movement step (`MovementPhysicsService`, including enemy hit-recoil, and circle-vs-circle separation pushes) is first swept from the pre-step position $\mathbf{p}_0$ to the integrated position $\mathbf{p}_1$ so no speed can tunnel through cover (at the `0.05s` frame clamp a `900 u/s` burst moves `45` units, more than half of a `60`-unit monolith). The center point $\mathbf{p}(t) = \mathbf{p}_0 + t\,\Delta$, $t \in [0, 1]$, is tested against the exact Minkowski sum of each obstacle taller than `entity.z` and the entity circle of radius $r$:
+    *   **Faces:** the 4 box faces pushed outward by $r$, accepted only when moving into the face and the crossing lies strictly inside the face span (grazing parallel slides never stall).
+    *   **Rounded Corners:** the 4 corner arcs, solving $\|\mathbf{p}_0 + t\Delta - \mathbf{c}\|^2 = r^2$ for the smallest root, with radial normal $\hat{\mathbf{n}} = \text{normalize}(\mathbf{p}(t) - \mathbf{c})$. No square phantom corners.
+    *   Obstacles the circle already overlaps at $\mathbf{p}_0$ are skipped (the discrete pass depenetrates them).
+    *   **Contact Response:** at the earliest contact $t^*$ the entity is placed at $\mathbf{p}(t^*) + \hat{\mathbf{n}} \times 0.001$ (`OBSTACLE_SWEEP_CONTACT_SKIN = 0.001`), the inward velocity is bounced $\mathbf{v} \mathrel{-}= (1 + 0.2)(\mathbf{v}\cdot\hat{\mathbf{n}})\hat{\mathbf{n}}$ when $\mathbf{v}\cdot\hat{\mathbf{n}} < 0$, and the leftover displacement $\Delta(1 - t^*)$ loses its inward normal component and continues along the surface (wall-sliding). Up to `OBSTACLE_SWEEP_MAX_CONTACTS = 3` contacts resolve per step (inside corners); beyond that the entity halts at the last contact.
+    *   **Minimum Gap Between Obstacles:** Passable gaps between cover must be at least `2 * maxEntityRadius + OBSTACLE_CLEARANCE_MARGIN` (`OBSTACLE_CLEARANCE_MARGIN = 2`). In narrower gaps the contact skin can push the sweep start into the neighbouring box, so the sweep skips that box and only the discrete pass depenetrates it at the end of the tick. Procedural arena templates must respect this rule.
+*   **Multi-pass Discrete Resolution:** After the sweep, overlap checks run for 2 iterations per frame (`OBSTACLE_COLLISION_PASSES = 2`) to depenetrate entities that start inside cover (spawn overlap, separation pushes) and to clamp to the arena border.
+*   **Velocity Damping:** Upon impact, the velocity component perpendicular to the surface is dampened: `vx/vy *= -0.2` (`OBSTACLE_BOUNCE_DAMPING = 0.2`) to prevent clipping and add "bounce".
 
 **Circle vs. Circle (Entity vs. Entity):** Drones and enemies resolve physical overlap to prevent stacking.
 

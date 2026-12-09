@@ -681,4 +681,84 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
       Math.random = origRandom;
     }
   });
+  /**
+   * WHY: The swept collision fix only works if MovementPhysicsService forwards the pre-step position
+   * to resolveCircleObstacles. A 900 u/s step at the 0.05s frame clamp moves 45 units; without the
+   * sweep the discrete resolver ejects the entity through the far side of a 60-unit wall. This locks
+   * the call site for high-speed Gambit bursts and enemy hit-recoil overspeed.
+   */
+  it('forwards the pre-step position so a 45-unit step stops on the near face of a wall', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const physics = TestBed.inject(MovementPhysicsService);
+    const wall: AABB = { id: 'wall-1', x: 300, y: 300, width: 200, height: 60, zHeight: 50 };
+    const scytheBase = statsService.createEnemyCombatEntity(
+      makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
+      0,
+      { x: 400, y: 300 },
+      'SCYTHE_DRONE'
+    );
+    const recoilingScythe: CombatEntity = {
+      ...scytheBase,
+      position: { x: 400, y: wall.y - scytheBase.radius },
+      velocity: { x: 0, y: 900 },
+      recoilTimer: COMBAT_CONFIG.PHYSICS.ENEMY_HIT_RECOIL_DURATION
+    };
+
+    const next = physics.applyKinematics(
+      recoilingScythe,
+      { x: 0, y: 900 },
+      { x: 0, y: 900 },
+      0.05,
+      [wall]
+    );
+
+    expect(next.position.y).toBeLessThanOrEqual(wall.y - scytheBase.radius + 0.01);
+    expect(next.velocity.y).toBeLessThan(0);
+  });
+
+  /**
+   * WHY: Circle-vs-circle separation pushes can be large (up to half the radii sum). A heavy unit
+   * landing on a drone resting on thin cover pushes it past the cover midpoint; without the
+   * pre-push position forwarded to the sweep, the discrete resolver pops it out the far side.
+   */
+  it('keeps separation pushes from shoving an entity through thin cover', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const collisionResolver = TestBed.inject(CollisionResolverService);
+    const thinWall: AABB = { id: 'thin', x: 300, y: 300, width: 200, height: 10, zHeight: 50 };
+    const scytheBase = statsService.createEnemyCombatEntity(
+      makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
+      0,
+      { x: 400, y: 300 },
+      'SCYTHE_DRONE'
+    );
+    const tankBase = statsService.createEnemyCombatEntity(
+      makeMission('Tier I (Low)', 'PHALANX_TANK', 60),
+      0,
+      { x: 400, y: 300 },
+      'PHALANX_TANK'
+    );
+    const restingScythe: CombatEntity = {
+      ...scytheBase,
+      id: 'scythe',
+      position: { x: 400, y: thinWall.y - scytheBase.radius },
+      velocity: { x: 0, y: 0 }
+    };
+    const landingTank: CombatEntity = {
+      ...tankBase,
+      id: 'tank',
+      position: { x: 400, y: thinWall.y - scytheBase.radius - 1 },
+      velocity: { x: 0, y: 0 }
+    };
+    // Push depth must exceed half the wall thickness for the legacy discrete path to tunnel
+    const pushDepth = (scytheBase.radius + tankBase.radius - 1) / 2;
+    expect(pushDepth).toBeGreaterThan(scytheBase.radius + thinWall.height / 2);
+
+    const [scytheAfter] = collisionResolver.resolvePhysicalCollisions(
+      [restingScythe, landingTank],
+      [restingScythe, landingTank],
+      [thinWall]
+    );
+
+    expect(scytheAfter.position.y).toBeLessThan(thinWall.y);
+  });
 });
