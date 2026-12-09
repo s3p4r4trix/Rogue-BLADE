@@ -446,7 +446,7 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
         );
 
         const mission = makeMission(sc.difficulty, sc.enemyTypeId, sc.duration);
-        engine.initializeEncounter(playerEntities, mission, 0, { obstacles: ARENA_OBSTACLES, hazards: [] });
+        engine.initializeEncounter(playerEntities, mission, 0, ARENA_OBSTACLES);
 
         let peakSpeed = 0;
         const dt = 1 / 60;
@@ -657,7 +657,7 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
         [starterEnt],
         makeMission('Tier I (Low)', 'PHALANX_TANK', 60),
         0,
-        { obstacles: ARENA_OBSTACLES, hazards: [] }
+        ARENA_OBSTACLES
       );
 
       let lastSeq = 0;
@@ -830,7 +830,7 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
           playerEntities,
           makeMission('Tier II (Moderate)', 'PHALANX_TANK', 90),
           0,
-          layout
+          layout.obstacles
         );
 
         let deepestPenetration = 0;

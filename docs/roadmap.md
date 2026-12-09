@@ -19,7 +19,10 @@ This document tracks **only unfinished** development milestones and the locked c
 - **Soft Tactical Shroud (Never Hard Black FoW):** Because combat is 100% passive, hard black-out FoW hides why Gambits fail and cramps `375x812` viewports. Dimmed terrain (`~35%`) + live sensor pools + `lastSeenPos` ghosts make Radar/Terahertz/Stealth visceral without sacrificing *Observe & Learn*.
 
 ### M2.7 Checklist
-- [ ] **Destructible Cover:** HP-bearing cover props in the seeded procedural layouts (`core_mechanics.md` §8.16) that shatter under heavy Kinetic strikes or sustained fire (update `core_mechanics.md` prior to implementation). Jammer Zones and Gravity Wells already ship (§8.17).
+- [ ] **Real Tactical Hindrances:** Add environmental hazard and cover mechanics to the seeded procedural layouts (`core_mechanics.md` §8.16) (update `core_mechanics.md` prior to implementation):
+  - **Static/EMP Jammer Zones:** Circular floor hazards that drain energy regen and reduce sensor range inside.
+  - **Slowing Debris / Gravity Wells:** Viscosity zones cutting `topSpeed` by 40% and integrated into `SteeringService` avoidance.
+  - **Destructible Cover:** HP-bearing cover props that shatter under heavy Kinetic strikes or sustained fire.
 - [ ] **Sensor-Linked Tactical Shroud (Soft Fog of War):** Keep arena terrain and cover dimly visible (~35% brightness) while hiding enemies outside active squad sensor locks (`effectiveRange` + LOS):
   - Project live illuminated sensor pools per drone (visibly clipped by cover and shrunk inside EMP Jammer Zones).
   - Render `Terahertz Array` detections behind solid cover as wireframe silhouettes.

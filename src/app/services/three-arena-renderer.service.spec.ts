@@ -95,7 +95,6 @@ describe('ThreeArenaRendererService', () => {
       renderer.renderFrame({
         entities: [makePlayer('shuriken-01')],
         obstacles: [],
-        hazards: [],
         projectiles: [],
         pulses: [],
         showTacticalOverlays: true,

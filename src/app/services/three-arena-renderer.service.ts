@@ -2,11 +2,10 @@ import { Injectable, inject } from '@angular/core';
 import type * as THREE from 'three';
 import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { AABB, ArenaHazardKind, ArenaHazardZone, CombatEntity, Projectile, PulseEffect } from '../models/combat-model';
+import { AABB, CombatEntity, Projectile, PulseEffect } from '../models/combat-model';
 import { ArenaRenderFrame, CameraMode, UnitVisualRig } from '../models/visual-rig-model';
 import { createBeveledBoxGeometry, getArenaPropParts } from '../utils/arena-prop-geometry.utils';
 import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from '../utils/three-loader.utils';
-import { resolveSensorRange } from '../utils/arena-hazard.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import {
   UnitMeshFactoryService,
@@ -14,14 +13,6 @@ import {
   resolveEntityVisualProfile
 } from './unit-mesh-factory.service';
 import { ArenaVfxService } from './arena-vfx.service';
-
-/** A hazard ring the renderer animates each frame; flat rings scale uniformly on the floor. */
-interface HazardAnimatedRing {
-  mesh: THREE.Mesh;
-  kind: ArenaHazardKind;
-  radius: number;
-  phase: number;
-}
 
 export interface ActiveTetherPair {
   slave: CombatEntity;
@@ -78,7 +69,6 @@ export class ThreeArenaRendererService {
   private camera: THREE.OrthographicCamera | null = null;
 
   private obstacleGroup: THREE.Group | null = null;
-  private hazardGroup: THREE.Group | null = null;
   private entityGroup: THREE.Group | null = null;
   private tetherGroup: THREE.Group | null = null;
   private projectileGroup: THREE.Group | null = null;
@@ -88,8 +78,6 @@ export class ThreeArenaRendererService {
 
   private readonly entityRigs = new Map<string, UnitVisualRig>();
   private obstacleSignature = '';
-  private hazardSignature = '';
-  private hazardAnimatedRings: HazardAnimatedRing[] = [];
   private initToken = 0;
   private aspect = 1;
   private currentFrustumHalfSize: number = ARENA_3D_CONFIG.CAMERA.ISO_FRUSTUM_HALF_SIZE;
@@ -221,7 +209,6 @@ export class ThreeArenaRendererService {
       this.setupArenaFloor(THREE, scene);
 
       this.obstacleGroup = new THREE.Group();
-      this.hazardGroup = new THREE.Group();
       this.entityGroup = new THREE.Group();
       this.tetherGroup = new THREE.Group();
       this.projectileGroup = new THREE.Group();
@@ -230,7 +217,6 @@ export class ThreeArenaRendererService {
       this.vfxGroup = new THREE.Group();
 
       scene.add(
-        this.hazardGroup,
         this.obstacleGroup,
         this.tetherGroup,
         this.entityGroup,
@@ -279,8 +265,6 @@ export class ThreeArenaRendererService {
     const cameraDt = Math.min(0.1, Math.max(0.001, frame.deltaTime || 0.016));
     const visualDt = frame.isPaused || frame.deltaTime <= 0 ? 0 : cameraDt;
 
-    this.syncHazards(THREE, frame.hazards);
-    this.animateHazards(frame.timeElapsed);
     this.syncObstacles(THREE, frame.obstacles);
     this.syncEntities(THREE, frame.entities, visualDt, frame.timeElapsed);
     this.syncTethers(THREE, frame.entities);
@@ -330,8 +314,6 @@ export class ThreeArenaRendererService {
     this.scene = null;
     this.camera = null;
     this.obstacleGroup = null;
-    this.hazardGroup = null;
-    this.hazardAnimatedRings = [];
     this.entityGroup = null;
     this.tetherGroup = null;
     this.projectileGroup = null;
@@ -339,7 +321,6 @@ export class ThreeArenaRendererService {
     this.overlayGroup = null;
     this.vfxGroup = null;
     this.obstacleSignature = '';
-    this.hazardSignature = '';
     this.cameraShakeX = 0;
     this.cameraShakeZ = 0;
   }
@@ -433,75 +414,6 @@ export class ThreeArenaRendererService {
     this.camera.top = frustumHalf;
     this.camera.bottom = -frustumHalf;
     this.camera.updateProjectionMatrix();
-  }
-
-  /**
-   * Rebuilds hazard floor decals only when the zone signature changes (core_mechanics.md Section
-   * 8.17). The rim sits at the exact physics radius so the player reads the true boundary.
-   */
-  private syncHazards(THREE: ThreeModule, hazards: ArenaHazardZone[]): void {
-    if (!this.hazardGroup) return;
-    const signature = hazards
-      .map((zone) => `${zone.id}:${zone.kind},${zone.center.x},${zone.center.y},${zone.radius}`)
-      .join('|');
-    if (signature === this.hazardSignature) return;
-    this.hazardSignature = signature;
-
-    this.clearGroup(this.hazardGroup);
-    this.hazardAnimatedRings = [];
-    const half = ARENA_3D_CONFIG.WORLD_HALF_SIZE;
-    const cfg = ARENA_3D_CONFIG.HAZARDS;
-
-    const addFlatMesh = (geometry: THREE.BufferGeometry, color: number, opacity: number, zone: ArenaHazardZone) => {
-      geometry.rotateX(-Math.PI / 2);
-      const material = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
-      });
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(zone.center.x - half, cfg.FLOOR_HEIGHT, zone.center.y - half);
-      this.hazardGroup!.add(mesh);
-      return mesh;
-    };
-
-    for (const zone of hazards) {
-      const color = cfg.COLOR_HEX[zone.kind];
-      addFlatMesh(new THREE.CircleGeometry(zone.radius, 48), color, cfg.DISC_OPACITY, zone);
-      addFlatMesh(new THREE.RingGeometry(zone.radius - cfg.RIM_WIDTH, zone.radius, 64), color, cfg.RIM_OPACITY, zone);
-
-      const ringCount = zone.kind === 'EMP_JAMMER' ? cfg.JAMMER_STATIC_RINGS : cfg.WELL_INFLOW_RINGS;
-      for (let ringIndex = 0; ringIndex < ringCount; ringIndex++) {
-        // Unit-radius ring scaled per frame, so one geometry serves every animation state.
-        const ring = addFlatMesh(new THREE.RingGeometry(0.97, 1, 48), color, cfg.INNER_RING_OPACITY, zone);
-        const restScale = (zone.radius * (ringIndex + 1)) / (ringCount + 1);
-        ring.scale.set(restScale, restScale, restScale);
-        this.hazardAnimatedRings.push({ mesh: ring, kind: zone.kind, radius: zone.radius, phase: ringIndex / ringCount });
-      }
-    }
-  }
-
-  /**
-   * Jammer rings flicker like static and gravity-well rings fall inward. Both read the simulation
-   * clock, so the floor freezes with pause and runs twice as fast at 2x like everything else.
-   */
-  private animateHazards(timeElapsed: number): void {
-    const cfg = ARENA_3D_CONFIG.HAZARDS;
-    for (const ring of this.hazardAnimatedRings) {
-      const material = ring.mesh.material as THREE.MeshBasicMaterial;
-      if (ring.kind === 'EMP_JAMMER') {
-        const flicker = 0.5 + 0.5 * Math.sin((timeElapsed * cfg.JAMMER_FLICKER_HZ + ring.phase) * Math.PI * 2);
-        material.opacity = cfg.INNER_RING_OPACITY * (0.25 + 0.75 * flicker * flicker);
-      } else {
-        const cycle = (timeElapsed / cfg.WELL_INFLOW_PERIOD_SECONDS + ring.phase) % 1;
-        const scale = Math.max(0.01, ring.radius * (1 - cycle));
-        ring.mesh.scale.set(scale, scale, scale);
-        material.opacity = cfg.INNER_RING_OPACITY * Math.sin(cycle * Math.PI);
-      }
-    }
   }
 
   /**
@@ -727,7 +639,7 @@ export class ThreeArenaRendererService {
       if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') continue;
       const wx = entity.position.x - half;
       const wz = entity.position.y - half;
-      const radarRadius = resolveSensorRange(entity);
+      const radarRadius = entity.stats.sensorRange || COMBAT_CONFIG.RANGES.RADAR_RANGE;
 
       if (entity.type === 'ENEMY') {
         // Obstacle-clipped 120-degree enemy FOV fan mesh on floor

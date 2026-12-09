@@ -44,28 +44,8 @@ export type ArenaPropKind =
   | 'SERVER_RACK'
   | 'BARRIER_FENCE';
 
-/** Circular floor hazard kinds (core_mechanics.md Section 8.17). */
-export type ArenaHazardKind = 'EMP_JAMMER' | 'GRAVITY_WELL';
-
-/**
- * A circular floor zone that never blocks movement or LOS but changes what a unit can do while its
- * center stands inside (core_mechanics.md Section 8.17).
- */
-export interface ArenaHazardZone {
-  id: string;
-  kind: ArenaHazardKind;
-  center: Vector2D;
-  radius: number;
-}
-
-/** Everything the combat engine needs about the arena floor: solid cover plus hazard zones. */
-export interface ArenaTerrain {
-  obstacles: AABB[];
-  hazards: ArenaHazardZone[];
-}
-
-/** A fully resolved arena layout: the seed it came from, its rolls, its cover, and its hazards. */
-export interface ArenaLayout extends ArenaTerrain {
+/** A fully resolved arena layout: the seed it came from, its rolls, and its cover. */
+export interface ArenaLayout {
   seed: number;
   templateId: ArenaTemplateId;
   symmetry: ArenaSymmetry;
@@ -74,8 +54,6 @@ export interface ArenaLayout extends ArenaTerrain {
   pieces: AABB[][];
   /** Flattened `pieces`, as consumed by the combat engine. */
   obstacles: AABB[];
-  /** Seeded floor hazards, rolled after the cover. */
-  hazards: ArenaHazardZone[];
 }
 
 export type DamageType = 'KINETIC' | 'SLASHING' | 'ENERGY' | 'EMP';
@@ -270,8 +248,6 @@ export interface CombatEntity {
   stuckTimer?: number;
   escapeTimer?: number;
   escapeDirection?: Vector2D;
-  /** Hazard kinds the unit's center stood in at the start of this tick (Section 8.17). */
-  activeHazards?: ArenaHazardKind[];
 
   // Battle Telemetry
   telemetry?: DroneCombatTelemetry;
@@ -382,7 +358,6 @@ export type CombatEvent = CombatEventPayload & { seq: number };
 export interface CombatState {
   entities: CombatEntity[];
   obstacles: AABB[];
-  hazards: ArenaHazardZone[];
   projectiles: Projectile[];
   pulses: PulseEffect[];
   combatEvents: CombatEvent[];

@@ -1,10 +1,4 @@
-import {
-  ArenaDensity,
-  ArenaHazardKind,
-  ArenaPropKind,
-  ArenaSymmetry,
-  ArenaTemplateId
-} from '../models/combat-model';
+import { ArenaDensity, ArenaPropKind, ArenaSymmetry, ArenaTemplateId } from '../models/combat-model';
 import { COMBAT_CONFIG } from './combat-config';
 import { ENEMY_TEMPLATES } from './enemy-templates';
 
@@ -98,29 +92,6 @@ export const ARENA_LAYOUT_CONFIG = {
   FNV_OFFSET_BASIS: 2166136261,
   FNV_PRIME: 16777619
 } as const;
-
-/**
- * Tunable parameters for seeded hazard zones (core_mechanics.md Section 8.17). Zones roll after all
- * cover, so these values never change an existing seed's cover.
- */
-export const ARENA_HAZARD_CONFIG = {
-  /** Total zones per layout, twins included. */
-  ZONE_BUDGET: [2, 4] as NumericRange,
-  KIND_WEIGHTS: { EMP_JAMMER: 0.5, GRAVITY_WELL: 0.5 } as Record<ArenaHazardKind, number>,
-  RADIUS: {
-    EMP_JAMMER: [60, 85],
-    GRAVITY_WELL: [55, 80]
-  } as Record<ArenaHazardKind, NumericRange>,
-  /** Clear floor between two zone edges, so a full-size unit always has a lane between them. */
-  ZONE_GAP: ARENA_LAYOUT_CONFIG.MIN_OBSTACLE_GAP,
-  MAX_HAZARD_ATTEMPTS: 40
-} as const;
-
-/** Player-facing hazard names for the arena HUD. */
-export const ARENA_HAZARD_LABELS: Record<ArenaHazardKind, string> = {
-  EMP_JAMMER: 'jammer',
-  GRAVITY_WELL: 'gravity well'
-};
 
 /** Pick order for the skeleton roll; changing it reshuffles every existing seed. */
 export const ARENA_TEMPLATE_ORDER: readonly ArenaTemplateId[] = [

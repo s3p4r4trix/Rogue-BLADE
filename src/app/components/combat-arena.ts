@@ -17,7 +17,6 @@ import {
 } from '@angular/core';
 import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
 import { ARENA_DENSITY_LABELS, ARENA_TEMPLATE_LABELS } from '../constants/arena-layout-config';
-import { describeHazardCounts } from '../utils/arena-hazard.utils';
 import { CombatEntity, CombatEvent } from '../models/combat-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
@@ -261,7 +260,6 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     this.renderer.renderFrame({
       entities: this.store.entities(),
       obstacles: this.store.obstacles(),
-      hazards: this.store.hazards(),
       projectiles: this.store.projectiles(),
       pulses: this.store.pulses(),
       combatEvents: events,
@@ -396,11 +394,7 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     const arenaLayout = generateArenaLayout(seedOverride ?? deriveArenaSeed(mission.id));
     this.arenaSeed.set(arenaLayout.seed);
     this.arenaTemplateLabel.set(
-      [
-        `${ARENA_TEMPLATE_LABELS[arenaLayout.templateId]} layout`,
-        ARENA_DENSITY_LABELS[arenaLayout.density],
-        ...describeHazardCounts(arenaLayout.hazards)
-      ].join(', ')
+      `${ARENA_TEMPLATE_LABELS[arenaLayout.templateId]} layout, ${ARENA_DENSITY_LABELS[arenaLayout.density]}`
     );
 
     const routinesMap = this.workshopStore.routinesMap();
@@ -429,6 +423,6 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     });
 
     const successfulRuns = this.playerStore.stats().successfulRuns;
-    this.engine.initializeEncounter(playerEntities, mission, successfulRuns, arenaLayout);
+    this.engine.initializeEncounter(playerEntities, mission, successfulRuns, arenaLayout.obstacles);
   }
 }

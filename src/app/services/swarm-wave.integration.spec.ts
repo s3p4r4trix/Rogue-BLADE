@@ -93,7 +93,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
    */
   it('should progress through multi-enemy waves with 1.5s transition and clear stale projectiles', () => {
     const drone = createDrone('p1');
-    engine.initializeEncounter([drone], sampleMission, 0, { obstacles: [], hazards: [] }, [
+    engine.initializeEncounter([drone], sampleMission, 0, [], [
       ['SCYTHE_DRONE'],
       ['GUARDIAN_UNIT', 'SCYTHE_DRONE']
     ]);
@@ -182,7 +182,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
       }
     });
 
-    engine.initializeEncounter([master, slave], sampleMission, 0, { obstacles: [], hazards: [] }, [['SCYTHE_DRONE']]);
+    engine.initializeEncounter([master, slave], sampleMission, 0, [], [['SCYTHE_DRONE']]);
 
     // Case A: Master destroyed mid-tick by hostile projectile -> 5.0s Chaos Mode -> expires to SOLO
     const enemy = store.enemyEntities()[0];
@@ -211,7 +211,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
     expect(updatedSlave.masterId).toBeUndefined();
 
     // Case B: Master FLEEING at arena edge extracts to WITHDRAWN -> clean SOLO revert without Chaos Mode
-    engine.initializeEncounter([master, slave], sampleMission, 0, { obstacles: [], hazards: [] }, [['SCYTHE_DRONE']]);
+    engine.initializeEncounter([master, slave], sampleMission, 0, [], [['SCYTHE_DRONE']]);
     store.updateEntity('master', {
       state: 'FLEEING',
       position: { x: 15, y: 400 },
@@ -239,7 +239,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
       stats: { ...createDrone('p2').stats, hp: 100, maxHp: 100 }
     });
 
-    engine.initializeEncounter([lowDrone, healthyDrone], sampleMission, 0, { obstacles: [], hazards: [] }, [['SCYTHE_DRONE']]);
+    engine.initializeEncounter([lowDrone, healthyDrone], sampleMission, 0, [], [['SCYTHE_DRONE']]);
 
     // Tick 1 triggers FLEEING; boundary extraction runs immediately since x=20 <= 30
     engine.updateTick(0.05);
@@ -264,7 +264,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
    */
   it('should prevent enemy-on-enemy friendly fire in multi-enemy waves', () => {
     const drone = createDrone('p1', { position: { x: 400, y: 700 } });
-    engine.initializeEncounter([drone], sampleMission, 0, { obstacles: [], hazards: [] }, [['GUARDIAN_UNIT', 'SCYTHE_DRONE']]);
+    engine.initializeEncounter([drone], sampleMission, 0, [], [['GUARDIAN_UNIT', 'SCYTHE_DRONE']]);
 
     const [enemy1, enemy2] = store.enemyEntities();
     store.setProjectiles([
@@ -324,7 +324,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
       [masterA, masterB, slaveA, withdrawnSlaveA, slaveB, solo],
       sampleMission,
       0,
-      { obstacles: [], hazards: [] },
+      [],
       [['SCYTHE_DRONE']]
     );
 
@@ -387,7 +387,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
       position: { x: 400, y: 400 },
       stats: { ...createDrone('p2').stats, hp: 19, maxHp: 100 }
     });
-    engine.initializeEncounter([exact20, lowMidArena], sampleMission, 0, { obstacles: [], hazards: [] }, [['SCYTHE_DRONE'], ['SCYTHE_DRONE']]);
+    engine.initializeEncounter([exact20, lowMidArena], sampleMission, 0, [], [['SCYTHE_DRONE'], ['SCYTHE_DRONE']]);
 
     engine.updateTick(0.05);
     expect(store.entities().find((e) => e.id === 'p1')!.state).not.toBe('FLEEING');

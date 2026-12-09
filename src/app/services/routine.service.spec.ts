@@ -68,7 +68,6 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
   ): BehaviorContext => ({
     entities: target ? [target] : [],
     obstacles: [],
-    hazards: [],
     projectiles: [],
     pulses: [],
     combatEvents: [],

@@ -1,6 +1,5 @@
 import {
   ARENA_DENSITY_ORDER,
-  ARENA_HAZARD_CONFIG,
   ARENA_LAYOUT_CONFIG,
   ARENA_SKELETONS,
   ARENA_TEMPLATE_ORDER,
@@ -12,8 +11,6 @@ import {
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import {
   AABB,
-  ArenaHazardKind,
-  ArenaHazardZone,
   ArenaLayout,
   ArenaPropKind,
   ArenaSymmetry,
@@ -104,30 +101,7 @@ export function generateArenaLayout(seed: number): ArenaLayout {
   const identifiedPieces = pieces.map((piece, pieceIndex) =>
     piece.map((box, boxIndex) => ({ ...box, id: `${prefix}-${pieceIndex}-${boxIndex}` }))
   );
-  const obstacles = identifiedPieces.flat();
-  const hazards = rollHazardZones(random, symmetry, obstacles);
-  return { seed, templateId, symmetry, density, pieces: identifiedPieces, obstacles, hazards };
-}
-
-/**
- * Lists every Section 8.17 rule a set of hazard zones breaks against the given cover. An empty list
- * means every zone sits on open floor and every spawn keeps a hazard-free route to the center.
- */
-export function findHazardViolations(hazards: readonly ArenaHazardZone[], obstacles: readonly Box[]): string[] {
-  const violations: string[] = [];
-  hazards.forEach((zone, index) => {
-    if (!isHazardInsideField(zone)) violations.push(`${zone.id}: leaves the hazard field`);
-    if (!isPointClear(zone.center, obstacles, ARENA_LAYOUT_CONFIG.MAX_ENTITY_RADIUS)) {
-      violations.push(`${zone.id}: center sits under cover`);
-    }
-    for (const other of hazards.slice(index + 1)) {
-      if (!hasZoneGap(zone, other)) violations.push(`${zone.id} / ${other.id}: closer than the zone gap`);
-    }
-  });
-  for (const probe of getUnreachableProbes(obstacles, hazards)) {
-    violations.push(`no hazard-free path from (${probe.x}, ${probe.y}) to the arena center`);
-  }
-  return violations;
+  return { seed, templateId, symmetry, density, pieces: identifiedPieces, obstacles: identifiedPieces.flat() };
 }
 
 /**
@@ -181,13 +155,9 @@ export function getBoxSeparation(first: Box, second: Box): number {
 /**
  * Flood-fills walkable grid cells from the arena center and returns the spawn probes it cannot
  * reach. A cell is walkable when the largest unit fits there, so a passing layout lets every
- * archetype travel from any spawn slot to the center. Passing hazard zones also marks the cells a
- * unit would touch them from as unwalkable, which proves a hazard-free route exists.
+ * archetype travel from any spawn slot to the center.
  */
-export function getUnreachableProbes(
-  obstacles: readonly Box[],
-  hazards: readonly ArenaHazardZone[] = []
-): Vector2D[] {
+export function getUnreachableProbes(obstacles: readonly Box[]): Vector2D[] {
   const cfg = ARENA_LAYOUT_CONFIG;
   const cellSize = cfg.PATH_GRID_CELL;
   const cellsPerSide = Math.floor(ARENA_SIZE / cellSize);
@@ -200,12 +170,7 @@ export function getUnreachableProbes(
       x: (cellIndex % cellsPerSide) * cellSize + cellSize / 2,
       y: Math.floor(cellIndex / cellsPerSide) * cellSize + cellSize / 2
     };
-    return (
-      isPointClear(center, obstacles, cfg.MAX_ENTITY_RADIUS) &&
-      hazards.every(
-        (zone) => Math.hypot(center.x - zone.center.x, center.y - zone.center.y) >= zone.radius + cfg.MAX_ENTITY_RADIUS
-      )
-    );
+    return isPointClear(center, obstacles, cfg.MAX_ENTITY_RADIUS);
   };
 
   const reached = new Uint8Array(cellsPerSide * cellsPerSide);
@@ -296,81 +261,6 @@ function tryAcceptPieces(pieces: AABB[][], candidates: AABB[][]): boolean {
   if (getUnreachableProbes([...pieces.flat(), ...candidates.flat()]).length > 0) return false;
   pieces.push(...candidates);
   return true;
-}
-
-/**
- * Rolls hazard zones onto the finished cover (core_mechanics.md Section 8.17). Runs last on the
- * shared stream so cover for every existing seed stays identical. A zone and its twin are accepted
- * together only if every rule still holds, so the result never needs a fallback.
- */
-function rollHazardZones(random: RandomSource, symmetry: ArenaSymmetry, obstacles: readonly AABB[]): ArenaHazardZone[] {
-  const cfg = ARENA_HAZARD_CONFIG;
-  const zoneBudget = randomInt(random, cfg.ZONE_BUDGET);
-  const accepted: ArenaHazardZone[] = [];
-
-  for (let attempt = 0; attempt < cfg.MAX_HAZARD_ATTEMPTS && accepted.length < zoneBudget; attempt++) {
-    const kind: ArenaHazardKind = pickWeighted(random, cfg.KIND_WEIGHTS);
-    const radius = randomInt(random, cfg.RADIUS[kind]);
-    const center = placeHazardCenter(random, radius, symmetry);
-    if (!center) continue;
-
-    const candidates: Omit<ArenaHazardZone, 'id'>[] = [{ kind, radius, center }];
-    if (symmetry !== 'NONE') candidates.push({ kind, radius, center: getTwinPoint(center, symmetry) });
-    // A twin pair that would overshoot the budget is skipped so the zone count stays in range.
-    if (accepted.length + candidates.length > zoneBudget) continue;
-
-    const withIds = candidates.map((zone, offset) => ({ id: `hazard-${accepted.length + offset}`, ...zone }));
-    const combined = [...accepted, ...withIds];
-    const candidatesValid = withIds.every(
-      (zone) => isHazardInsideField(zone) && isPointClear(zone.center, obstacles, ARENA_LAYOUT_CONFIG.MAX_ENTITY_RADIUS)
-    );
-    const gapsValid = withIds.every((zone) => combined.every((other) => other === zone || hasZoneGap(zone, other)));
-    if (!candidatesValid || !gapsValid) continue;
-    if (getUnreachableProbes(obstacles, combined).length > 0) continue;
-    accepted.push(...withIds);
-  }
-  return accepted;
-}
-
-/**
- * Draws a zone center inside the hazard field and the symmetry mode's source half. Integer
- * coordinates keep twins exactly symmetric. Returns null when the circle cannot fit the half.
- */
-function placeHazardCenter(random: RandomSource, radius: number, symmetry: ArenaSymmetry): Vector2D | null {
-  const cfg = ARENA_LAYOUT_CONFIG;
-  const minX = cfg.MIN_OBSTACLE_GAP + radius;
-  let maxX = ARENA_SIZE - cfg.MIN_OBSTACLE_GAP - radius;
-  const minY = cfg.SPAWN_BAND_DEPTH + radius;
-  let maxY = ARENA_SIZE - cfg.SPAWN_BAND_DEPTH - radius;
-  if (symmetry === 'MIRROR_X') maxX = Math.min(maxX, ARENA_CENTER);
-  if (symmetry === 'ROTATIONAL') maxY = Math.min(maxY, ARENA_CENTER);
-  if (maxX < minX || maxY < minY) return null;
-  return {
-    x: Math.round(minX + random() * (maxX - minX)),
-    y: Math.round(minY + random() * (maxY - minY))
-  };
-}
-
-/** Twin of a point under a symmetry mode, matching `getTwinBox`. */
-function getTwinPoint(point: Vector2D, symmetry: Exclude<ArenaSymmetry, 'NONE'>): Vector2D {
-  return { x: ARENA_SIZE - point.x, y: symmetry === 'ROTATIONAL' ? ARENA_SIZE - point.y : point.y };
-}
-
-/** The whole circle stays clear of the side walls and the spawn bands. */
-function isHazardInsideField(zone: Omit<ArenaHazardZone, 'id'>): boolean {
-  const cfg = ARENA_LAYOUT_CONFIG;
-  return (
-    zone.center.x - zone.radius >= cfg.MIN_OBSTACLE_GAP &&
-    zone.center.x + zone.radius <= ARENA_SIZE - cfg.MIN_OBSTACLE_GAP &&
-    zone.center.y - zone.radius >= cfg.SPAWN_BAND_DEPTH &&
-    zone.center.y + zone.radius <= ARENA_SIZE - cfg.SPAWN_BAND_DEPTH
-  );
-}
-
-/** Zones keep a full-unit lane between their edges and never overlap. */
-function hasZoneGap(first: Omit<ArenaHazardZone, 'id'>, second: Omit<ArenaHazardZone, 'id'>): boolean {
-  const centerDistance = Math.hypot(first.center.x - second.center.x, first.center.y - second.center.y);
-  return centerDistance >= first.radius + second.radius + ARENA_HAZARD_CONFIG.ZONE_GAP;
 }
 
 /** A recipe on the symmetry axis is its own twin, so it is placed once and never shifted off-axis. */
