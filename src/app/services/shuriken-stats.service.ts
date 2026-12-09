@@ -403,6 +403,7 @@ export class ShurikenStatsService {
         sensorRange: template.stats.sensorRange,
         aoeRadius: template.stats.aoeRadius,
         pulseCooldownSeconds: template.stats.pulseCooldownSeconds,
+        arcLashDamage: template.stats.arcLashDamage,
         fireCooldownSeconds: tierConfig.fireRateSeconds,
         leadAimRatio: tierConfig.leadAimRatio
       },

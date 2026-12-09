@@ -48,6 +48,13 @@ interface SlashArcEffect {
   baseScale: number;
 }
 
+interface LightningBoltEffect {
+  line: THREE.Line;
+  material: THREE.LineBasicMaterial;
+  age: number;
+  duration: number;
+}
+
 export interface VfxShakeOffset {
   offsetX: number;
   offsetZ: number;
@@ -71,6 +78,7 @@ export class ArenaVfxService {
   private sparkColors: Float32Array | null = null;
   private readonly shatters: ShieldShatterEffect[] = [];
   private readonly slashArcs: SlashArcEffect[] = [];
+  private readonly lightningBolts: LightningBoltEffect[] = [];
 
   private lastProcessedSeq = 0;
   private lastProcessedEvent: CombatEvent | null = null;
@@ -153,6 +161,8 @@ export class ArenaVfxService {
       disposeObject3D(arc.group);
     }
     this.slashArcs.length = 0;
+
+    this.clearLightningBolts();
   }
 
   /**
@@ -201,6 +211,7 @@ export class ArenaVfxService {
       this.updateSparks(dt);
       this.updateShieldShatters(dt);
       this.updateSlashArcs(dt);
+      this.updateLightningBolts(dt);
     }
 
     // Exponentially decay camera micro-screenshake
@@ -224,6 +235,7 @@ export class ArenaVfxService {
     activeSparks: number;
     activeShatters: number;
     activeSlashArcs: number;
+    activeLightningBolts: number;
     activeTrails: number;
     shakeIntensity: number;
   } {
@@ -231,6 +243,7 @@ export class ArenaVfxService {
       activeSparks: this.sparks.filter((s) => s.active).length,
       activeShatters: this.shatters.length,
       activeSlashArcs: this.slashArcs.length,
+      activeLightningBolts: this.lightningBolts.length,
       activeTrails: this.trails.size,
       shakeIntensity: this.shakeIntensity
     };
@@ -260,6 +273,8 @@ export class ArenaVfxService {
       disposeObject3D(arc.group);
     }
     this.slashArcs.length = 0;
+
+    this.clearLightningBolts();
 
     if (this.sparkLines) {
       this.vfxGroup?.remove(this.sparkLines);
@@ -335,6 +350,18 @@ export class ArenaVfxService {
           12,
           ARENA_3D_CONFIG.PALETTE.SHIELD_HEX,
           1.2
+        );
+        break;
+      }
+
+      case 'ARC_LASH': {
+        this.spawnLightningBolt(
+          event.fromX - half,
+          Math.max(16, event.fromZ),
+          event.fromY - half,
+          event.toX - half,
+          Math.max(14, event.toZ),
+          event.toY - half
         );
         break;
       }
@@ -821,5 +848,82 @@ export class ArenaVfxService {
       arc.outerMat.opacity = fade * 0.92;
       arc.innerMat.opacity = fade * 0.96;
     }
+  }
+
+  /**
+   * Draws the EMP Warden's Arc Lash as a jagged additive polyline so players can read which drone
+   * is being zapped; hitscan damage has no projectile to show otherwise. Interior points get a
+   * random lateral offset each spawn so repeated lashes flicker instead of drawing a static beam.
+   */
+  private spawnLightningBolt(
+    fromX: number,
+    fromY: number,
+    fromZ: number,
+    toX: number,
+    toY: number,
+    toZ: number
+  ): void {
+    if (!this.THREE || !this.vfxGroup) return;
+    const THREE = this.THREE;
+    const vfx = ARENA_3D_CONFIG.VFX;
+    const segments = vfx.ARC_LASH_SEGMENTS;
+    const spanX = toX - fromX;
+    const spanZ = toZ - fromZ;
+    const spanLength = Math.hypot(spanX, spanZ);
+    const normalX = spanLength > 1e-6 ? -spanZ / spanLength : 0;
+    const normalZ = spanLength > 1e-6 ? spanX / spanLength : 0;
+
+    const positions = new Float32Array((segments + 1) * 3);
+    for (let pointIndex = 0; pointIndex <= segments; pointIndex++) {
+      const progress = pointIndex / segments;
+      const isEndpoint = pointIndex === 0 || pointIndex === segments;
+      const lateralOffset = isEndpoint ? 0 : (Math.random() * 2 - 1) * vfx.ARC_LASH_JITTER;
+      const verticalOffset = isEndpoint ? 0 : (Math.random() * 2 - 1) * vfx.ARC_LASH_JITTER * 0.5;
+      positions[pointIndex * 3] = fromX + spanX * progress + normalX * lateralOffset;
+      positions[pointIndex * 3 + 1] = fromY + (toY - fromY) * progress + verticalOffset;
+      positions[pointIndex * 3 + 2] = fromZ + spanZ * progress + normalZ * lateralOffset;
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.LineBasicMaterial({
+      color: vfx.ARC_LASH_HEX,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const line = new THREE.Line(geometry, material);
+    line.frustumCulled = false;
+    this.vfxGroup.add(line);
+    this.lightningBolts.push({ line, material, age: 0, duration: vfx.ARC_LASH_DURATION });
+  }
+
+  /**
+   * Fades Arc Lash bolts linearly and disposes them once expired.
+   */
+  private updateLightningBolts(dt: number): void {
+    for (let i = this.lightningBolts.length - 1; i >= 0; i--) {
+      const bolt = this.lightningBolts[i];
+      bolt.age += dt;
+      if (bolt.age >= bolt.duration) {
+        this.vfxGroup?.remove(bolt.line);
+        disposeObject3D(bolt.line);
+        this.lightningBolts.splice(i, 1);
+        continue;
+      }
+      bolt.material.opacity = 1 - bolt.age / bolt.duration;
+    }
+  }
+
+  /**
+   * Removes and disposes every live Arc Lash bolt (session reset and teardown).
+   */
+  private clearLightningBolts(): void {
+    for (const bolt of this.lightningBolts) {
+      this.vfxGroup?.remove(bolt.line);
+      disposeObject3D(bolt.line);
+    }
+    this.lightningBolts.length = 0;
   }
 }

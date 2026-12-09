@@ -729,4 +729,125 @@ describe('BaseAIService', () => {
       expect(stationaryDir.y).toBeCloseTo(1, 5);
     });
   });
+  describe('EMP Warden Arc Lash targeting', () => {
+    const lashCfg = COMBAT_CONFIG.ARCHETYPE_AI.EMP_WARDEN;
+
+    const createWarden = (overrides: Partial<CombatEntity> = {}): CombatEntity =>
+      createMockEntity({
+        id: 'e-warden',
+        type: 'ENEMY',
+        archetype: 'EMP_WARDEN',
+        state: 'SHOOTING',
+        position: { x: 400, y: 400 },
+        retaliationTimer: 0,
+        arcLashTimer: lashCfg.arcLashCooldownSeconds,
+        stats: {
+          ...createMockEntity().stats,
+          aoeRadius: 150,
+          pulseCooldownSeconds: 4.0,
+          arcLashDamage: 10
+        },
+        ...overrides
+      });
+
+    const createDrone = (id: string, x: number, y: number, overrides: Partial<CombatEntity> = {}) =>
+      createMockEntity({ id, type: 'PLAYER', position: { x, y }, ...overrides });
+
+    const runWarden = (warden: CombatEntity, drones: CombatEntity[]) =>
+      service.calculateDefaultBehavior(
+        warden,
+        createContext({ currentTarget: drones[0] ?? null, entities: [warden, ...drones] })
+      ).entity;
+
+    beforeEach(() => {
+      sensorServiceMock.checkLineOfSight.mockReturnValue(true);
+    });
+
+    /**
+     * WHY: The lash exists so a lone Warden is a threat. Once its 1.0s cooldown has elapsed it must
+     * mark the nearest drone in range and restart the cooldown, or it never deals hull damage.
+     */
+    it('should mark the nearest in-range drone and reset the lash timer when the cooldown has elapsed', () => {
+      const far = createDrone('p-far', 400, 520); // 120u
+      const near = createDrone('p-near', 480, 400); // 80u
+      const result = runWarden(createWarden(), [far, near]);
+      expect(result.arcLashTargetId).toBe('p-near');
+      expect(result.arcLashTimer).toBe(0);
+    });
+
+    /**
+     * WHY: The cooldown is what keeps the lash at about 10 damage per second. Firing one tick early
+     * would let frame-rate jitter inflate its DPS.
+     */
+    it('should not mark a target before the cooldown has elapsed', () => {
+      const warden = createWarden({ arcLashTimer: lashCfg.arcLashCooldownSeconds - 1e-6 });
+      const result = runWarden(warden, [createDrone('p-near', 480, 400)]);
+      expect(result.arcLashTargetId).toBeUndefined();
+      expect(result.arcLashTimer).toBe(lashCfg.arcLashCooldownSeconds - 1e-6);
+    });
+
+    /**
+     * WHY: Range 130 is the counterplay line for hit-and-run builds. A drone at exactly 130u is in;
+     * one just outside must be safe, and the lash must hold (timer not reset) so it fires on re-entry.
+     */
+    it('should include a drone at exactly the lash range and ignore one just outside it', () => {
+      const edge = runWarden(createWarden(), [createDrone('p-edge', 400 + lashCfg.arcLashRange, 400)]);
+      expect(edge.arcLashTargetId).toBe('p-edge');
+
+      const outside = runWarden(createWarden(), [
+        createDrone('p-out', 400 + lashCfg.arcLashRange + 0.01, 400)
+      ]);
+      expect(outside.arcLashTargetId).toBeUndefined();
+      expect(outside.arcLashTimer).toBe(lashCfg.arcLashCooldownSeconds);
+    });
+
+    /**
+     * WHY: Breaking LOS with cover is documented counterplay. A blocked nearer drone must be skipped
+     * in favour of a visible one, not shielded from damage while the visible drone is ignored.
+     */
+    it('should skip drones without line of sight and pick the nearest visible one', () => {
+      const hidden = createDrone('p-hidden', 450, 400);
+      const visible = createDrone('p-visible', 400, 510);
+      sensorServiceMock.checkLineOfSight.mockImplementation(
+        (_entity: CombatEntity, point: { x: number; y: number }) => point.x !== 450
+      );
+      const result = runWarden(createWarden(), [hidden, visible]);
+      expect(result.arcLashTargetId).toBe('p-visible');
+    });
+
+    /**
+     * WHY: Dead and withdrawn drones are out of the fight. Lashing them would waste the cooldown
+     * and could double-count kills or damage telemetry.
+     */
+    it('should ignore dead, withdrawn, and hostile entities', () => {
+      const dead = createDrone('p-dead', 410, 400, {
+        stats: { ...createMockEntity().stats, hp: 0 }
+      });
+      const withdrawn = createDrone('p-gone', 420, 400, { state: 'WITHDRAWN' });
+      const ally = createMockEntity({ id: 'e-ally', type: 'ENEMY', position: { x: 405, y: 400 } });
+      const result = runWarden(createWarden(), [dead, withdrawn, ally]);
+      expect(result.arcLashTargetId).toBeUndefined();
+    });
+
+    /**
+     * WHY: The lash and the pulse run on separate timers. A ready pulse must not consume or block the
+     * lash, because the same-tick combo (stun then lash at 2x) is the design intent.
+     */
+    it('should mark a lash target on the same tick the pulse triggers', () => {
+      const warden = createWarden({ retaliationTimer: 4.0 });
+      const result = runWarden(warden, [createDrone('p-near', 480, 400)]);
+      expect(result.pulseTriggered).toBe(true);
+      expect(result.arcLashTargetId).toBe('p-near');
+    });
+
+    /**
+     * WHY: Only the Warden carries the Arc Lash. Other archetypes must never mark lash targets,
+     * even if a stale timer value is present on the entity.
+     */
+    it('should never mark a lash target for non-Warden archetypes', () => {
+      const guardian = createWarden({ archetype: 'GUARDIAN_UNIT', retaliationTimer: 0 });
+      const result = runWarden(guardian, [createDrone('p-near', 480, 400)]);
+      expect(result.arcLashTargetId).toBeUndefined();
+    });
+  });
 });

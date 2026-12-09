@@ -29,6 +29,8 @@ export interface EnemyTemplate {
     critMultiplier: number;
     aoeRadius?: number;
     pulseCooldownSeconds?: number;
+    /** ENERGY damage per Arc Lash (EMP Warden close-range weapon, core_mechanics 8.14.1). */
+    arcLashDamage?: number;
   };
 }
 
@@ -140,7 +142,8 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       critChance: 0.05,
       critMultiplier: 1.5,
       aoeRadius: 150,
-      pulseCooldownSeconds: 4.0
+      pulseCooldownSeconds: 4.0,
+      arcLashDamage: 10
     }
   }
 };
