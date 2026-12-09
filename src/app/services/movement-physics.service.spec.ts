@@ -8,7 +8,7 @@ import {
   HARDWARE_INVENTORY,
   createDefaultRoutines
 } from '../data/hardware-inventory.data';
-import { AABB, ArenaLayout, ArenaTemplateId, CombatEntity } from '../models/combat-model';
+import { AABB, ArenaLayout, CombatEntity } from '../models/combat-model';
 import { ARENA_TEMPLATE_ORDER } from '../constants/arena-layout-config';
 import { generateArenaLayout } from '../utils/arena-layout.utils';
 import { GambitRoutine } from '../models/gambit-model';
@@ -766,20 +766,41 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
 
   /**
    * WHY: Procedural layouts (core_mechanics.md Section 8.16) only help if real encounters play out on
-   * them. For one seeded layout per template, a full squad vs Phalanx Tanks (the largest radius) must
-   * finish the encounter, land hits, and never leave a unit embedded in cover.
+   * them. Across every skeleton, symmetry mode, density band, and a compound-heavy dense layout, a
+   * full squad vs Phalanx Tanks (the largest radius) must finish, land hits, and never leave a unit
+   * embedded in cover, including at the seams between touching compound boxes.
    */
-  it('plays full encounters on every seeded arena template without units embedding in cover', () => {
+  it('plays full encounters across skeletons, symmetries, densities, and compound cover without embedding', () => {
     const statsService = TestBed.inject(ShurikenStatsService);
     const engine = TestBed.inject(CombatEngineService);
     const store = TestBed.inject(CombatStore);
     const origRandom = Math.random;
 
-    const layoutsByTemplate = new Map<ArenaTemplateId, ArenaLayout>();
-    for (let seed = 1; layoutsByTemplate.size < ARENA_TEMPLATE_ORDER.length; seed++) {
+    // Pick seeds until every skeleton, symmetry mode, and density band has been played, plus a
+    // dense layout with several compound pieces (L/T walls, clusters, stairs).
+    const selectedLayouts: ArenaLayout[] = [];
+    const uncovered = new Set<string>([
+      ...ARENA_TEMPLATE_ORDER,
+      'MIRROR_X',
+      'ROTATIONAL',
+      'NONE',
+      'SPARSE',
+      'MEDIUM',
+      'DENSE',
+      'COMPOUND_HEAVY'
+    ]);
+    for (let seed = 1; uncovered.size > 0 && seed < 5000; seed++) {
       const layout = generateArenaLayout(seed);
-      if (!layoutsByTemplate.has(layout.templateId)) layoutsByTemplate.set(layout.templateId, layout);
+      const compoundCount = layout.pieces.filter((piece) => piece.length > 1).length;
+      const keys: string[] = [layout.templateId, layout.symmetry, layout.density];
+      if (layout.density === 'DENSE' && compoundCount >= 3) keys.push('COMPOUND_HEAVY');
+      if (keys.some((key) => uncovered.has(key))) {
+        keys.forEach((key) => uncovered.delete(key));
+        selectedLayouts.push(layout);
+      }
     }
+    expect(uncovered.size).toBe(0);
+    const layoutsByTemplate = selectedLayouts.map((layout) => [layout.templateId, layout] as const);
 
     try {
       for (const [templateId, layout] of layoutsByTemplate) {
@@ -842,5 +863,5 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
     } finally {
       Math.random = origRandom;
     }
-  }, 60_000);
+  }, 180_000);
 });

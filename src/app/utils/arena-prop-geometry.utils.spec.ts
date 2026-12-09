@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ARENA_TEMPLATE_ORDER } from '../constants/arena-layout-config';
-import { AABB } from '../models/combat-model';
-import { buildTemplateObstacles, generateArenaLayout } from './arena-layout.utils';
+import { ARENA_LAYOUT_CONFIG, ARENA_SKELETONS, ARENA_TEMPLATE_ORDER } from '../constants/arena-layout-config';
+import { AABB, ArenaPropKind } from '../models/combat-model';
+import { generateArenaLayout } from './arena-layout.utils';
 import { createBeveledBoxGeometry, getArenaPropParts } from './arena-prop-geometry.utils';
 
 const EPSILON = 1e-6;
@@ -28,9 +28,18 @@ describe('arena-prop-geometry.utils', () => {
    */
   it('keeps every prop part inside its obstacle footprint and below zHeight across seeds', () => {
     for (const templateId of ARENA_TEMPLATE_ORDER) {
-      buildTemplateObstacles(templateId).forEach(expectPartsInsideFootprint);
+      for (const recipe of ARENA_SKELETONS[templateId]) {
+        for (const propKind of Object.keys(ARENA_LAYOUT_CONFIG.PROP_Z_HEIGHT) as ArenaPropKind[]) {
+          expectPartsInsideFootprint({
+            id: 'skeleton',
+            ...recipe,
+            zHeight: ARENA_LAYOUT_CONFIG.PROP_Z_HEIGHT[propKind],
+            propKind
+          });
+        }
+      }
     }
-    for (let seed = 0; seed < 120; seed++) {
+    for (let seed = 0; seed < 300; seed++) {
       generateArenaLayout(seed * 104729 + 7).obstacles.forEach(expectPartsInsideFootprint);
     }
   });
@@ -51,6 +60,15 @@ describe('arena-prop-geometry.utils', () => {
     expect(pillarBodies.length).toBe(2);
     expect(pillarBodies[1].width).toBeLessThan(pillarBodies[0].width);
     expect(pillarBodies[1].baseHeight).toBeGreaterThan(0);
+
+    const vehicle = getArenaPropParts({ ...base, id: 'v', width: 40, height: 80, zHeight: 36, propKind: 'WRECKED_VEHICLE' });
+    const rack = getArenaPropParts({ ...base, id: 's', width: 44, height: 44, zHeight: 64, propKind: 'SERVER_RACK' });
+    const fence = getArenaPropParts({ ...base, id: 'f', width: 150, height: 40, zHeight: 40, propKind: 'BARRIER_FENCE' });
+    const [chassis, cabin] = vehicle;
+    expect(cabin.baseHeight).toBeCloseTo(chassis.height);
+    expect(cabin.height).toBeLessThan(80);
+    expect(rack.filter((part) => part.role === 'ACCENT').length).toBeGreaterThanOrEqual(8);
+    expect(fence.filter((part) => part.role === 'BODY').length).toBeGreaterThanOrEqual(7);
   });
 
   /**

@@ -1,40 +1,80 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ARENA_DENSITY_ORDER,
   ARENA_LAYOUT_CONFIG,
-  ARENA_TEMPLATE_ORDER,
-  ARENA_TEMPLATES
+  ARENA_SKELETONS,
+  ARENA_TEMPLATE_ORDER
 } from '../constants/arena-layout-config';
-import { COMBAT_CONFIG } from '../constants/combat-config';
-import { AABB, ArenaTemplateId } from '../models/combat-model';
+import { AABB, ArenaLayout, ArenaSymmetry } from '../models/combat-model';
 import {
-  buildTemplateObstacles,
   createSeededRandom,
   deriveArenaSeed,
   findLayoutViolations,
   generateArenaLayout,
   getBoxSeparation,
+  getSourceSkeletonRecipes,
+  getTwinBox,
   getUnreachableProbes
 } from './arena-layout.utils';
 
 const SEED_SWEEP = 600;
 
+function boxKey(box: Pick<AABB, 'x' | 'y' | 'width' | 'height'> & { propKind?: string }): string {
+  return `${box.x},${box.y},${box.width},${box.height},${box.propKind ?? ''}`;
+}
+
+function intersectionArea(first: AABB, second: AABB): number {
+  const overlapX = Math.min(first.x + first.width, second.x + second.width) - Math.max(first.x, second.x);
+  const overlapY = Math.min(first.y + first.height, second.y + second.height) - Math.max(first.y, second.y);
+  return Math.max(0, overlapX) * Math.max(0, overlapY);
+}
+
+const sweepLayouts = (): ArenaLayout[] =>
+  Array.from({ length: SEED_SWEEP }, (_, index) => generateArenaLayout(index * 7919 + 13));
+
 describe('arena-layout.utils', () => {
   /**
-   * WHY: The unjittered base template is the fallback when every jittered roll fails. If a base
-   * template broke a rule, that fallback could seal a lane or trap a Phalanx Tank at spawn.
+   * WHY: Symmetric rolls generate only the source half of a skeleton and rebuild the rest from
+   * twins. That only reproduces the skeleton if each recipe list is itself mirror- and
+   * rotation-symmetric; otherwise a skeleton would silently change shape per symmetry mode.
    */
-  it.each(ARENA_TEMPLATE_ORDER)('base %s template satisfies every Section 8.16 rule', (templateId) => {
-    expect(findLayoutViolations(buildTemplateObstacles(templateId))).toEqual([]);
+  it.each(ARENA_TEMPLATE_ORDER)('%s skeleton is mirror- and rotation-symmetric', (templateId) => {
+    const recipes = ARENA_SKELETONS[templateId];
+    const keys = new Set(recipes.map(boxKey));
+    for (const recipe of recipes) {
+      expect(keys.has(boxKey(getTwinBox(recipe, 'MIRROR_X')))).toBe(true);
+      expect(keys.has(boxKey(getTwinBox(recipe, 'ROTATIONAL')))).toBe(true);
+    }
+    for (const symmetry of ['MIRROR_X', 'ROTATIONAL', 'NONE'] as ArenaSymmetry[]) {
+      const source = getSourceSkeletonRecipes(templateId, symmetry);
+      const rebuilt = new Set<string>();
+      for (const recipe of source) {
+        rebuilt.add(boxKey(recipe));
+        if (symmetry !== 'NONE') rebuilt.add(boxKey(getTwinBox(recipe, symmetry)));
+      }
+      expect(rebuilt).toEqual(keys);
+    }
+  });
+
+  /**
+   * WHY: The unjittered skeleton is the last attempt for each skeleton piece. If a base skeleton
+   * broke a rule, its structural walls would be dropped and the named layout would lose its shape.
+   */
+  it.each(ARENA_TEMPLATE_ORDER)('base %s skeleton satisfies every Section 8.16 rule', (templateId) => {
+    const pieces = ARENA_SKELETONS[templateId].map((recipe, index) => [
+      { id: `base-${index}`, ...recipe, zHeight: 50 }
+    ]);
+    expect(findLayoutViolations(pieces)).toEqual([]);
   });
 
   /**
    * WHY: Every encounter ships whatever generateArenaLayout returns. Sweeping many seeds proves the
-   * gap, spawn-band, wall, and pathing rules hold for real rolls, not just the base templates.
+   * gap, spawn-band, wall, and pathing rules hold for real rolls, including compound pieces.
    */
   it('produces a valid layout for every seed in a wide sweep', () => {
-    for (let seed = 0; seed < SEED_SWEEP; seed++) {
-      const layout = generateArenaLayout(seed * 7919 + 13);
-      expect(findLayoutViolations(layout.obstacles), `seed ${layout.seed}`).toEqual([]);
+    for (const layout of sweepLayouts()) {
+      expect(findLayoutViolations(layout.pieces), `seed ${layout.seed}`).toEqual([]);
+      expect(layout.obstacles).toEqual(layout.pieces.flat());
     }
   });
 
@@ -55,45 +95,88 @@ describe('arena-layout.utils', () => {
   });
 
   /**
-   * WHY: Variety is the point of the feature. A sweep that collapsed onto one template, or that
-   * always fell back to the unjittered base, would look procedural on paper only.
+   * WHY: The point of the feature is that arenas stop looking alike. A sweep must reach every
+   * skeleton, symmetry mode, density band, prop kind, and compound shape, and box counts must
+   * actually spread from sparse to dense.
    */
-  it('reaches all four templates and jitters geometry across seeds', () => {
-    const templateCounts = new Map<ArenaTemplateId, number>();
-    let jitteredLayouts = 0;
-    for (let seed = 0; seed < SEED_SWEEP; seed++) {
-      const layout = generateArenaLayout(seed * 7919 + 13);
-      templateCounts.set(layout.templateId, (templateCounts.get(layout.templateId) ?? 0) + 1);
-      if (JSON.stringify(layout.obstacles) !== JSON.stringify(buildTemplateObstacles(layout.templateId))) {
-        jitteredLayouts++;
-      }
-    }
-    for (const templateId of ARENA_TEMPLATE_ORDER) {
-      expect(templateCounts.get(templateId) ?? 0).toBeGreaterThan(SEED_SWEEP / 8);
-    }
-    expect(jitteredLayouts).toBeGreaterThan(SEED_SWEEP * 0.9);
+  it('covers every skeleton, symmetry, density, prop kind, and compound shape across seeds', () => {
+    const layouts = sweepLayouts();
+    const seen = (values: string[]): Set<string> => new Set(values);
+    expect(seen(layouts.map((layout) => layout.templateId))).toEqual(new Set(ARENA_TEMPLATE_ORDER));
+    expect(seen(layouts.map((layout) => layout.symmetry))).toEqual(new Set(['MIRROR_X', 'ROTATIONAL', 'NONE']));
+    expect(seen(layouts.map((layout) => layout.density))).toEqual(new Set(ARENA_DENSITY_ORDER));
+    expect(seen(layouts.flatMap((layout) => layout.obstacles.map((box) => box.propKind!)))).toEqual(
+      new Set(Object.keys(ARENA_LAYOUT_CONFIG.PROP_Z_HEIGHT))
+    );
+    const pieceSizes = seen(layouts.flatMap((layout) => layout.pieces.map((piece) => String(piece.length))));
+    expect(pieceSizes).toEqual(new Set(['1', '2', '3']));
+
+    const boxCounts = layouts.map((layout) => layout.obstacles.length);
+    expect(Math.min(...boxCounts)).toBeLessThanOrEqual(6);
+    expect(Math.max(...boxCounts)).toBeGreaterThanOrEqual(12);
   });
 
   /**
-   * WHY: Mirrored flanks keep the passive squad from favoring one side. A twin that drifted
-   * independently would hand one flank a wider lane.
+   * WHY: Density is a promise to the player. A sparse roll must never be cluttered, and dense rolls
+   * must actually end up denser than sparse ones on average.
    */
-  it('keeps mirrored twins reflected and centered props on the midline', () => {
-    const arenaSize = COMBAT_CONFIG.ARENA_SIZE;
-    for (let seed = 1; seed <= 50; seed++) {
-      const layout = generateArenaLayout(seed);
-      let obstacleIndex = 0;
-      for (const recipe of ARENA_TEMPLATES[layout.templateId]) {
-        const placed = layout.obstacles[obstacleIndex++];
-        if (recipe.symmetry === 'MIRRORED') {
-          const twin = layout.obstacles[obstacleIndex++];
-          expect(twin.x).toBe(arenaSize - placed.x - placed.width);
-          expect([twin.y, twin.width, twin.height]).toEqual([placed.y, placed.width, placed.height]);
-        } else {
-          expect(Math.abs(placed.x + placed.width / 2 - arenaSize / 2)).toBeLessThanOrEqual(0.5);
+  it('keeps box counts within each density budget and orders densities by average count', () => {
+    const totals: Record<string, { boxes: number; layouts: number }> = {};
+    for (const layout of sweepLayouts()) {
+      const [, maxBoxes] = ARENA_LAYOUT_CONFIG.DENSITY_BOX_BUDGETS[layout.density];
+      expect(layout.obstacles.length).toBeLessThanOrEqual(maxBoxes);
+      const bucket = (totals[layout.density] ??= { boxes: 0, layouts: 0 });
+      bucket.boxes += layout.obstacles.length;
+      bucket.layouts++;
+    }
+    const average = (density: string): number => totals[density].boxes / totals[density].layouts;
+    expect(average('SPARSE')).toBeLessThan(average('MEDIUM'));
+    expect(average('MEDIUM')).toBeLessThan(average('DENSE'));
+  });
+
+  /**
+   * WHY: Symmetry modes promise fairness. A mirrored roll must give both flanks identical cover, and
+   * a rotational roll must give the player and enemy sides identical cover, kinds included.
+   */
+  it('makes MIRROR_X and ROTATIONAL layouts exactly invariant under their transforms', () => {
+    let checkedMirror = 0;
+    let checkedRotational = 0;
+    for (const layout of sweepLayouts()) {
+      if (layout.symmetry === 'NONE') continue;
+      const symmetry = layout.symmetry;
+      const keys = new Set(layout.obstacles.map(boxKey));
+      for (const box of layout.obstacles) {
+        expect(keys.has(boxKey({ ...getTwinBox(box, symmetry), propKind: box.propKind })), `seed ${layout.seed}`).toBe(
+          true
+        );
+      }
+      if (symmetry === 'MIRROR_X') checkedMirror++;
+      else checkedRotational++;
+    }
+    expect(checkedMirror).toBeGreaterThan(0);
+    expect(checkedRotational).toBeGreaterThan(0);
+  });
+
+  /**
+   * WHY: Compound pieces must read and behave as one solid. Boxes in a piece must touch (no hidden
+   * slit a unit could wedge into) and must not overlap (overlaps create internal corners that
+   * corner navigation could aim at).
+   */
+  it('builds compound pieces from boxes that touch without overlapping', () => {
+    for (const layout of sweepLayouts()) {
+      for (const piece of layout.pieces) {
+        if (piece.length < 2) continue;
+        expect(new Set(piece.map((box) => box.propKind)).size).toBe(1);
+        for (let first = 0; first < piece.length; first++) {
+          const touchesNeighbor = piece.some(
+            (other, index) => index !== first && getBoxSeparation(piece[first], other) === 0
+          );
+          expect(touchesNeighbor).toBe(true);
+          for (let second = first + 1; second < piece.length; second++) {
+            expect(intersectionArea(piece[first], piece[second])).toBe(0);
+          }
         }
       }
-      expect(obstacleIndex).toBe(layout.obstacles.length);
     }
   });
 
@@ -102,13 +185,14 @@ describe('arena-layout.utils', () => {
    * prop kind so the renderer can dress it. Unique ids keep the renderer signature stable.
    */
   it('tags every obstacle with a prop kind, unique id, and a height above hover altitude', () => {
-    const layout = generateArenaLayout(deriveArenaSeed('mission-1765270000000-0'));
-    const ids = new Set(layout.obstacles.map((obstacle) => obstacle.id));
-    expect(ids.size).toBe(layout.obstacles.length);
-    for (const obstacle of layout.obstacles) {
-      expect(obstacle.propKind).toBeDefined();
-      expect(obstacle.zHeight).toBe(ARENA_LAYOUT_CONFIG.PROP_Z_HEIGHT[obstacle.propKind!]);
-      expect(obstacle.zHeight).toBeGreaterThan(25);
+    for (const layout of sweepLayouts().slice(0, 60)) {
+      const ids = new Set(layout.obstacles.map((obstacle) => obstacle.id));
+      expect(ids.size).toBe(layout.obstacles.length);
+      for (const obstacle of layout.obstacles) {
+        expect(obstacle.propKind).toBeDefined();
+        expect(obstacle.zHeight).toBe(ARENA_LAYOUT_CONFIG.PROP_Z_HEIGHT[obstacle.propKind!]);
+        expect(obstacle.zHeight).toBeGreaterThan(25);
+      }
     }
   });
 
@@ -157,9 +241,10 @@ describe('arena-layout.utils', () => {
 
     expect(getBoxSeparation(left, tooClose)).toBe(gap - 1);
     expect(getBoxSeparation(left, diagonalOk)).toBeCloseTo(Math.hypot(40, 40));
-    expect(getBoxSeparation(left, { ...left, id: 'overlap', x: 230 })).toBe(0);
-    expect(findLayoutViolations([left, tooClose]).some((reason) => reason.includes('gap'))).toBe(true);
-    expect(findLayoutViolations([left, diagonalOk])).toEqual([]);
+    expect(getBoxSeparation(left, { ...left, x: 230 })).toBe(0);
+    expect(findLayoutViolations([[left], [tooClose]]).some((reason) => reason.includes('gap'))).toBe(true);
+    expect(findLayoutViolations([[left], [diagonalOk]])).toEqual([]);
+    expect(findLayoutViolations([[left, tooClose]])).toEqual([]);
   });
 
   /**
@@ -179,7 +264,7 @@ describe('arena-layout.utils', () => {
   it('flags props intruding into spawn bands or hugging side walls', () => {
     const inEnemyBand: AABB = { id: 'band', x: 300, y: 100, width: 40, height: 40, zHeight: 50 };
     const onWall: AABB = { id: 'wall', x: 10, y: 300, width: 40, height: 40, zHeight: 50 };
-    expect(findLayoutViolations([inEnemyBand]).some((reason) => reason.includes('spawn band'))).toBe(true);
-    expect(findLayoutViolations([onWall]).some((reason) => reason.includes('side wall'))).toBe(true);
+    expect(findLayoutViolations([[inEnemyBand]]).some((reason) => reason.includes('spawn band'))).toBe(true);
+    expect(findLayoutViolations([[onWall]]).some((reason) => reason.includes('side wall'))).toBe(true);
   });
 });

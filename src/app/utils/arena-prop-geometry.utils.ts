@@ -35,6 +35,12 @@ export function getArenaPropParts(obstacle: AABB): ArenaPropPart[] {
       return getCrateParts(obstacle);
     case 'RUINED_PILLAR':
       return getPillarParts(obstacle);
+    case 'WRECKED_VEHICLE':
+      return getVehicleParts(obstacle);
+    case 'SERVER_RACK':
+      return getServerRackParts(obstacle);
+    case 'BARRIER_FENCE':
+      return getFenceParts(obstacle);
     default:
       return [part('BODY', obstacle.x, obstacle.y, obstacle.width, obstacle.height, 0, obstacle.zHeight, false)];
   }
@@ -177,6 +183,144 @@ function getPillarParts(obstacle: AABB): ArenaPropPart[] {
       true
     )
   ];
+}
+
+/**
+ * Places a part in the obstacle's long/short frame. Vehicles, racks, and fences are oriented by
+ * their long axis, so describing them in that frame keeps one recipe valid for both orientations.
+ */
+function axisPart(
+  obstacle: AABB,
+  role: ArenaPropPartRole,
+  longStart: number,
+  longLength: number,
+  shortStart: number,
+  shortLength: number,
+  baseHeight: number,
+  height: number,
+  beveled: boolean
+): ArenaPropPart {
+  const alongX = obstacle.width >= obstacle.height;
+  return alongX
+    ? part(role, obstacle.x + longStart, obstacle.y + shortStart, longLength, shortLength, baseHeight, height, beveled)
+    : part(role, obstacle.x + shortStart, obstacle.y + longStart, shortLength, longLength, baseHeight, height, beveled);
+}
+
+/** Long and short footprint extents, independent of orientation. */
+function getAxisExtents(obstacle: AABB): { long: number; short: number } {
+  return {
+    long: Math.max(obstacle.width, obstacle.height),
+    short: Math.min(obstacle.width, obstacle.height)
+  };
+}
+
+/**
+ * Burned-out transport: a low chassis, a cabin set back along the long axis, and a glowing
+ * headlight strip on the front face. The low silhouette reads as cover you hide behind, not a wall.
+ */
+function getVehicleParts(obstacle: AABB): ArenaPropPart[] {
+  const cfg = ARENA_3D_CONFIG.PROPS;
+  const { long, short } = getAxisExtents(obstacle);
+  const inset = cfg.ACCENT_THICKNESS;
+  const chassisHeight = obstacle.zHeight * cfg.VEHICLE_CHASSIS_HEIGHT_RATIO;
+  const cabinStart = long * cfg.VEHICLE_CABIN_START_RATIO;
+  const cabinLength = long * (cfg.VEHICLE_CABIN_END_RATIO - cfg.VEHICLE_CABIN_START_RATIO);
+  const cabinInset = short * cfg.VEHICLE_CABIN_INSET_RATIO;
+  const lightWidth = short * cfg.VEHICLE_LIGHT_WIDTH_RATIO;
+
+  return [
+    axisPart(obstacle, 'BODY', inset, long - inset * 2, inset, short - inset * 2, 0, chassisHeight, true),
+    axisPart(
+      obstacle,
+      'BODY',
+      cabinStart,
+      cabinLength,
+      cabinInset,
+      short - cabinInset * 2,
+      chassisHeight,
+      obstacle.zHeight - chassisHeight,
+      true
+    ),
+    axisPart(
+      obstacle,
+      'ACCENT',
+      long - inset,
+      inset,
+      (short - lightWidth) / 2,
+      lightWidth,
+      obstacle.zHeight * cfg.VEHICLE_LIGHT_HEIGHT_RATIO,
+      cfg.VEHICLE_LIGHT_HEIGHT,
+      false
+    )
+  ];
+}
+
+/**
+ * Tall data cabinet: an inset hull with rows of LED strips on both long faces. The evenly spaced
+ * lit rows make racks readable as machinery even from the top-down camera.
+ */
+function getServerRackParts(obstacle: AABB): ArenaPropPart[] {
+  const cfg = ARENA_3D_CONFIG.PROPS;
+  const { long, short } = getAxisExtents(obstacle);
+  const inset = cfg.ACCENT_THICKNESS;
+  const ledLength = long * cfg.RACK_LED_WIDTH_RATIO;
+  const ledStart = (long - ledLength) / 2;
+  const rowCount = Math.max(1, Math.floor((obstacle.zHeight - cfg.RACK_LED_MARGIN * 2) / cfg.RACK_LED_ROW_SPACING));
+  const parts: ArenaPropPart[] = [
+    axisPart(obstacle, 'BODY', inset, long - inset * 2, inset, short - inset * 2, 0, obstacle.zHeight, true)
+  ];
+
+  for (let row = 0; row < rowCount; row++) {
+    const rowHeight = cfg.RACK_LED_MARGIN + row * cfg.RACK_LED_ROW_SPACING;
+    for (const shortStart of [0, short - inset]) {
+      parts.push(
+        axisPart(obstacle, 'ACCENT', ledStart, ledLength, shortStart, inset, rowHeight, cfg.RACK_LED_HEIGHT, false)
+      );
+    }
+  }
+  return parts;
+}
+
+/**
+ * Riot barrier: posts at even spacing, a solid panel between them, and a hazard rail on top. The
+ * panel is solid on purpose because the fence blocks LOS; a see-through fence would mislead.
+ */
+function getFenceParts(obstacle: AABB): ArenaPropPart[] {
+  const cfg = ARENA_3D_CONFIG.PROPS;
+  const { long, short } = getAxisExtents(obstacle);
+  const postCount = Math.max(2, Math.round(long / cfg.FENCE_POST_SPACING) + 1);
+  const postStep = (long - cfg.FENCE_POST_LENGTH) / (postCount - 1);
+  const panelInset = short * cfg.FENCE_PANEL_INSET_RATIO;
+  const parts: ArenaPropPart[] = [
+    axisPart(
+      obstacle,
+      'BODY',
+      0,
+      long,
+      panelInset,
+      short - panelInset * 2,
+      0,
+      obstacle.zHeight * cfg.FENCE_PANEL_HEIGHT_RATIO,
+      false
+    ),
+    axisPart(
+      obstacle,
+      'ACCENT',
+      0,
+      long,
+      panelInset,
+      short - panelInset * 2,
+      obstacle.zHeight - cfg.FENCE_RAIL_HEIGHT,
+      cfg.FENCE_RAIL_HEIGHT,
+      false
+    )
+  ];
+  for (let post = 0; post < postCount; post++) {
+    parts.push(
+      axisPart(obstacle, 'BODY', post * postStep, cfg.FENCE_POST_LENGTH, 0, short, 0, obstacle.zHeight - cfg.FENCE_RAIL_HEIGHT, true)
+    );
+  }
+  return parts;
 }
 
 function part(

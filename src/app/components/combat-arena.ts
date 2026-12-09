@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  isDevMode,
   input,
   output,
   signal,
@@ -15,7 +16,7 @@ import {
   viewChild
 } from '@angular/core';
 import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
-import { ARENA_TEMPLATE_LABELS } from '../constants/arena-layout-config';
+import { ARENA_DENSITY_LABELS, ARENA_TEMPLATE_LABELS } from '../constants/arena-layout-config';
 import { CombatEntity, CombatEvent } from '../models/combat-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
@@ -50,9 +51,18 @@ interface GambitPop {
             {{ mission()?.targetName || 'Tactical Arena' }}
           </h2>
           <p class="text-xs text-slate-400">
-            {{ cameraMode() === 'ISO' ? 'Isometric view' : 'Top-down view' }}@if (arenaTemplateLabel(); as layoutLabel) {<span data-testid="arena-layout-label"> · {{ layoutLabel }} layout</span>}
+            {{ cameraMode() === 'ISO' ? 'Isometric view' : 'Top-down view' }}@if (arenaTemplateLabel(); as layoutLabel) {<span data-testid="arena-layout-label"> · {{ layoutLabel }}</span>}
           </p>
         </div>
+        @if (isDevBuild) {
+          <button type="button"
+                  data-testid="arena-reroll-layout"
+                  class="sx-btn min-h-[36px] px-2 text-xs border border-amber-400/60 text-amber-200 shrink-0"
+                  [title]="'Dev only. Seed ' + arenaSeed()"
+                  (click)="rerollArenaLayout()">
+            Re-roll layout
+          </button>
+        }
         <div class="sx-chip border-cyan-500/60 bg-black/60 text-cyan-200 shrink-0">
           <span class="sx-led animate-pulse" aria-hidden="true"></span>
           <span>
@@ -128,6 +138,10 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   readonly gambitPops = signal<GambitPop[]>([]);
   /** Player-facing name of the seeded arena template for the HUD subtitle. */
   readonly arenaTemplateLabel = signal<string | null>(null);
+  /** Seed of the deployed layout, shown on the dev re-roll button so a layout can be reproduced. */
+  readonly arenaSeed = signal<number | null>(null);
+  /** The re-roll button exists only in dev builds; production players never see it. */
+  readonly isDevBuild = isDevMode();
   private readonly inboundBannerTimer = signal<number>(0);
 
   readonly waveBannerText = computed(() => {
@@ -353,7 +367,19 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  private initializeCombatState(shurikens: Shuriken[], mission: MissionContract): void {
+  /**
+   * Dev-only: restarts the encounter on a fresh random layout so layout variety can be reviewed
+   * quickly without deploying new contracts. Uses Math.random on purpose; it is not gameplay.
+   */
+  rerollArenaLayout(): void {
+    const mission = this.mission();
+    const shurikenList = this.shurikens();
+    if (!mission || shurikenList.length === 0) return;
+    const freshSeed = Math.floor(Math.random() * 2 ** 32) >>> 0;
+    this.initializeCombatState(shurikenList, mission, freshSeed);
+  }
+
+  private initializeCombatState(shurikens: Shuriken[], mission: MissionContract, seedOverride?: number): void {
     this.hasEmittedCompletion = false;
     this.lastHudEventSeq = 0;
     this.lastHitStopEventSeq = 0;
@@ -365,8 +391,11 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
     this.audio.resetSession();
 
     // Seeded per contract so a replayed mission rebuilds identical cover (core_mechanics.md Section 8.16).
-    const arenaLayout = generateArenaLayout(deriveArenaSeed(mission.id));
-    this.arenaTemplateLabel.set(ARENA_TEMPLATE_LABELS[arenaLayout.templateId]);
+    const arenaLayout = generateArenaLayout(seedOverride ?? deriveArenaSeed(mission.id));
+    this.arenaSeed.set(arenaLayout.seed);
+    this.arenaTemplateLabel.set(
+      `${ARENA_TEMPLATE_LABELS[arenaLayout.templateId]} layout, ${ARENA_DENSITY_LABELS[arenaLayout.density]}`
+    );
 
     const routinesMap = this.workshopStore.routinesMap();
     const deployableDrones = shurikens.filter(

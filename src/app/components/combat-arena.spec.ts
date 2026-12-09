@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ARENA_TEMPLATE_LABELS } from '../constants/arena-layout-config';
+import { ARENA_DENSITY_LABELS, ARENA_TEMPLATE_LABELS } from '../constants/arena-layout-config';
 import { DEFAULT_SHURIKEN } from '../data/hardware-inventory.data';
 import { CombatEntity } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
@@ -367,6 +367,7 @@ describe('CombatArenaComponent (Hit-Stop, Pause & Glancing Blow Lifecycle)', () 
    * WHY: The arena must deploy the seeded layout for the contract it was given, and tell the player
    * which template they are fighting on. A component still wired to fixed walls, or a label that
    * disagrees with the deployed cover, would make the procedural layouts invisible or misleading.
+   * The dev-only re-roll must restart on a new seeded layout so variety can be reviewed quickly.
    */
   it('deploys the seeded layout for the mission and labels its template in the header', () => {
     const rendererMock = {
@@ -409,6 +410,18 @@ describe('CombatArenaComponent (Hit-Stop, Pause & Glancing Blow Lifecycle)', () 
     expect(initializeSpy).toHaveBeenCalledTimes(1);
     expect(initializeSpy.mock.calls[0][3]).toEqual(expectedLayout.obstacles);
     const label = fixture.nativeElement.querySelector('[data-testid="arena-layout-label"]') as HTMLElement;
-    expect(label.textContent?.trim()).toBe(`· ${ARENA_TEMPLATE_LABELS[expectedLayout.templateId]} layout`);
+    expect(label.textContent?.trim()).toBe(
+      `· ${ARENA_TEMPLATE_LABELS[expectedLayout.templateId]} layout, ${ARENA_DENSITY_LABELS[expectedLayout.density]}`
+    );
+
+    // Dev re-roll restarts the encounter on a different, still valid seeded layout.
+    vi.spyOn(Math, 'random').mockReturnValue(0.123456);
+    const rerollButton = fixture.nativeElement.querySelector('[data-testid="arena-reroll-layout"]') as HTMLButtonElement;
+    rerollButton.click();
+    fixture.detectChanges();
+    const rerolledSeed = Math.floor(0.123456 * 2 ** 32) >>> 0;
+    expect(initializeSpy).toHaveBeenCalledTimes(2);
+    expect(initializeSpy.mock.calls[1][3]).toEqual(generateArenaLayout(rerolledSeed).obstacles);
+    expect(rerollButton.title).toBe(`Dev only. Seed ${rerolledSeed}`);
   });
 });
