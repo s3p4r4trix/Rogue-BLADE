@@ -14,7 +14,7 @@ import { CollisionResolverService } from './collision-resolver.service';
 import { CombatEngineService } from './combat-engine.service';
 import { CombatStore } from './combat-store';
 import { EnergyShieldService } from './energy-shield.service';
-import { ShurikenStatsService } from './shuriken-stats.service';
+import { ShurikenStatsService, buildShurikenVisualProfile } from './shuriken-stats.service';
 
 describe('ShurikenStatsService & DamageMath', () => {
   const service = new ShurikenStatsService();
@@ -51,7 +51,7 @@ describe('ShurikenStatsService & DamageMath', () => {
     expect(stats.armorValue).toBe(43);
     expect(stats.baseDamage).toBe(80); // Hammer 40 * 2.0
     expect(stats.critMultiplier).toBe(2.0);
-    expect(stats.maxShields).toBe(150); // Durasteel 100 + Scrap-Capacitor 50
+    expect(stats.maxShields).toBe(50); // Scrap-Capacitor only; hulls grant no shields
     expect(stats.isDeployable).toBe(true);
 
     // Weight: (Durasteel 60 * 1.5 = 90) + Drifter 10 + ScrapCell 15 + Atomic 5 + Prox 1 + Hammer 15 + Abacus 1 + Shield 10 = 147
@@ -64,6 +64,25 @@ describe('ShurikenStatsService & DamageMath', () => {
    * stealth, and the Omni-Node draws power. If the aggregation dropped any of these, the upgrade
    * would silently fall back to being dominated.
    */
+  /**
+   * WHY: Regression. Durasteel/Neutronium hulls used to carry shieldCapacity, so an empty Shield slot
+   * still produced maxShields > 0, the SHIELD tag, the 3D bubble and arena shields.
+   */
+  it('grants no shields, shield flag, or combat shields when the Shield slot is empty', () => {
+    for (const hull of HARDWARE_INVENTORY.hulls) {
+      const shuriken = createShuriken({ hull, shield: null });
+      expect(service.calculateStats(shuriken).maxShields, hull.id).toBe(0);
+      expect(buildShurikenVisualProfile(shuriken).hasShieldCap, hull.id).toBe(false);
+    }
+  });
+
+  it('grants shields and the shield flag only from an equipped generator', () => {
+    const shield = HARDWARE_INVENTORY.shields[0];
+    const shuriken = createShuriken({ shield });
+    expect(service.calculateStats(shuriken).maxShields).toBe(shield.shieldCapacity);
+    expect(buildShurikenVisualProfile(shuriken).hasShieldCap).toBe(true);
+  });
+
   it('aggregates cross-slot bonuses from engine, reactor, and processor', () => {
     const find = <T extends { id: string }>(list: T[], id: string): T => list.find((part) => part.id === id)!;
     const hauler = find(HARDWARE_INVENTORY.engines, 'eng-hauler');

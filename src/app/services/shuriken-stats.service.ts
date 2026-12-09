@@ -31,7 +31,7 @@ export function buildShurikenVisualProfile(
     hullTier: shuriken.hull?.tier ?? 1,
     damageType: shuriken.blade?.damageType ?? 'SLASHING',
     squadRole: effectiveRole,
-    hasShieldCap: (shuriken.hull?.shieldCapacity ?? 0) + (shuriken.shield?.shieldCapacity ?? 0) > 0,
+    hasShieldCap: (shuriken.shield?.shieldCapacity ?? 0) > 0,
     radius: 12,
     baseColor: roleColor
   };
@@ -110,7 +110,7 @@ export class ShurikenStatsService {
     const armorValue = Math.round(
       ((hull?.armorValue || 0) + (engine?.armorBonus ?? 0)) * (form?.armorMult ?? 1.0)
     );
-    const maxShields = (hull?.shieldCapacity || 0) + (shield?.shieldCapacity || 0);
+    const maxShields = shield?.shieldCapacity || 0;
     const shieldRegenRate = shield?.regenRate || 0;
     const shieldEnergyCostPerRegen = shield?.energyCostPerRegen || 0;
 

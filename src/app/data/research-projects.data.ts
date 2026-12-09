@@ -127,7 +127,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-durasteel',
     name: 'Durasteel Synthesis',
-    description: 'Tier II industrial hull with 300 HP and 100 integrated shields.',
+    description: 'Tier II industrial hull with 300 HP and 25 armor.',
     category: 'ALLOY',
     costPolymer: 130,
     costScrap: 180,
