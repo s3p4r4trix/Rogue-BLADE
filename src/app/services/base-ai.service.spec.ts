@@ -255,6 +255,43 @@ describe('BaseAIService', () => {
     });
   });
 
+  describe('Patrol Progress Watchdog (Sec 8.4)', () => {
+    const farWaypoint = { x: 700, y: 100 };
+    const context = (deltaTime: number): BehaviorContext => ({ currentTarget: null, deltaTime }) as BehaviorContext;
+
+    /**
+     * WHY: A drone that keeps moving but never closes on its waypoint (squadmates blocking each other under
+     * cover) never trips the speed-based stuck escape. Without the watchdog it patrols that leg forever and
+     * the fight cannot settle, so the leg must end after PATROL_STALL_TIMEOUT without progress.
+     */
+    it('should advance to a new waypoint after 3s without closing on the current one', () => {
+      let entity = createMockEntity({ state: 'PATROLLING', position: { x: 100, y: 700 }, waypoint: farWaypoint });
+      for (let tick = 0; tick < 2.9 * 30; tick++) {
+        entity = service.calculateDefaultBehavior(entity, context(1 / 30)).entity;
+      }
+      expect(entity.waypoint).toEqual(farWaypoint);
+
+      for (let tick = 0; tick < 0.3 * 30; tick++) {
+        entity = service.calculateDefaultBehavior(entity, context(1 / 30)).entity;
+      }
+      expect(entity.waypoint).not.toEqual(farWaypoint);
+      expect(entity.patrolStallTimer).toBeLessThan(0.5);
+    });
+
+    /**
+     * WHY: A unit that is genuinely closing on its waypoint must never be rerouted, or patrol would
+     * dither on long legs; each PATROL_PROGRESS_MIN_GAIN of progress resets the stall timer.
+     */
+    it('should keep the waypoint while distance keeps shrinking', () => {
+      let entity = createMockEntity({ state: 'PATROLLING', position: { x: 100, y: 700 }, waypoint: farWaypoint });
+      for (let tick = 0; tick < 10 * 30; tick++) {
+        entity = { ...entity, position: { x: entity.position.x + 1, y: entity.position.y - 1 } };
+        entity = service.calculateDefaultBehavior(entity, context(1 / 30)).entity;
+      }
+      expect(entity.waypoint).toEqual(farWaypoint);
+    });
+  });
+
   describe('Swarm Withdrawal & Chaos Mode', () => {
     /**
      * WHY: core_mechanics.md Sec 8.9 requires FLEEING drones (when >= 2 active players exist) to steer

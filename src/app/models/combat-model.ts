@@ -253,6 +253,10 @@ export interface CombatEntity {
   strikeCooldown?: number;
   recoilTimer?: number;
   waypoint?: Vector2D;
+  /** Closest distance reached to the current patrol waypoint, for the patrol progress watchdog (Sec 8.4). */
+  patrolBestDistance?: number;
+  /** Seconds since the patrol waypoint distance last improved (Sec 8.4). */
+  patrolStallTimer?: number;
 
   // Visual / Status
   radius: number;
