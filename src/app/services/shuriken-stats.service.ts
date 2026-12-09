@@ -63,8 +63,6 @@ export interface ComputedShurikenStats {
   critArmorPenetration: number;
   sensorRange: number;
   canBypassObstacleLOS: boolean;
-  /** EMP-hardened processor equipped: EMP pulses never stun this drone. */
-  empHardened: boolean;
   routineCapacity: number;
   effectiveReactionTime: number;
   isDeployable: boolean;
@@ -117,9 +115,8 @@ export class ShurikenStatsService {
     const shieldEnergyCostPerRegen = shield?.energyCostPerRegen || 0;
 
     const evasionRate = Math.min(COMBAT_CONFIG.PHYSICS.MAX_EVASION_CAP, engine?.evasionRate || 0);
-    // Formula (core_mechanics.md Sec 1): passive sensors hide the drone, hot reactors expose it.
-    const stealthValue =
-      (engine?.stealthValue || 0) + (sensor?.stealthValue ?? 0) + (reactor?.stealthValue ?? 0);
+    // Formula (core_mechanics.md Sec 1): a hot reactor's heat signature offsets engine stealth.
+    const stealthValue = (engine?.stealthValue || 0) + (reactor?.stealthValue ?? 0);
 
     // Formula (core_mechanics.md Sec 1): (hullWeight * formDesignWeightMult) + sum(other weights)
     const hullWeight = (hull?.weight || 0) * (form?.weightMult ?? 1.0);
@@ -145,8 +142,8 @@ export class ShurikenStatsService {
     const acceleration = engine?.acceleration || 0;
 
     const maxEnergy = energyCell?.maxEnergy || 0;
-    // Formula (core_mechanics.md Sec 1): cell dynamos add regen; processors add passive draw.
-    const energyRegen = (reactor?.energyRegen || 0) + (energyCell?.energyRegen ?? 0);
+    // Formula (core_mechanics.md Sec 1): processors add passive draw on top of the engine.
+    const energyRegen = reactor?.energyRegen || 0;
     const energyDrain = (engine?.energyDrain || 0) + (processor?.energyDrain ?? 0);
     const bladeEnergyCost = blade?.energyDrain || 0;
 
@@ -157,7 +154,6 @@ export class ShurikenStatsService {
 
     const sensorRange = sensor?.range || COMBAT_CONFIG.RANGES.RADAR_RANGE;
     const canBypassObstacleLOS = sensor?.id === 'sens-terahertz';
-    const empHardened = processor?.empHardened ?? false;
     const routineCapacity = processor?.routineCapacity || 2;
 
     // Formula (core_mechanics.md Sec 2.H & 5.2): Master Semi-AI synergy & Slave 15% latency reduction
@@ -214,7 +210,6 @@ export class ShurikenStatsService {
       critArmorPenetration: form?.critArmorPenetration ?? 0,
       sensorRange,
       canBypassObstacleLOS,
-      empHardened,
       routineCapacity,
       effectiveReactionTime,
       isDeployable: validationErrors.length === 0,
@@ -325,7 +320,6 @@ export class ShurikenStatsService {
         critArmorPenetration: computedStats.critArmorPenetration,
         sensorRange: computedStats.sensorRange,
         canBypassObstacleLOS: computedStats.canBypassObstacleLOS,
-        empHardened: computedStats.empHardened,
         effectiveReactionTime: computedStats.effectiveReactionTime,
         baseEffectiveReactionTime: baseStats.effectiveReactionTime
       },

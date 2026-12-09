@@ -113,7 +113,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-fusion',
     name: 'Fusion Reactor Core',
-    description: '9/sec energy regeneration with a modest heat signature (-10 stealth).',
+    description: '9/sec energy regeneration with no heat signature.',
     category: 'COMPONENT',
     costPolymer: 70,
     costScrap: 100,
@@ -249,7 +249,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-omni',
     name: 'Omni-Node Quantum Core',
-    description: '5 Gambit slots with ultra-fast 0.05s baseline reaction latency; draws 4 EU/s.',
+    description: '5 Gambit slots with ultra-fast 0.05s baseline reaction latency; draws 3 EU/s.',
     category: 'AI',
     costPolymer: 320,
     costScrap: 380,

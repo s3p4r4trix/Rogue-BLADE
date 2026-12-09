@@ -26,30 +26,30 @@ import {
 export const HARDWARE_INVENTORY = {
   engines: [
     { id: 'eng-drifter', name: 'Drifter (Basic)', description: 'Salvaged industrial mag-lev.', topSpeed: 340, acceleration: 620, evasionRate: 0.05, energyDrain: 3, stealthValue: 10, weight: 10 } as AntiGravEngine,
-    { id: 'eng-hauler', name: 'Hauler (Tank)', description: 'Armored freight drive. Slow, but its plating adds hull HP and armor.', topSpeed: 280, acceleration: 420, evasionRate: 0.0, energyDrain: 4, stealthValue: 0, weight: 25, maxHpBonus: 60, armorBonus: 6 } as AntiGravEngine,
+    { id: 'eng-hauler', name: 'Hauler (Tank)', description: 'Armored freight drive. Slow, but its plating adds hull HP and armor.', topSpeed: 280, acceleration: 420, evasionRate: 0.0, energyDrain: 3, stealthValue: 0, weight: 25, maxHpBonus: 60, armorBonus: 6 } as AntiGravEngine,
     { id: 'eng-screamer', name: 'Screamer (Speed)', description: 'High-performance racing engine.', topSpeed: 580, acceleration: 920, evasionRate: 0.15, energyDrain: 10, stealthValue: -20, weight: 8 } as AntiGravEngine,
     { id: 'eng-ghost', name: 'Ghost (Stealth)', description: 'Silenced baffles and low profile.', topSpeed: 420, acceleration: 660, evasionRate: 0.1, energyDrain: 5, stealthValue: 50, weight: 12 } as AntiGravEngine
   ],
   energyCells: [
-    { id: 'cell-scrap', name: 'Scrap Dynamo', description: 'Recovered from a junked hover-car. Its dynamo recharges the cell.', maxEnergy: 100, maxOutput: 10, energyRegen: 3, weight: 15 } as EnergyCell,
+    { id: 'cell-scrap', name: 'Scrap Dynamo', description: 'Recovered from a junked hover-car.', maxEnergy: 100, maxOutput: 10, weight: 15 } as EnergyCell,
     { id: 'cell-voltiac', name: 'Voltiac Cell', description: 'Standard corporate power supply.', maxEnergy: 300, maxOutput: 30, weight: 10 } as EnergyCell
   ],
   reactors: [
-    { id: 'react-atomic', name: 'Atomic Reactor', description: 'Basic nuclear fission reactor.', energyRegen: 4, stealthValue: 0, weight: 5 } as Reactor,
-    { id: 'react-fusion', name: 'Fusion Reactor', description: 'High-yield fusion reactor. Runs warm.', energyRegen: 9, stealthValue: -10, weight: 8 } as Reactor,
+    { id: 'react-atomic', name: 'Atomic Reactor', description: 'Leaky fission reactor. Weak and hot.', energyRegen: 4, stealthValue: -10, weight: 5 } as Reactor,
+    { id: 'react-fusion', name: 'Fusion Reactor', description: 'Clean fusion reactor. Runs cool, so it does not give the drone away.', energyRegen: 9, stealthValue: 0, weight: 5 } as Reactor,
     { id: 'react-antimatter', name: 'Antimatter Reactor', description: 'Antimatter reactor. Huge output and a bright heat signature.', energyRegen: 18, stealthValue: -25, weight: 15 } as Reactor
   ],
   sensors: [
-    { id: 'sens-proximity', name: 'Proximity Array', description: 'Passive short-range sensors. Emits nothing, so the drone stays hidden.', range: 300, accuracy: 0.9, unlocksTriggerIds: [], stealthValue: 20, weight: 1 } as Sensor,
-    { id: 'sens-em', name: 'EM Scanner', description: 'Detects active energy fields and charge signatures.', range: 450, accuracy: 0.85, unlocksTriggerIds: ['trig_enemy_shielded', 'trig_enemy_charging'], weight: 2 } as Sensor,
+    { id: 'sens-proximity', name: 'Proximity Array', description: 'Basic short-range proximity sensors.', range: 300, accuracy: 0.9, unlocksTriggerIds: [], weight: 1 } as Sensor,
+    { id: 'sens-em', name: 'EM Scanner', description: 'Detects active energy fields and charge signatures.', range: 450, accuracy: 0.85, unlocksTriggerIds: ['trig_enemy_shielded', 'trig_enemy_charging'], weight: 1 } as Sensor,
     { id: 'sens-thermal', name: 'Thermal/Lidar Matrix', description: 'Advanced infrared and light-based tracking.', range: 500, accuracy: 0.95, unlocksTriggerIds: ['trig_incoming_fire', 'trig_enemy_vulnerable'], weight: 3 } as Sensor,
     { id: 'sens-terahertz', name: 'Terahertz Array', description: 'Penetrates physical obstacles and reveals weaknesses.', range: 350, accuracy: 0.9, unlocksTriggerIds: ['trig_flank_exposed'], weight: 4 } as Sensor,
     { id: 'sens-radar', name: 'Radar Array', description: 'Long-range tactical monitoring.', range: 800, accuracy: 0.8, unlocksTriggerIds: ['trig_ally_critical'], weight: 5 } as Sensor
   ],
   blades: [
-    { id: 'blade-edge', name: 'Sharpened Edge', description: 'Simple metal rim. Light, and every hit is free.', damageType: 'SLASHING', baseDamage: 30, critChance: 0.08, critMultiplier: 1.5, energyDrain: 0, weight: 3 } as Blade,
+    { id: 'blade-edge', name: 'Sharpened Edge', description: 'Simple metal rim.', damageType: 'SLASHING', baseDamage: 20, critChance: 0.05, critMultiplier: 1.5, energyDrain: 0, weight: 5 } as Blade,
     { id: 'blade-hammer', name: 'Hammer Profile', description: 'Heavy, blunt momentum edge.', damageType: 'KINETIC', baseDamage: 40, critChance: 0.02, critMultiplier: 2.0, energyDrain: 0, weight: 15 } as Blade,
-    { id: 'blade-vibro', name: 'Vibro-Blade', description: 'High-frequency oscillation.', damageType: 'SLASHING', baseDamage: 50, critChance: 0.12, critMultiplier: 1.5, energyDrain: 5, weight: 8 } as Blade,
+    { id: 'blade-vibro', name: 'Vibro-Blade', description: 'High-frequency oscillation.', damageType: 'SLASHING', baseDamage: 50, critChance: 0.12, critMultiplier: 1.5, energyDrain: 5, weight: 5 } as Blade,
     { id: 'blade-energy', name: 'Energy Blade', description: 'Superheated plasma field.', damageType: 'ENERGY', baseDamage: 100, critChance: 0.15, critMultiplier: 1.5, energyDrain: 15, weight: 12 } as Blade
   ],
   formDesigns: [
@@ -66,9 +66,9 @@ export const HARDWARE_INVENTORY = {
     { id: 'hull-neutronium', name: 'Neutronium-Cast', description: 'Near-indestructible dead star matter.', tier: 3, maxHp: 1500, armorValue: 150, shieldCapacity: 500, weight: 300 } as HullMaterial
   ],
   processors: [
-    { id: 'proc-abacus', name: 'Abacus Chip', description: 'Analog relay logic. Draws no power and EMP pulses cannot stun it.', routineCapacity: 2, reactionTime: 0.5, processorSpeed: 5, energyDrain: 0, empHardened: true, weight: 1 } as Processor,
-    { id: 'proc-cortex', name: 'Cortex CPU', description: 'Standard neural processor.', routineCapacity: 3, reactionTime: 0.2, processorSpeed: 15, energyDrain: 1, weight: 1 } as Processor,
-    { id: 'proc-omni', name: 'Omni-Node Core', description: 'Quantum logic core.', routineCapacity: 5, reactionTime: 0.05, processorSpeed: 40, energyDrain: 4, weight: 2 } as Processor
+    { id: 'proc-abacus', name: 'Abacus Chip', description: 'Legacy clock-cycle board.', routineCapacity: 2, reactionTime: 0.5, processorSpeed: 5, weight: 1 } as Processor,
+    { id: 'proc-cortex', name: 'Cortex CPU', description: 'Standard neural processor.', routineCapacity: 3, reactionTime: 0.2, processorSpeed: 15, weight: 1 } as Processor,
+    { id: 'proc-omni', name: 'Omni-Node Core', description: 'Quantum logic core.', routineCapacity: 5, reactionTime: 0.05, processorSpeed: 40, energyDrain: 3, weight: 2 } as Processor
   ],
   semiAIs: [
     { id: 'semi-feral', name: 'Scrap-Code "Feral"', description: 'Aggressive instinct paths. Optimizes strike reaction.', iffAccuracy: 70, behaviorBuff: 'aggressive', reactionTimeMult: 0.85, weight: 1 } as SemiAI,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AVAILABLE_ACTIONS, DEFAULT_SHURIKEN, HARDWARE_INVENTORY } from './hardware-inventory.data';
+import { AVAILABLE_ACTIONS, DEFAULT_SHURIKEN, HARDWARE_INVENTORY, STARTER_UNLOCKED_COMPONENT_IDS } from './hardware-inventory.data';
 import { AntiGravEngine, HardwareComponent, SemiAI, Shuriken } from '../models/hardware-model';
 import { ComputedShurikenStats, ShurikenStatsService } from '../services/shuriken-stats.service';
 import { PART_PREVIEW_STATS } from '../utils/part-swap-preview.utils';
@@ -18,11 +18,8 @@ interface PartProfile {
   readonly traits: ReadonlySet<string>;
 }
 
-/**
- * Starter junk that is meant to be the worst option in its slot, so upgrading feels like progress
- * (core_mechanics.md Sec 2.I exception). Keep this list short: every entry is a part no build wants.
- */
-const INTENDED_BASELINE_PART_IDS: ReadonlySet<string> = new Set(['hull-scrap']);
+/** Starter kit parts: the floor of each slot, meant to be outclassed by every upgrade path. */
+const STARTER_PART_IDS: ReadonlySet<string> = new Set(STARTER_UNLOCKED_COMPONENT_IDS);
 
 const statsService = new ShurikenStatsService();
 const baseline: Shuriken = { ...DEFAULT_SHURIKEN, id: 'balance-probe', name: 'Balance Probe' };
@@ -47,7 +44,6 @@ function statAxes(stats: ComputedShurikenStats): BalanceAxis[] {
 function traitsOf(part: HardwareComponent, stats: ComputedShurikenStats, shuriken: Shuriken): Set<string> {
   const traits = new Set<string>([`damage:${stats.damageType}`, `hullTier:${shuriken.hull?.tier ?? 0}`]);
   if (stats.canBypassObstacleLOS) traits.add('los-bypass');
-  if (stats.empHardened) traits.add('emp-hardened');
   for (const triggerId of shuriken.sensor?.unlocksTriggerIds ?? []) traits.add(`trigger:${triggerId}`);
   for (const action of AVAILABLE_ACTIONS) {
     if (action.unlockedByComponentId === part.id) traits.add(`action:${action.id}`);
@@ -98,16 +94,36 @@ function dominates(rival: PartProfile, part: PartProfile): boolean {
   return isStrictlyBetterSomewhere;
 }
 
-/** Lists `"dominated by rival"` pairs inside one slot. */
+/** Lists `"dominated by rival"` pairs inside one slot. Starter parts are the floor, so they are skipped. */
 function findDominatedParts(profiles: readonly PartProfile[]): string[] {
   const findings: string[] = [];
   for (const part of profiles) {
-    if (INTENDED_BASELINE_PART_IDS.has(part.id)) continue;
+    if (STARTER_PART_IDS.has(part.id)) continue;
     for (const rival of profiles) {
       if (rival.id !== part.id && dominates(rival, part)) findings.push(`${part.id} is dominated by ${rival.id}`);
     }
   }
   return findings;
+}
+
+/**
+ * Lists what `part` does that no rival in its slot matches: an axis where it is strictly the best,
+ * or a trait no rival has. A starter part must return nothing, or it is not the floor.
+ */
+function findUniqueAdvantages(part: PartProfile, profiles: readonly PartProfile[]): string[] {
+  const rivals = profiles.filter((rival) => rival.id !== part.id);
+  const advantages: string[] = [];
+  for (const partAxis of part.axes) {
+    const isMatched = rivals.some((rival) => {
+      const rivalValue = rival.axes.find((axis) => axis.key === partAxis.key)!.value;
+      return partAxis.betterWhen === 'higher' ? rivalValue >= partAxis.value - 1e-9 : rivalValue <= partAxis.value + 1e-9;
+    });
+    if (!isMatched) advantages.push(`${part.id} has the best ${partAxis.key}`);
+  }
+  for (const trait of part.traits) {
+    if (!rivals.some((rival) => rival.traits.has(trait))) advantages.push(`${part.id} alone has ${trait}`);
+  }
+  return advantages;
 }
 
 const SLOT_PROFILES: Record<string, PartProfile[]> = {
@@ -123,14 +139,24 @@ const SLOT_PROFILES: Record<string, PartProfile[]> = {
   semiAI: HARDWARE_INVENTORY.semiAIs.map(semiAIProfile),
 };
 
-describe('Part balance: no dominated parts (core_mechanics.md Sec 2.I)', () => {
+describe('Part balance (core_mechanics.md Sec 2.I)', () => {
   /**
-   * WHY: A part that is worse than a rival in every way is a trap. The Hauler engine once lost
-   * to the starter Drifter on speed, evasion, stealth, drain, weight, and reaction with no upside,
-   * so nobody had a reason to build around it. Every slot must keep a real trade-off.
+   * WHY: Every upgrade must improve a build in its own way. The Hauler engine once lost to the
+   * starter Drifter on speed, evasion, stealth, drain, weight, and reaction with no upside, so
+   * nobody had a reason to research it. An upgrade worse than a rival in every way is a trap.
    */
-  it.each(Object.keys(SLOT_PROFILES))('has no dominated part in the %s slot', (slot) => {
+  it.each(Object.keys(SLOT_PROFILES))('has no dominated upgrade in the %s slot', (slot) => {
     expect(findDominatedParts(SLOT_PROFILES[slot])).toEqual([]);
+  });
+
+  /**
+   * WHY: The starter kit is the floor. If a starter part were the best at anything, keeping it
+   * would be a valid build and upgrading would stop feeling like progress.
+   */
+  it.each(STARTER_UNLOCKED_COMPONENT_IDS)('gives starter part %s no unique advantage', (starterId) => {
+    const slotProfiles = Object.values(SLOT_PROFILES).find((profiles) => profiles.some((profile) => profile.id === starterId))!;
+    const starter = slotProfiles.find((profile) => profile.id === starterId)!;
+    expect(findUniqueAdvantages(starter, slotProfiles)).toEqual([]);
   });
 
   /**
@@ -148,27 +174,26 @@ describe('Part balance: no dominated parts (core_mechanics.md Sec 2.I)', () => {
   });
 
   /**
-   * WHY: Abilities are not numbers, so a part with a unique ability must survive even when a
-   * rival beats it on every number. Otherwise the guard would push the Abacus Chip (EMP stun
-   * immunity) or a trigger-unlocking sensor into pointless stat buffs.
+   * WHY: The floor check must catch a starter part that is best at something. A Drifter made
+   * lighter than every other engine would quietly become the pick for light builds.
    */
-  it('does not flag a part whose only edge is an ability', () => {
-    const abacus = HARDWARE_INVENTORY.processors.find((processor) => processor.id === 'proc-abacus')!;
-    const statClone = { ...abacus, id: 'proc-abacus-clone', empHardened: false, weight: 0 };
-    expect(findDominatedParts([profileInSlot('processor', abacus), profileInSlot('processor', statClone)])).toEqual([]);
+  it('reports a starter part that is best at something', () => {
+    const featherDrifter = { ...HARDWARE_INVENTORY.engines[0], weight: 1 };
+    const profiles = HARDWARE_INVENTORY.engines.map((engine) =>
+      profileInSlot('engine', engine.id === featherDrifter.id ? featherDrifter : engine));
+    const drifterProfile = profiles.find((profile) => profile.id === featherDrifter.id)!;
+    expect(findUniqueAdvantages(drifterProfile, profiles)).toEqual(['eng-drifter has the best weight']);
   });
 
   /**
-   * WHY: The baseline exemption must stay honest. If Scrap-Metal ever stops being dominated,
-   * it is no longer the junk starter hull and should leave the exemption list instead of
-   * silently hiding a future trap part under its ID.
+   * WHY: Abilities are not numbers, so a part with a unique ability must survive even when a
+   * rival beats it on every number. Otherwise the guard would push the Terahertz Array (sees
+   * through cover) into pointless stat buffs.
    */
-  it('keeps every exempt baseline part actually dominated', () => {
-    for (const baselineId of INTENDED_BASELINE_PART_IDS) {
-      const slotProfiles = Object.values(SLOT_PROFILES).find((profiles) => profiles.some((profile) => profile.id === baselineId))!;
-      const baselinePart = slotProfiles.find((profile) => profile.id === baselineId)!;
-      expect(slotProfiles.some((rival) => rival.id !== baselineId && dominates(rival, baselinePart))).toBe(true);
-    }
+  it('does not flag a part whose only edge is an ability', () => {
+    const terahertz = HARDWARE_INVENTORY.sensors.find((sensor) => sensor.id === 'sens-terahertz')!;
+    const blindClone = { ...terahertz, id: 'sens-blind-clone', weight: 0 };
+    expect(findDominatedParts([profileInSlot('sensor', terahertz), profileInSlot('sensor', blindClone)])).toEqual([]);
   });
 
   /**
@@ -176,7 +201,7 @@ describe('Part balance: no dominated parts (core_mechanics.md Sec 2.I)', () => {
    * that ties on every axis, or adding a reskinned part would break the build.
    */
   it('does not flag exact ties', () => {
-    const drifter = HARDWARE_INVENTORY.engines[0];
-    expect(findDominatedParts([profileInSlot('engine', drifter), profileInSlot('engine', { ...drifter, id: 'eng-twin' })])).toEqual([]);
+    const screamer = HARDWARE_INVENTORY.engines.find((engine) => engine.id === 'eng-screamer')!;
+    expect(findDominatedParts([profileInSlot('engine', screamer), profileInSlot('engine', { ...screamer, id: 'eng-twin' })])).toEqual([]);
   });
 });

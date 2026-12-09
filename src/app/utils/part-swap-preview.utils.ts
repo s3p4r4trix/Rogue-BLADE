@@ -45,8 +45,8 @@ export const PART_PREVIEW_STATS: readonly PreviewedStat[] = [
 
 /**
  * Yes/no abilities a part swap can add or remove. WHY: some parts earn their slot through an
- * ability rather than a number (the Abacus Chip resists EMP stuns, the Terahertz Array sees
- * through cover). Without a chip the picker would show such a part as all losses.
+ * ability rather than a number (the Terahertz Array sees through cover). Without a chip the
+ * picker would show such a part as all losses.
  */
 export const PART_PREVIEW_TRAITS: readonly {
   readonly key: string;
@@ -54,7 +54,6 @@ export const PART_PREVIEW_TRAITS: readonly {
   readonly read: (stats: ComputedShurikenStats) => boolean;
 }[] = [
   { key: 'canBypassObstacleLOS', label: 'sees through cover', read: (stats) => stats.canBypassObstacleLOS },
-  { key: 'empHardened', label: 'EMP stun immune', read: (stats) => stats.empHardened },
 ];
 
 /** One signed change a candidate part would cause, ready to render as a chip. */

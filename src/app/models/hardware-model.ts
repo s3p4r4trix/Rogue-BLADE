@@ -54,8 +54,6 @@ export interface HullMaterial extends HardwareComponent {
 export interface EnergyCell extends HardwareComponent {
   maxEnergy: number;
   maxOutput: number;
-  /** Built-in recharge (EU/s) added to the reactor's regeneration (Scrap Dynamo). Absent means 0. */
-  energyRegen?: number;
 }
 
 /**
@@ -74,8 +72,6 @@ export interface Sensor extends HardwareComponent {
   range: number;
   accuracy: number; // 0.0 - 1.0
   unlocksTriggerIds: string[];
-  /** Stealth added by passive sensors that emit nothing (Proximity Array). Absent means 0. */
-  stealthValue?: number;
 }
 
 /**
@@ -115,8 +111,6 @@ export interface Processor extends HardwareComponent {
   processorSpeed: number; // for math logic scaling
   /** Passive power draw (EU/s) added to the engine drain. Absent means 0. */
   energyDrain?: number;
-  /** Analog logic that EMP pulses cannot scramble: the drone is never STUNNED (Abacus Chip). */
-  empHardened?: boolean;
 }
 
 /**

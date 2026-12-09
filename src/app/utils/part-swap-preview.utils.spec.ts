@@ -24,7 +24,6 @@ const BASE_STATS: ComputedShurikenStats = {
   critArmorPenetration: 0,
   sensorRange: 300,
   canBypassObstacleLOS: false,
-  empHardened: false,
   routineCapacity: 2,
   effectiveReactionTime: 0.5,
   isDeployable: true,
@@ -111,12 +110,12 @@ describe('computeStatDeltas', () => {
   });
 
   /**
-   * WHY: Some parts earn their slot through an ability, not a number (the Abacus Chip resists EMP
-   * stuns). Without a chip the picker would show such a part as nothing but red losses.
+   * WHY: Some parts earn their slot through an ability, not a number (the Terahertz Array sees
+   * through cover). Without a chip the picker would show such a part as nothing but red losses.
    */
   it('shows gained and lost abilities as chips', () => {
-    const gained = computeStatDeltas(BASE_STATS, { ...BASE_STATS, empHardened: true });
-    expect(gained).toMatchObject([{ key: 'empHardened', text: '+EMP stun immune', isImprovement: true }]);
+    const gained = computeStatDeltas(BASE_STATS, { ...BASE_STATS, canBypassObstacleLOS: true });
+    expect(gained).toMatchObject([{ key: 'canBypassObstacleLOS', text: '+sees through cover', isImprovement: true }]);
     const lost = computeStatDeltas({ ...BASE_STATS, canBypassObstacleLOS: true }, BASE_STATS);
     expect(lost).toMatchObject([{ key: 'canBypassObstacleLOS', text: '−sees through cover', isImprovement: false }]);
   });
