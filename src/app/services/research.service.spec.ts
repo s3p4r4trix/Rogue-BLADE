@@ -52,9 +52,7 @@ describe('ResearchService', () => {
 
     expect(bay2).toMatchObject({
       category: 'SQUAD',
-      costPolymer: 100,
-      costScrap: 140,
-      costCredits: 250,
+      cost: { polymer: 100, zenithData: 25 },
       timeToCompleteSeconds: 8,
       unlockedBayNumber: 2,
       prerequisites: []
@@ -76,7 +74,7 @@ describe('ResearchService', () => {
    * and completing a Semi-AI project must unlock its blueprint ID.
    */
   it('should unlock Drone Bay 2 and Semi-AI blueprints upon project completion', () => {
-    playerStore.addResources({ polymer: 500, scrap: 500, credits: 1000 });
+    playerStore.addResources({ polymer: 500, zenithData: 100 });
 
     service.startResearch('res-bay-2');
     for (let i = 0; i < 8; i++) {
@@ -84,6 +82,8 @@ describe('ResearchService', () => {
     }
 
     expect(workshopStore.unlockedBayCount()).toBe(2);
+    // The bay is unlocked for good but empty: its drone is a run-bound fabrication.
+    expect(workshopStore.emptyBayNumbers()).toEqual([2]);
     expect(service.projects().find((p) => p.id === 'res-bay-2')?.isCompleted).toBe(true);
 
     service.startResearch('res-semi-feral');
@@ -109,7 +109,7 @@ describe('ResearchService', () => {
       rs.projects.update((list) =>
         list.map((p) => (def.prerequisites.includes(p.id) ? { ...p, isCompleted: true } : p))
       );
-      ps.addResources({ polymer: 10000, scrap: 10000, credits: 10000 });
+      ps.addResources({ polymer: 10000, zenithData: 10000 });
       rs.startResearch(def.id);
       for (let i = 0; i < def.timeToCompleteSeconds; i++) {
         (rs as any).tick();

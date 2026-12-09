@@ -7,6 +7,7 @@ import {
 } from '../models/availability.model';
 import { PlayerResources } from '../models/player-model';
 import { ResearchProject } from '../models/research-model';
+import { RESOURCE_KEYS, RESOURCE_LABELS } from '../utils/economy.utils';
 
 interface CostLine {
   readonly name: string;
@@ -60,11 +61,11 @@ interface CostLine {
         }
         @case ('done') {
           <p class="md:col-span-2 md:text-right text-sm text-emerald-300">
-            {{ project().unlockedBayNumber ? 'Bay ready in the Workshop' : 'Find it in the Workshop' }}
+            {{ project().unlockedBayNumber ? 'Bay unlocked for good' : 'Find it in the Workshop' }}
           </p>
         }
         @default {
-          <dl class="grid grid-cols-3 gap-2 text-xs" [attr.aria-label]="'Cost, takes ' + project().timeToCompleteSeconds + ' seconds'">
+          <dl class="grid grid-cols-2 gap-2 text-xs" [attr.aria-label]="'Cost, takes ' + project().timeToCompleteSeconds + ' seconds'">
             @for (cost of costLines(); track cost.name) {
               <div>
                 <dt class="text-slate-400">{{ cost.name }}</dt>
@@ -121,10 +122,10 @@ export class ResearchProjectCard {
   readonly costLines = computed<CostLine[]>(() => {
     const resources = this.resources();
     const project = this.project();
-    return [
-      { name: 'Polymer', have: resources.polymer, need: project.costPolymer },
-      { name: 'Scrap', have: resources.scrap, need: project.costScrap },
-      { name: 'Credits', have: resources.credits, need: project.costCredits },
-    ];
+    return RESOURCE_KEYS.filter((key) => (project.cost[key] ?? 0) > 0).map((key) => ({
+      name: RESOURCE_LABELS[key],
+      have: resources[key],
+      need: project.cost[key] ?? 0,
+    }));
   });
 }

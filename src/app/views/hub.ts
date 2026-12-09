@@ -8,6 +8,7 @@ import { PlayerStore } from '../services/player.store';
 import { ResearchService } from '../services/research.service';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
+import { canAffordCost } from '../utils/economy.utils';
 
 /** Conditional guidance banner shown on /hub only when a build issue or gambit tip applies. */
 interface HubNextStep {
@@ -180,10 +181,7 @@ export class Hub {
           isCompleted: project.isCompleted,
           isStarted: project.isStarted,
           prerequisitesMet: this.researchService.arePrerequisitesMet(project),
-          canAfford:
-            resources.polymer >= project.costPolymer &&
-            resources.scrap >= project.costScrap &&
-            resources.credits >= project.costCredits,
+          canAfford: canAffordCost(resources, project.cost),
         }) === 'available',
     ).length;
     const contractCount = this.missionStore.availableContracts().length;

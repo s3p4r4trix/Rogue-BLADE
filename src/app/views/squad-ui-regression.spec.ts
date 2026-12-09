@@ -39,6 +39,8 @@ describe('Wave 4 Squad UI regressions', () => {
     const statsService = TestBed.inject(ShurikenStatsService);
 
     workshop.unlockDroneBay(2);
+
+    workshop.fabricateDrone(2);
     workshop.unlockComponent('semi-feral');
     workshop.equipComponent('shuriken-01', 'semiAI', HARDWARE_INVENTORY.semiAIs[0]);
     workshop.setCoordination('shuriken-01', 'MASTER');
@@ -67,6 +69,7 @@ describe('Wave 4 Squad UI regressions', () => {
   it('switches activeShurikenId to Bay 2 when configuring Hardware for Bay 2 in LiberationStrike', () => {
     const workshop = TestBed.inject(WorkshopStore);
     workshop.unlockDroneBay(2);
+    workshop.fabricateDrone(2);
     workshop.setActiveShuriken('shuriken-01');
 
     const fixture = TestBed.createComponent(LiberationStrike);
@@ -78,6 +81,7 @@ describe('Wave 4 Squad UI regressions', () => {
   it('keeps HardwareWorkshop.isDeployable invariant across bay tabs', () => {
     const workshop = TestBed.inject(WorkshopStore);
     workshop.unlockDroneBay(2);
+    workshop.fabricateDrone(2);
     workshop.equipComponent('shuriken-02', 'hull', { ...HARDWARE_INVENTORY.hulls[0], weight: 1500 });
 
     const fixture = TestBed.createComponent(HardwareWorkshop);
@@ -95,6 +99,7 @@ describe('Wave 4 Squad UI regressions', () => {
   it('ignores whitespace-only renames and trims valid renames in HardwareWorkshop', () => {
     const workshop = TestBed.inject(WorkshopStore);
     workshop.unlockDroneBay(2);
+    workshop.fabricateDrone(2);
     workshop.renameShuriken('shuriken-02', 'Twin-Blade');
     workshop.setActiveShuriken('shuriken-02');
 

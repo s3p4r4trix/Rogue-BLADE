@@ -203,6 +203,10 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       polymerEarned: 15,
       scrapEarned: 40,
       convertedPolymerToScrap: 0,
+      zenithDataEarned: 0,
+      squadWiped: false,
+      creditsLost: 0,
+      scrapLost: 0,
       droneOutcomes: [
         makeOutcome({ id: 'shuriken-01', name: 'Vanguard-1', squadRole: 'MASTER', status: 'ACTIVE', hp: 82, maxHp: 100 }),
         makeOutcome({ id: 'shuriken-02', name: 'Scout-2', squadRole: 'SLAVE', status: 'WITHDRAWN', hp: 12, maxHp: 80 })
@@ -246,6 +250,10 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       polymerEarned: 25,
       scrapEarned: 45,
       convertedPolymerToScrap: 0,
+      zenithDataEarned: 0,
+      squadWiped: false,
+      creditsLost: 0,
+      scrapLost: 0,
       droneOutcomes: [
         makeOutcome({
           id: 'shuriken-01',
@@ -358,6 +366,10 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       polymerEarned: 3,
       scrapEarned: 28,
       convertedPolymerToScrap: 6,
+      zenithDataEarned: 0,
+      squadWiped: false,
+      creditsLost: 0,
+      scrapLost: 0,
       droneOutcomes: [
         makeOutcome({ id: 'shuriken-01', name: 'Vanguard-1', squadRole: 'MASTER', status: 'DESTROYED', hp: 0, maxHp: 120 }),
         makeOutcome({ id: 'shuriken-02', name: 'Scout-2', squadRole: 'SLAVE', status: 'DESTROYED', hp: 0, maxHp: 120 })
@@ -394,6 +406,10 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       polymerEarned: 55,
       scrapEarned: 90,
       convertedPolymerToScrap: 0,
+      zenithDataEarned: 0,
+      squadWiped: false,
+      creditsLost: 0,
+      scrapLost: 0,
       droneOutcomes: [
         makeOutcome({ id: 'shuriken-01', name: 'Alpha-Prime', squadRole: 'MASTER', status: 'ACTIVE', hp: 90, maxHp: 100 }),
         makeOutcome({ id: 'shuriken-02', name: 'Beta-Wing', squadRole: 'SLAVE', status: 'ACTIVE', hp: 70, maxHp: 100 }),

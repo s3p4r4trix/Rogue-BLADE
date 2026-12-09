@@ -70,7 +70,7 @@ export class TopBar {
   readonly rooms = ROOM_NAVIGATION;
 
   /**
-   * Resource readouts in display order. WHY a list: one loop keeps the three readouts styled
+   * Resource readouts in display order. WHY a list: one loop keeps the readouts styled
    * identically, and the long/short names live next to each other instead of in three
    * hand-copied template blocks.
    */
@@ -80,6 +80,7 @@ export class TopBar {
       { name: 'Credits', shortName: 'CR', amount: resources.credits, colorClass: 'text-amber-300' },
       { name: 'Polymer', shortName: 'PLY', amount: resources.polymer, colorClass: 'text-cyan-300' },
       { name: 'Scrap', shortName: 'SCR', amount: resources.scrap, colorClass: 'text-orange-300' },
+      { name: 'Zenith Data', shortName: 'ZD', amount: resources.zenithData, colorClass: 'text-violet-300' },
     ];
   });
 }

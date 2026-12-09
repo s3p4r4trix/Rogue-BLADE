@@ -124,6 +124,7 @@ describe('Workshop part picker', () => {
    */
   it('closes the open slot when the active bay changes', () => {
     workshop.unlockDroneBay(2);
+    workshop.fabricateDrone(2);
     slotToggle('engine').click();
     fixture.detectChanges();
     workshop.setActiveShuriken('shuriken-02');

@@ -39,11 +39,14 @@ describe('StrikeRewardService', () => {
       autoScrapTier: vi.fn(() => 0),
       addResources: vi.fn(),
       incrementSuccessfulRuns: vi.fn(),
-      incrementFailedRuns: vi.fn()
+      incrementFailedRuns: vi.fn(),
+      resources: vi.fn(() => ({ credits: 640, scrap: 310, polymer: 90, zenithData: 12 })),
+      wipeRunResources: vi.fn()
     };
 
     mockWorkshopStore = {
-      recordCombatStats: vi.fn()
+      recordCombatStats: vi.fn(),
+      wipeSquad: vi.fn()
     };
 
     TestBed.configureTestingModule({
@@ -81,8 +84,12 @@ describe('StrikeRewardService', () => {
     expect(mockPlayerStore.addResources).toHaveBeenCalledWith({
       polymer: 40,
       scrap: 140,
-      credits: 200
+      credits: 200,
+      zenithData: 5 // 0 kills * 2 + 1 cleared wave * 5
     });
+    expect(settlement.zenithDataEarned).toBe(5);
+    expect(settlement.squadWiped).toBe(false);
+    expect(mockPlayerStore.wipeRunResources).not.toHaveBeenCalled();
     expect(mockPlayerStore.incrementSuccessfulRuns).toHaveBeenCalledTimes(1);
     expect(mockWorkshopStore.recordCombatStats).toHaveBeenCalledWith('s1', {
       enemiesKilled: 0,
@@ -280,5 +287,93 @@ describe('StrikeRewardService', () => {
         emergencyReboots: 0
       }
     ]);
+  });
+
+  /** Builds a starter-kit combat entity with the given hull and kill count. */
+  const buildDrone = (id: string, hp: number, kills = 0, state: 'WITHDRAWN' | 'PATROLLING' = 'PATROLLING') => {
+    const drone = statsService.createPlayerCombatEntity({ ...DEFAULT_SHURIKEN, id, name: id }, [], { x: 300, y: 720 });
+    drone.stats.hp = hp;
+    drone.state = state;
+    drone.telemetry = {
+      damageDealt: 0,
+      kills,
+      damageTaken: 0,
+      hitsEvaded: 0,
+      gambitsTriggered: 0,
+      gambitCounts: {},
+      emergencyReboots: 0
+    };
+    return drone;
+  };
+
+  /**
+   * WHY: core_mechanics.md 6.7.3. A total squad wipe must zero run-bound Credits/Scrap and reset
+   * the hangar, but still pay permanent Zenith Data. Salvage Credits/Scrap must be forfeited rather
+   * than awarded and then erased, or the report would claim income the player never keeps.
+   */
+  it('should forfeit salvage, keep Zenith Data, and wipe run resources and squad on a total wipe', () => {
+    const settlement = service.settleStrike(
+      { ...sampleMission, totalWaves: 3 },
+      false,
+      50,
+      [buildDrone('shuriken-01', 0, 3), buildDrone('shuriken-02', -12, 1)],
+      'Zenith',
+      { wavesCleared: 2, totalWaves: 3 }
+    );
+
+    expect(settlement.squadWiped).toBe(true);
+    expect(settlement.creditsEarned).toBe(0);
+    expect(settlement.scrapEarned).toBe(0);
+    expect(settlement.zenithDataEarned).toBe(4 * 2 + 2 * 5);
+    expect(mockPlayerStore.addResources).toHaveBeenCalledWith({
+      polymer: 0,
+      scrap: 0,
+      credits: 0,
+      zenithData: 18
+    });
+    expect(settlement.creditsLost).toBe(640);
+    expect(settlement.scrapLost).toBe(310);
+    expect(mockPlayerStore.wipeRunResources).toHaveBeenCalledTimes(1);
+    expect(mockWorkshopStore.wipeSquad).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * WHY: The wipe must run after career telemetry is recorded, otherwise kills by the drones
+   * it scraps would be written to drones that no longer exist and silently lost.
+   */
+  it('should record combat stats before wiping the squad', () => {
+    service.settleStrike(sampleMission, false, 20, [buildDrone('shuriken-01', 0, 1)], 'Zenith');
+
+    const recordOrder = mockWorkshopStore.recordCombatStats.mock.invocationCallOrder[0];
+    const wipeOrder = mockWorkshopStore.wipeSquad.mock.invocationCallOrder[0];
+    expect(recordOrder).toBeLessThan(wipeOrder);
+  });
+
+  /**
+   * WHY: The player chose "only a full squad wipe ends the run". A drone that withdrew alive,
+   * a tactical retreat with living drones, or an empty deployment must never trigger the wipe.
+   */
+  it.each([
+    ['one drone withdrew alive', [buildDrone('shuriken-01', 0), buildDrone('shuriken-02', 9, 0, 'WITHDRAWN')]],
+    ['tactical retreat with a living drone', [buildDrone('shuriken-01', 1)]],
+    ['no deployed drones', undefined]
+  ])('should not wipe when %s', (_label, entities) => {
+    const settlement = service.settleStrike(sampleMission, false, 20, entities, 'Zenith');
+
+    expect(settlement.squadWiped).toBe(false);
+    expect(settlement.creditsEarned).toBeGreaterThan(0);
+    expect(settlement.creditsLost).toBe(0);
+    expect(mockPlayerStore.wipeRunResources).not.toHaveBeenCalled();
+    expect(mockWorkshopStore.wipeSquad).not.toHaveBeenCalled();
+  });
+
+  /**
+   * WHY: A victory can never be a wipe, even if a buggy end state reports every hull at 0.
+   */
+  it('should never wipe on victory even when every hull reads zero', () => {
+    const settlement = service.settleStrike(sampleMission, true, 20, [buildDrone('shuriken-01', 0)], 'Zenith');
+
+    expect(settlement.squadWiped).toBe(false);
+    expect(mockWorkshopStore.wipeSquad).not.toHaveBeenCalled();
   });
 });

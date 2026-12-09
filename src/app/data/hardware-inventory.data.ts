@@ -1,3 +1,4 @@
+import { COMBAT_CONFIG } from '../constants/combat-config';
 import { Action, GambitRoutine, Trigger } from '../models/gambit-model';
 import {
   AntiGravEngine,
@@ -167,7 +168,7 @@ export function createDefaultRoutines(): GambitRoutine[] {
 }
 
 /**
- * Migrates 'mvp-1' and 'm2-1' saves in-place to 'm2-2' without wiping progression,
+ * Migrates 'mvp-1', 'm2-1', and 'm2-2' saves in-place to the current schema without wiping progression,
  * consolidating legacy theme settings onto the canonical Substrata theme while
  * resetting unversioned legacy prototype saves cleanly.
  */
@@ -177,7 +178,7 @@ export function ensureSaveSchemaVersion(): void {
     return;
   }
 
-  if (version === 'mvp-1' || version === 'm2-1') {
+  if (version === 'mvp-1' || version === 'm2-1' || version === 'm2-2') {
     if (version === 'mvp-1') {
       const savedShurikens = safeGetItem(SAVE_KEYS.shurikens);
       if (savedShurikens) {
@@ -199,6 +200,7 @@ export function ensureSaveSchemaVersion(): void {
       }
     }
 
+    migrateUnlockedBaysFromShurikens();
     safeSetItem(SAVE_KEYS.theme, 'substrata');
     if (safeGetItem(SAVE_KEYS.roomBackdrops) === null) {
       safeSetItem(SAVE_KEYS.roomBackdrops, 'true');
@@ -216,6 +218,57 @@ export function ensureSaveSchemaVersion(): void {
   } else {
     safeSetItem(SAVE_KEYS.schemaVersion, SAVE_SCHEMA_VERSION);
   }
+}
+
+/**
+ * Parses the bay number (1–5) out of a canonical `shuriken-NN` id, or null for foreign ids.
+ */
+export function parseBayNumber(shurikenId: string): number | null {
+  const match = /^shuriken-(\d{2})$/.exec(shurikenId);
+  if (!match) return null;
+  const bay = Number(match[1]);
+  return bay >= 1 && bay <= COMBAT_CONFIG.SWARM.MAX_DRONE_BAYS ? bay : null;
+}
+
+/**
+ * Pre-m3 saves had no bay counter: every unlocked bay held exactly one drone, so the highest
+ * drone bay in the saved hangar is the unlocked bay count. Writes the counter once so a later
+ * wipe (which empties Bays 2–5) cannot forget bays the player already bought.
+ */
+function migrateUnlockedBaysFromShurikens(): void {
+  if (safeGetItem(SAVE_KEYS.unlockedBays) !== null) return;
+  const savedShurikens = safeGetItem(SAVE_KEYS.shurikens);
+  if (!savedShurikens) return;
+  try {
+    const parsed = JSON.parse(savedShurikens);
+    if (!Array.isArray(parsed)) return;
+    const highestBay = parsed.reduce((highest: number, drone: unknown) => {
+      const id = drone && typeof drone === 'object' ? (drone as { id?: unknown }).id : undefined;
+      const bay = typeof id === 'string' ? parseBayNumber(id) : null;
+      return bay !== null ? Math.max(highest, bay) : highest;
+    }, 1);
+    safeSetItem(SAVE_KEYS.unlockedBays, String(highestBay));
+  } catch {
+    // Unparseable hangar: loadUnlockedBayCount falls back to the hangar it can read.
+  }
+}
+
+/**
+ * Loads the permanent unlocked Drone Bay count (1–5).
+ * WHY it never drops below the highest fabricated bay: a drone cannot sit in a locked bay,
+ * so a missing or corrupt counter is repaired from the hangar instead of deleting drones.
+ */
+export function loadUnlockedBayCount(shurikens: Shuriken[]): number {
+  ensureSaveSchemaVersion();
+  const highestFabricated = shurikens.reduce(
+    (highest, drone) => Math.max(highest, parseBayNumber(drone.id) ?? 1),
+    1
+  );
+  const saved = Number.parseInt(safeGetItem(SAVE_KEYS.unlockedBays) ?? '', 10);
+  const savedCount = Number.isFinite(saved)
+    ? Math.min(COMBAT_CONFIG.SWARM.MAX_DRONE_BAYS, Math.max(1, saved))
+    : 1;
+  return Math.max(savedCount, highestFabricated);
 }
 
 /**
