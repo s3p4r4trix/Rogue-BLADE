@@ -16,7 +16,7 @@ This document tracks **only unfinished** development milestones and the locked c
 ### Locked M2.7 Decisions
 - **Physical Obstacle Parity (No Clipping):** Steering alone fails under high-momentum deflection and enemy recoil; Circle-vs-AABB resolution (`core_mechanics.md` §8.4) is mandatory so cover is physically real for both drones and enemies.
 - **Readable Geometry + Real Hindrances:** Plain blocks kill spatial depth and offer no tactical trade-offs. Seeded templates + compound props preserve clear pathing while Destructible Cover creates real Gambit/hardware counterplay.
-- **Floor Hazard Zones Deferred:** Jammer Zones and Gravity Wells were built and shelved (closed PR #5, branch `claude/project-thread-rwm3u3`). Combat is 100% passive and no Gambit trigger can read a zone, so they added visual clutter without counterplay. Revisit only together with Gambit triggers/actions that react to hazards.
+- **Floor Hazard Zones Deferred:** Jammer Zones and Gravity Wells were built and shelved (closed PR #5, branch `claude/project-thread-rwm3u3`). Combat is 100% passive and no Gambit trigger can read a zone, so they added visual clutter without counterplay. Revisit only together with Gambit triggers/actions that react to hazards, as M2.9 arena affixes that meet its win-rate target.
 - **Soft Tactical Shroud (Never Hard Black FoW):** Because combat is 100% passive, hard black-out FoW hides why Gambits fail and cramps `375x812` viewports. Dimmed terrain (`~35%`) + live sensor pools + `lastSeenPos` ghosts make Radar/Terahertz/Stealth visceral without sacrificing *Observe & Learn*.
 
 ### M2.7 Checklist
@@ -51,6 +51,34 @@ Work the steps in order, one PR each. A step is done only when the owner approve
 
 ---
 
+## Milestone 2.9: Gambit Depth
+
+Gambits must decide fights, not decorate them. A headless measurement on the PR 15 combat code (3,900 seeded solo fights; tables in the project's shared files under `gambit-depth/sim-results.md`) found:
+- The default routines (`Target Acquired -> Hit & Run`, `Hull Critical -> Evasive Orbit`) win about as often as no Gambits at all (Tier II: 65% vs 61% on an EM build; 44% vs 57% on a Dagger build, where Hit & Run hurts).
+- Hardware decides outcomes: on starter and mid gear, Tier I is a near-certain win and Tier III a near-certain loss for almost every loadout.
+- Most alternative loadouts are neutral or traps (an always-on `Take Cover` or `Evasive Orbit` costs ~13 points).
+- One hidden combo dominates: EM Scanner + `Enemy Charging -> Shield Flare` lifts Tier II from 65% to 80% and Tier III (Durasteel) from 38% to 75%. That is one right answer, not a decision.
+- A throwaway player target-priority patch (Warden first) added only ~7 points at Tier III; lowest-HP-first added nothing.
+
+Root cause: every fight asks one question (absorb ranged fire while chewing through HP), so there is one answer, and the Base AI already gives most of it.
+
+### Locked M2.9 Decisions
+- **Threat Affixes Are The Main Lever:** As `threatLevel` climbs (M3 Threat Bar), contracts roll visible affixes that change how existing hostiles behave. Each affix poses a question the Base AI answers wrong and a Gambit answers right. Tier I rolls none (clean onboarding), Tier II one, Tier III and above two. Why: an affix reuses an existing enemy's model and AI, so each new question costs far less than a new archetype, and it plugs into the threat bar instead of adding a second difficulty system.
+- **Measured Win-Rate Target:** An affix (or any later hazard or archetype meant to deepen Gambits) ships only if the headless sim shows, on tier-appropriate hardware, the default routines winning `<= 50%` and at least one Gambit loadout that hardware can run winning `>= 80%`. No single loadout may meet the `>= 80%` bar against every affix. Why: without a number, balance drifts back to "defaults win".
+- **Contract Board Shows Affixes Before Launch:** Combat stays 100% passive, so the player can only answer an affix in the Workshop. Hidden affixes would turn programming into guesswork and break *Observe & Learn*.
+- **Do Not Weaken The Base AI:** A drone with zero Gambits must stay fully functional (`docs/game_design.md` Section 5). Making default play worse without telling the player why only punishes new players.
+- **Processors Own Gambit Slots:** Abacus (2), Cortex (3), and Omni-Node (5) stay the only source of slots. The M3 NPC Programmer no longer grants slot capacity. Why: two systems granting the same resource need a stacking rule and add nothing a processor swap does not already do.
+- **Hazards And Targeting Rules Wait:** Floor hazards (M2.7, deferred) and player target-priority rules are not part of this milestone. Hazards return only as arena affixes that meet the win-rate target and offer an upside, so "leave the zone" never becomes a free always-correct rule. Targeting rules wait until waves or squads are large enough for the prototype's ~7-point effect to grow.
+
+### M2.9 Checklist
+- [ ] **1. Headless Gambit Simulator As A Tool (do first):** Commit a seeded headless `CombatEngineService` harness (build x loadout x contract grid, common random numbers across loadouts, win rate and hull lost per cell) as a script, not a CI test, so every later step reports measured win rates. The throwaway harness in the project files (`gambit-depth/gambit-sim.spec.ts`) is the starting point.
+- [ ] **2. Gambit Balance Pass:** Remove dominant and trap loadouts before adding questions, or every affix collapses into "Flare on charge". Targets: `Enemy Charging -> Shield Flare` no longer the best answer to every contract, `Hit & Run` no longer a net loss on the Dagger, and the default routines at least break even with no Gambits. Document every changed number in `core_mechanics.md` Section 7.2 first.
+- [ ] **3. Per-Gambit Impact Readout:** The strike report shows, per drone and Gambit, activations plus damage dealt and damage avoided while it was committed (for example hits blocked by Shield Flare, evasions during Evasive Orbit). Why: players cannot learn which rule won a fight from `topGambitActionId` alone. Define the telemetry formulas in `core_mechanics.md` first.
+- [ ] **4. First Affix Set (after the M3 Threat Bar):** Design 3–4 affixes in `core_mechanics.md` first, each with its tell, its punish against the Base AI, and its intended Gambit answer. Starting candidates: *Reflective* (periodic reflect phase that bounces melee damage back; answer: disengage on a tell), *Volatile* (explodes on death; answer: extended Hit & Run retreat, not Kinetic Ram), *Frontal Shield* (blocks hits from the front; answer: Flank Maneuver / Flank Exposed), *Mortar* (telegraphed ground AoE on the drone; answer: reposition on Incoming Fire). Add only the triggers an affix needs (for example *Self: In Danger Zone*, *Enemy: Reflecting*). Each affix must meet the win-rate target in step 1's simulator before it ships.
+- [ ] **5. Affix Roll & Board Display:** Roll affixes per contract from `threatLevel` (count by tier as locked above, seeded per contract like the arena layout), show them on the contract card and the pre-launch screen, and persist them with the contract.
+
+---
+
 ## Milestone 3: Full Roguelite & Sector Campaign
 
 ### Locked M3 Decisions
@@ -71,7 +99,7 @@ Work the steps in order, one PR each. A step is done only when the owner approve
 - [ ] **Run-Specific Overclock Mods:** Buy temporary run-only Overclock Mods between nodes. (Persistent hull damage and the Scrap Repair Deck ship with the Economy Pacing Rework.)
 - [ ] **Node-Based Liberation Campaign:** Slay-the-Spire style route selection across Mega-City sectors (Patrol, Alien Depot, SOS Signal, Elite, Workshop/Rest, Sector Boss).
 - [ ] **Instanced ARPG Hardware Drops & Permadeath:** Drops add free part copies to the Part Stash (same instances the Economy Pacing Rework fabricates); Elites and Bosses drop tiered/conditioned gear (`Scavenged`, `Overclocked`, `Mil-Spec`, `Zenith-Tech`) with randomized stat rolls; total squad wipe loses equipped run hardware.
-- [ ] **Workshop NPC Meta-Upgrades:** Rescue and upgrade NPC Mechanic (Repair Deck / Nanite speed), NPC Programmer (Server Room / Gambit slot capacity), and Zenith Data Fabricator (Drone #2–5 cost discounts); expand Auto-Scrap Filter rules.
+- [ ] **Workshop NPC Meta-Upgrades:** Rescue and upgrade NPC Mechanic (Repair Deck / Nanite speed), NPC Programmer (Server Room; no longer grants Gambit slots, see M2.9, new upgrade TBD), and Zenith Data Fabricator (Drone #2–5 cost discounts); expand Auto-Scrap Filter rules.
 - [ ] **Reverse-Engineering Mainframe:** Dismantle rare/alien hardware to permanently upload unique routines or earn permanent Component Mastery bonuses on common hardware classes.
 
 ---
