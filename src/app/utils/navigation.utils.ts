@@ -331,8 +331,16 @@ export function resolveCircleObstacles(
       }
     }
 
-    posX = VectorMath.clamp(posX, radius, COMBAT_CONFIG.ARENA_SIZE - radius);
-    posY = VectorMath.clamp(posY, radius, COMBAT_CONFIG.ARENA_SIZE - radius);
+    // Arena edges are walls with the same impact response as cover (Sec 8.4). Clamping only the
+    // position would leave the full into-wall velocity in place, so a pinned unit keeps "moving"
+    // into the edge: slow hulls need seconds to cancel it and stay glued to corners meanwhile.
+    const maxCoord = COMBAT_CONFIG.ARENA_SIZE - radius;
+    if (posX <= radius && velX < 0) velX *= -damping;
+    else if (posX >= maxCoord && velX > 0) velX *= -damping;
+    if (posY <= radius && velY < 0) velY *= -damping;
+    else if (posY >= maxCoord && velY > 0) velY *= -damping;
+    posX = VectorMath.clamp(posX, radius, maxCoord);
+    posY = VectorMath.clamp(posY, radius, maxCoord);
   }
 
   return {
@@ -521,4 +529,120 @@ export function calculatePredictiveAimDirection(
 
   const aimPoint = VectorMath.add(targetPos, VectorMath.mul(targetVel, leadTime));
   return VectorMath.normalize(VectorMath.sub(aimPoint, shooterPos));
+}
+
+/**
+ * Measures how far an entity center can travel along a unit heading before its circle touches
+ * the arena edge or solid cover (core_mechanics.md Section 8.15.4). Edges are inset by the
+ * radius and obstacles expanded by it, so the result is free travel for the whole body, not
+ * just the center point. Returns 0 when the center already sits inside that forbidden space.
+ */
+export function getHeadingClearance(
+  position: Vector2D,
+  heading: Vector2D,
+  radius: number,
+  z: number,
+  obstacles: readonly AABB[]
+): number {
+  const minCoord = radius;
+  const maxCoord = COMBAT_CONFIG.ARENA_SIZE - radius;
+  if (position.x < minCoord || position.x > maxCoord || position.y < minCoord || position.y > maxCoord) {
+    return 0;
+  }
+
+  let clearance = Infinity;
+  if (heading.x > 1e-10) clearance = Math.min(clearance, (maxCoord - position.x) / heading.x);
+  else if (heading.x < -1e-10) clearance = Math.min(clearance, (minCoord - position.x) / heading.x);
+  if (heading.y > 1e-10) clearance = Math.min(clearance, (maxCoord - position.y) / heading.y);
+  else if (heading.y < -1e-10) clearance = Math.min(clearance, (minCoord - position.y) / heading.y);
+
+  for (const obstacle of obstacles) {
+    if (z >= (obstacle.zHeight ?? 0)) continue;
+    const expanded: AABB = {
+      ...obstacle,
+      x: obstacle.x - radius,
+      y: obstacle.y - radius,
+      width: obstacle.width + radius * 2,
+      height: obstacle.height + radius * 2
+    };
+    const isInside =
+      position.x > expanded.x &&
+      position.x < expanded.x + expanded.width &&
+      position.y > expanded.y &&
+      position.y < expanded.y + expanded.height;
+    if (isInside) return 0;
+    const hit = VectorMath.intersectRayAABB(position, heading, clearance, expanded);
+    if (hit !== null) clearance = Math.min(clearance, hit.distance);
+  }
+
+  return Math.max(0, clearance);
+}
+
+/** Result of a Cornered Breakout evaluation: the heading to steer with and the commitment state. */
+export interface CorneredBreakoutResult {
+  desiredVelocity: Vector2D;
+  corneredBreakoutUntil?: number;
+  corneredBreakoutSign?: 1 | -1;
+}
+
+/**
+ * Cornered Breakout (core_mechanics.md Section 8.15.4). Archetype headings are computed from the
+ * target alone, so a hostile pushed into a corner keeps aiming into the wall and Context Steering
+ * pins it there. When the heading has too little clearance, this swaps it for the strafe tangent
+ * with more room, keeping the archetype speed, so the hostile slides along the wall and out.
+ *
+ * WHY the commitment: without it the hostile chatters. One tick of sliding lifts the archetype
+ * heading back above the threshold, the next tick aims into the corner again, and the unit
+ * jitters in place. Committing to one tangent side for a fixed window carries it clear first.
+ */
+export function resolveCorneredBreakout(
+  entity: CombatEntity,
+  desiredVelocity: Vector2D,
+  targetPosition: Vector2D,
+  obstacles: readonly AABB[],
+  timeElapsed: number
+): CorneredBreakoutResult {
+  const desiredSpeed = VectorMath.length(desiredVelocity);
+  if (desiredSpeed <= 1e-6) return { desiredVelocity };
+
+  const toTarget = VectorMath.sub(targetPosition, entity.position);
+  const targetDistance = VectorMath.length(toTarget);
+  const toTargetDir =
+    targetDistance > 1e-6
+      ? VectorMath.div(toTarget, targetDistance)
+      : { x: Math.cos(entity.rotation), y: Math.sin(entity.rotation) };
+  const positiveTangent = { x: -toTargetDir.y, y: toTargetDir.x };
+
+  const committedUntil = entity.corneredBreakoutUntil;
+  const committedSign = entity.corneredBreakoutSign;
+  if (committedUntil !== undefined && committedSign !== undefined && timeElapsed < committedUntil) {
+    return {
+      desiredVelocity: VectorMath.mul(positiveTangent, committedSign * desiredSpeed),
+      corneredBreakoutUntil: committedUntil,
+      corneredBreakoutSign: committedSign
+    };
+  }
+
+  const clearanceAlong = (heading: Vector2D): number =>
+    getHeadingClearance(entity.position, heading, entity.radius, entity.z, obstacles);
+
+  const heading = VectorMath.div(desiredVelocity, desiredSpeed);
+  if (clearanceAlong(heading) >= COMBAT_CONFIG.PHYSICS.CORNERED_CLEARANCE_THRESHOLD) {
+    return { desiredVelocity };
+  }
+
+  const positiveClearance = clearanceAlong(positiveTangent);
+  const negativeClearance = clearanceAlong(VectorMath.neg(positiveTangent));
+  const breakoutSign: 1 | -1 =
+    Math.abs(positiveClearance - negativeClearance) > 1e-6
+      ? positiveClearance > negativeClearance
+        ? 1
+        : -1
+      : getEntityHandedness(entity.id);
+
+  return {
+    desiredVelocity: VectorMath.mul(positiveTangent, breakoutSign * desiredSpeed),
+    corneredBreakoutUntil: timeElapsed + COMBAT_CONFIG.PHYSICS.CORNERED_BREAKOUT_COMMIT_SECONDS,
+    corneredBreakoutSign: breakoutSign
+  };
 }

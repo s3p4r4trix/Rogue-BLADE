@@ -74,6 +74,10 @@ export const COMBAT_CONFIG = {
     ESCAPE_SWEEP_DISTANCE: 1000,
     ESCAPE_RECOVERY_SPEED_RATIO: 0.5,
     ESCAPE_TIMEOUT: 0.5,
+    /** Hostile heading clearance below which Cornered Breakout swaps to a strafe tangent (Sec 8.15.4). */
+    CORNERED_CLEARANCE_THRESHOLD: 48,
+    /** Seconds a cornered hostile commits to its breakout tangent before re-checking (Sec 8.15.4). */
+    CORNERED_BREAKOUT_COMMIT_SECONDS: 1.0,
     PROJECTILE_SPEED: 300,
     PROJECTILE_RADIUS: 3,
     LEAD_AIM_MAX_SECONDS: 1.2,

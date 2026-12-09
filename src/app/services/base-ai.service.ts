@@ -14,7 +14,8 @@ import {
   findCornerWaypoint,
   findCoverLaneCorner,
   getEntityHandedness,
-  getEntityPhaseIndex
+  getEntityPhaseIndex,
+  resolveCorneredBreakout
 } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
@@ -432,7 +433,16 @@ export class BaseAIService {
         ? entity.stats.pulseCooldownSeconds ?? 4.0
         : entity.stats.fireCooldownSeconds ?? COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
 
-    const desiredVelocity = this.calculateArchetypeMovement(entity, target, context, archetype);
+    // Cornered Breakout (Sec 8.15.4): archetype headings ignore walls, so correct a heading
+    // that points into a corner before steering pins the hostile against it.
+    const breakout = resolveCorneredBreakout(
+      entity,
+      this.calculateArchetypeMovement(entity, target, context, archetype),
+      target.position,
+      context.obstacles ?? [],
+      context.timeElapsed ?? 0
+    );
+    const desiredVelocity = breakout.desiredVelocity;
 
     let pulseTriggered = entity.pulseTriggered;
     let retaliationTimer = entity.retaliationTimer;
@@ -502,6 +512,8 @@ export class BaseAIService {
         rotation: nextRotation,
         pulseTriggered,
         retaliationTimer,
+        corneredBreakoutUntil: breakout.corneredBreakoutUntil,
+        corneredBreakoutSign: breakout.corneredBreakoutSign,
         ...(arcLash ?? {})
       },
       desiredVelocity,

@@ -253,6 +253,10 @@ export interface CombatEntity {
   stuckTimer?: number;
   escapeTimer?: number;
   escapeDirection?: Vector2D;
+  /** Simulation time until which a cornered hostile keeps its committed breakout tangent (Sec 8.15.4). */
+  corneredBreakoutUntil?: number;
+  /** Committed breakout tangent side: +1 = target direction rotated +90 degrees, -1 = rotated -90 degrees. */
+  corneredBreakoutSign?: 1 | -1;
 
   // Battle Telemetry
   telemetry?: DroneCombatTelemetry;
