@@ -122,6 +122,8 @@ Hardware components function similarly to gear in Action RPGs (like Diablo).This
 *   **The Override Principle**: The Slot-based Gambit System acts as an override mechanismto interrupt this Base AI. This creates specialized archetypes.
     *   Example "Dagger": IF Self: Energy Low -> THEN Evasive Maneuver.
     *   Example "Sphere": IF Self: Incoming Fire -> THEN Kinetic Ram.
+*   **Gambits Must Decide Fights**: Higher-threat contracts roll visible affixes that the Base AI handles badly and the right Gambit handles well, so programming, not only hardware, decides Tier II+ fights (`docs/roadmap.md` M2.9).
+*   **Target Priority**: Each drone has one target-priority setting (nearest, or one enemy type first). It is not a Gambit slot (`docs/roadmap.md` M2.9).
 *   **Priority**: The vertical order of slots determines the importance of actions.
 *   **Action Fallbacks**: If an IF condition is met, but the THEN action cannot beexecuted (e.g., insufficient energy), the system skips the action and evaluatesthe next slot.
 *   **Synergies**: Players can assign roles. For example, a "Marker" shurikenapplies debuffs, while a "Striker" shuriken attacks only marked targets.
@@ -219,10 +221,10 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 Determines the overall physical shape and combat specialization of the Shuriken.
 
 # 7. Enemy Design: The Zenith Collective & Sensor Counters
-The Zenith Collective and their assimilated troops demand specific programming:
+The Zenith Collective and their assimilated troops demand specific programming. Every archetype has one signature behavior with a visible tell that the Base AI handles badly and a Gambit answers. The Warden's pulse and Arc Lash are the model; the other three get theirs in `docs/roadmap.md` M2.9:
 
 *   **Zenith EMP-Wardens**: Utilize specialized AoE pulses that strip shields and stun drones, backed by a short-range Arc Lash that zaps the nearest drone and hits stunned drones twice as hard.
-*   **Phalanx Drones (Shield Bearers)**: Require specific shield-breaker routines or high-volume fire to neutralize.
+*   **Phalanx Tanks**: Heavily armored frontline screen that moves ahead of its allies. Its planned signature behavior projects a shield over nearby allies, answered by setting a drone's target priority to Phalanx first (`docs/roadmap.md` M2.9).
 
 ## 7.1 Enemy AI Behavior & Combat Protocols
 Zenith forces utilize advanced tactical protocols:
@@ -231,7 +233,7 @@ Zenith forces utilize advanced tactical protocols:
 
 # 8. The Workshop (Meta-Progression)
 *   **Repair Deck & NPC Mechanic**: Upgrading them increases Nanite speed.
-*   **Server Room & NPC Programmer**: Upgrading them unlocks more Gambit slots.
+*   **Server Room & NPC Programmer**: Gambit slots come only from the equipped Processor (`core_mechanics.md` Section 2.E). The NPC Programmer's upgrade is still to be designed (`docs/roadmap.md` M2.9).
 
 # 9. Setting & Art Direction
 *   **Visual Style**: A stark contrast. The underground human resistance base is dirty.    
