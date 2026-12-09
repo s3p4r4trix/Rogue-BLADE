@@ -59,6 +59,33 @@ describe('ShurikenStatsService & DamageMath', () => {
   });
 
   /**
+   * WHY: Some upgrades earn their slot through stats outside their own slot's main number
+   * (core_mechanics.md Sec 1 and 2.I). The Hauler adds hull HP and armor, reactor heat moves
+   * stealth, and the Omni-Node draws power. If the aggregation dropped any of these, the upgrade
+   * would silently fall back to being dominated.
+   */
+  it('aggregates cross-slot bonuses from engine, reactor, and processor', () => {
+    const find = <T extends { id: string }>(list: T[], id: string): T => list.find((part) => part.id === id)!;
+    const hauler = find(HARDWARE_INVENTORY.engines, 'eng-hauler');
+    const disc = find(HARDWARE_INVENTORY.formDesigns, 'form-disc');
+    const fusion = find(HARDWARE_INVENTORY.reactors, 'react-fusion');
+    const antimatter = find(HARDWARE_INVENTORY.reactors, 'react-antimatter');
+    const omni = find(HARDWARE_INVENTORY.processors, 'proc-omni');
+
+    // Starter: Drifter 10 stealth + Atomic -10 heat.
+    expect(service.calculateStats(createShuriken()).stealthValue).toBe(0);
+    expect(service.calculateStats(createShuriken({ reactor: fusion })).stealthValue).toBe(10);
+
+    const tank = service.calculateStats(createShuriken({ engine: hauler, formDesign: disc }));
+    expect(tank.maxHp).toBe(140); // Scrap-Metal 80 + 60
+    expect(tank.armorValue).toBe(10); // (2 + 6) * 1.3 = 10.4 -> 10
+
+    const loud = service.calculateStats(createShuriken({ reactor: antimatter, processor: omni }));
+    expect(loud.stealthValue).toBe(-15); // Drifter 10 + Antimatter -25
+    expect(loud.energyDrain).toBe(6); // Drifter 3 + Omni 3
+  });
+
+  /**
    * WHY: Overweight builds (>= 1000 mass) reach zero acceleration in movement physics.
    * Validation must reject overweight builds before deployment to prevent immobile soft-locks.
    */

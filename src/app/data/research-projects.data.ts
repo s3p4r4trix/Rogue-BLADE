@@ -29,7 +29,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-hauler',
     name: 'Hauler Mag-Lev Drive',
-    description: 'High-torque thrusters for heavier hull builds.',
+    description: 'Armored engine housing: +60 hull HP and +6 armor at the cost of speed.',
     category: 'COMPONENT',
     costPolymer: 45,
     costScrap: 75,
@@ -89,7 +89,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-form-disc',
     name: 'Disc Chassis Blueprint',
-    description: 'Balanced 1.0x armor and damage airframe geometry.',
+    description: 'Armored all-rounder: 1.3x armor at full speed and damage.',
     category: 'ALLOY',
     costPolymer: 45,
     costScrap: 65,
@@ -113,7 +113,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-fusion',
     name: 'Fusion Reactor Core',
-    description: 'Mid-tier energy regeneration for active Gambit cycling.',
+    description: '9/sec energy regeneration with no heat signature.',
     category: 'COMPONENT',
     costPolymer: 70,
     costScrap: 100,
@@ -249,7 +249,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-omni',
     name: 'Omni-Node Quantum Core',
-    description: '5 Gambit slots with ultra-fast 0.05s baseline reaction latency.',
+    description: '5 Gambit slots with ultra-fast 0.05s baseline reaction latency; draws 3 EU/s.',
     category: 'AI',
     costPolymer: 320,
     costScrap: 380,
@@ -273,7 +273,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-screamer',
     name: 'Screamer Overdrive Engine',
-    description: 'Extreme 500 top speed and 750 acceleration racing thruster.',
+    description: 'Extreme 580 top speed and 920 acceleration racing thruster.',
     category: 'COMPONENT',
     costPolymer: 300,
     costScrap: 360,
@@ -285,7 +285,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-antimatter',
     name: 'Antimatter Reactor',
-    description: '12/sec energy regeneration supporting Energy Blades & Shield Flare.',
+    description: '18/sec energy regeneration with a bright heat signature (-25 stealth).',
     category: 'SHIELD',
     costPolymer: 380,
     costScrap: 420,

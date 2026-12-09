@@ -105,14 +105,18 @@ export class ShurikenStatsService {
     if (!form) validationErrors.push('Missing Form Design.');
     if (!processor) validationErrors.push('Missing Processor.');
 
-    const maxHp = hull?.maxHp || 0;
-    const armorValue = Math.round((hull?.armorValue || 0) * (form?.armorMult ?? 1.0));
+    // Formula (core_mechanics.md Sec 1): armored engine housing (Hauler) adds to the hull before the chassis armorMult.
+    const maxHp = (hull?.maxHp || 0) + (engine?.maxHpBonus ?? 0);
+    const armorValue = Math.round(
+      ((hull?.armorValue || 0) + (engine?.armorBonus ?? 0)) * (form?.armorMult ?? 1.0)
+    );
     const maxShields = (hull?.shieldCapacity || 0) + (shield?.shieldCapacity || 0);
     const shieldRegenRate = shield?.regenRate || 0;
     const shieldEnergyCostPerRegen = shield?.energyCostPerRegen || 0;
 
     const evasionRate = Math.min(COMBAT_CONFIG.PHYSICS.MAX_EVASION_CAP, engine?.evasionRate || 0);
-    const stealthValue = engine?.stealthValue || 0;
+    // Formula (core_mechanics.md Sec 1): a hot reactor's heat signature offsets engine stealth.
+    const stealthValue = (engine?.stealthValue || 0) + (reactor?.stealthValue ?? 0);
 
     // Formula (core_mechanics.md Sec 1): (hullWeight * formDesignWeightMult) + sum(other weights)
     const hullWeight = (hull?.weight || 0) * (form?.weightMult ?? 1.0);
@@ -138,8 +142,9 @@ export class ShurikenStatsService {
     const acceleration = engine?.acceleration || 0;
 
     const maxEnergy = energyCell?.maxEnergy || 0;
+    // Formula (core_mechanics.md Sec 1): processors add passive draw on top of the engine.
     const energyRegen = reactor?.energyRegen || 0;
-    const energyDrain = engine?.energyDrain || 0;
+    const energyDrain = (engine?.energyDrain || 0) + (processor?.energyDrain ?? 0);
     const bladeEnergyCost = blade?.energyDrain || 0;
 
     const baseDamage = Math.round((blade?.baseDamage || 0) * (form?.damageMult ?? 1.0));

@@ -99,4 +99,24 @@ describe('computeStatDeltas', () => {
   it('ignores non-finite values', () => {
     expect(computeStatDeltas(BASE_STATS, { ...BASE_STATS, topSpeed: Number.NaN, maxHp: Number.POSITIVE_INFINITY })).toEqual([]);
   });
+
+  /**
+   * WHY: The Sharpened Edge's advantage is that hits are free. If the picker hid per-hit energy,
+   * the Vibro-Blade would look like a pure upgrade and the Edge would read as a trap.
+   */
+  it('shows per-hit blade energy as a cost', () => {
+    const vibro = computeStatDeltas(BASE_STATS, { ...BASE_STATS, bladeEnergyCost: 5 });
+    expect(vibro).toMatchObject([{ key: 'bladeEnergyCost', text: '+5 EU/hit', isImprovement: false }]);
+  });
+
+  /**
+   * WHY: Some parts earn their slot through an ability, not a number (the Terahertz Array sees
+   * through cover). Without a chip the picker would show such a part as nothing but red losses.
+   */
+  it('shows gained and lost abilities as chips', () => {
+    const gained = computeStatDeltas(BASE_STATS, { ...BASE_STATS, canBypassObstacleLOS: true });
+    expect(gained).toMatchObject([{ key: 'canBypassObstacleLOS', text: '+sees through cover', isImprovement: true }]);
+    const lost = computeStatDeltas({ ...BASE_STATS, canBypassObstacleLOS: true }, BASE_STATS);
+    expect(lost).toMatchObject([{ key: 'canBypassObstacleLOS', text: '−sees through cover', isImprovement: false }]);
+  });
 });

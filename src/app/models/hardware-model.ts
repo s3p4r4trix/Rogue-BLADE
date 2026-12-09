@@ -32,6 +32,10 @@ export interface AntiGravEngine extends HardwareComponent {
   evasionRate: number; // 0.0 - 1.0
   energyDrain: number;
   stealthValue: number;
+  /** Extra hull HP from armored engine housing (Hauler). Absent means 0. */
+  maxHpBonus?: number;
+  /** Extra flat armor from armored engine housing, scaled by the chassis armorMult. Absent means 0. */
+  armorBonus?: number;
 }
 
 /**
@@ -57,6 +61,8 @@ export interface EnergyCell extends HardwareComponent {
  */
 export interface Reactor extends HardwareComponent {
   energyRegen: number;
+  /** Heat signature added to drone stealth; negative values make the drone easier to detect. Absent means 0. */
+  stealthValue?: number;
 }
 
 /**
@@ -103,6 +109,8 @@ export interface Processor extends HardwareComponent {
   routineCapacity: number;
   reactionTime: number; // in seconds (formerly latency)
   processorSpeed: number; // for math logic scaling
+  /** Passive power draw (EU/s) added to the engine drain. Absent means 0. */
+  energyDrain?: number;
 }
 
 /**
