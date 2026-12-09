@@ -5,6 +5,7 @@ Settings lets a player toggle room backgrounds (`On` / `Off`) for a high-contras
 ## Sub-features
 
 - `settings-room-backdrops` toggles the `Room backgrounds` switch (`role="switch"`, `aria-checked`, label `On` / `Off`), updating `body.substrata-backdrops-off` / `body.substrata-backdrops-on` and persisting `rogueBlade_roomBackdrops` (under canonical `theme-substrata` / `rogueBlade_theme === 'substrata'`).
+- `settings-ambient` toggles the `Ambient sound` switch (`data-testid="audio-ambient-toggle"`, `role="switch"`, label `On` / `Off`) and persists `rogueBlade_ambientEnabled` (outside the save schema, so `Reset save data` leaves it alone). Ambient voices only start after the first tap or key press unlocks WebAudio.
 - `settings-autoscrap` sets Auto-scrap conversion (`Off`, `25%`, `50%`, `75%`; tiers 0–3) in `rogueBlade_autoScrapTier`.
 - `settings-reset-save` requires two-step confirmation (`Reset save data` -> `Yes, erase everything`), wipes progression, and shows `Save data erased. You are back to the starter kit.`.
 

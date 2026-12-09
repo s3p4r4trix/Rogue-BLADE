@@ -155,6 +155,7 @@ import { PageHeader } from '../components/page-header';
     <ng-template #deployButton>
       <button type="button"
               data-testid="deploy-strike"
+              data-ui-cue="confirm"
               (click)="deploySwarm()"
               [disabled]="!isLaunchReady() || !selectedContract()"
               class="sx-btn w-full min-h-[48px] px-4 text-sm font-bold border

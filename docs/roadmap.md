@@ -49,7 +49,6 @@ This document tracks **only unfinished** development milestones and the locked c
 ## Milestone 4: Onboarding, PWA & Endgame Polish
 
 - [ ] **Optional `.glb` 3D Chassis Pipeline:** Add lazy Draco-compressed `.glb` mesh swap-in through `UnitMeshFactoryService` (`UnitVisualRig` anchors) with dynamic Hull Tier, Blade damage, and future cosmetic skin material hooks.
-- [ ] **UI Audio & Ambient Polish:** Expand procedural WebAudio with subtle UI feedback and ambient workshop/arena layers.
 - [ ] **Onboarding & Late-Game Balance:** Concise first-run Gambit/Workshop walkthrough and full campaign economy/difficulty tuning across M3 Sectors.
 - [ ] **Bounded Recent Strikes History (Build Tuning):** Persist the last 5–10 `StrikeSettlement` snapshots (contract tier, outcome, and per-drone combat telemetry), accessible from `/liberation` or `/hub`, so players can compare build and gambit iterations across runs.
 - [ ] **Mobile PWA & Ergonomics:** Installable PWA manifest, refined mobile touch targets, and save export/import in Settings.
