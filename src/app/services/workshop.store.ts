@@ -16,8 +16,10 @@ import {
   createDefaultRoutines,
   createDefaultShurikens,
   createStarterShuriken,
+  parseBayNumber,
   loadSavedRoutinesMap,
   loadShurikens,
+  loadUnlockedBayCount,
   loadUnlockedComponents
 } from '../data/hardware-inventory.data';
 import { Action, GambitRoutine, Trigger } from '../models/gambit-model';
@@ -33,6 +35,11 @@ export interface WorkshopState {
   activeShurikenId: string;
   routinesMap: Record<string, GambitRoutine[]>;
   selectedInfoItem: Trigger | Action | null;
+  /**
+   * Permanent Drone Bay count (1–5). Separate from `availableShurikens.length` because a
+   * total squad wipe empties Bays 2–5 without re-locking them (core_mechanics.md Section 6.7).
+   */
+  unlockedBayCount: number;
 }
 
 function buildInitialWorkshopState(): WorkshopState {
@@ -52,7 +59,8 @@ function buildInitialWorkshopState(): WorkshopState {
     unlockedComponentIds: loadedUnlocked,
     activeShurikenId: resolvedActiveId,
     routinesMap: loadedRoutines,
-    selectedInfoItem: null
+    selectedInfoItem: null,
+    unlockedBayCount: loadUnlockedBayCount(loadedShurikens)
   };
 }
 
@@ -135,8 +143,15 @@ export const WorkshopStore = signalStore(
       return activeRoutines.some((routine) => !routine.trigger || !routine.action);
     }),
 
-    /** Number of unlocked Drone Bays (1–5). */
-    unlockedBayCount: computed(() => store.availableShurikens().length),
+    /** Unlocked bays (2–5) with no fabricated drone, in ascending order: the fabrication queue. */
+    emptyBayNumbers: computed(() => {
+      const filled = new Set(store.availableShurikens().map((drone) => parseBayNumber(drone.id)));
+      const empty: number[] = [];
+      for (let bay = 2; bay <= store.unlockedBayCount(); bay++) {
+        if (!filled.has(bay)) empty.push(bay);
+      }
+      return empty;
+    }),
 
     /** Shurikens currently designated as Swarm Masters with an equipped Semi-AI. */
     availableMasters: computed(() =>
@@ -274,7 +289,8 @@ export const WorkshopStore = signalStore(
       },
 
       /**
-       * Unlocks Drone Bay 2–5 idempotently, auto-initializing starter hardware and default Gambits.
+       * Permanently unlocks Drone Bay 2–5. Idempotent and never lowers the count.
+       * The bay starts empty: its drone is bought per run via `fabricateDrone` (Section 6.7.4).
        */
       unlockDroneBay(bayNumber: number): void {
         if (
@@ -284,16 +300,50 @@ export const WorkshopStore = signalStore(
         ) {
           return;
         }
-        const newDrone = createStarterShuriken(bayNumber);
-        const existing = store.availableShurikens();
-        if (existing.some((s) => s.id === newDrone.id)) return;
+        patchState(store, { unlockedBayCount: Math.max(store.unlockedBayCount(), bayNumber) });
+      },
 
+      /**
+       * Places a fresh Starter Kit drone in an unlocked, empty Bay 2–5. Payment is the caller's
+       * job (DroneFabricationService) so this store stays free of currency logic.
+       * Returns false and changes nothing when the bay is locked, filled, or out of range.
+       * Restores the bay's saved routines so a refabricated drone keeps its program across wipes.
+       */
+      fabricateDrone(bayNumber: number): boolean {
+        if (!store.emptyBayNumbers().includes(bayNumber)) return false;
+        const newDrone = createStarterShuriken(bayNumber);
+        const hangar = [...store.availableShurikens(), newDrone].sort(
+          (left, right) => (parseBayNumber(left.id) ?? 0) - (parseBayNumber(right.id) ?? 0)
+        );
         const currentMap = store.routinesMap();
         patchState(store, {
-          availableShurikens: [...existing, newDrone],
+          availableShurikens: hangar,
           routinesMap: {
             ...currentMap,
             [newDrone.id]: currentMap[newDrone.id] ?? createDefaultRoutines()
+          }
+        });
+        return true;
+      },
+
+      /**
+       * Total squad wipe (core_mechanics.md Section 6.7.3). Bay 1 keeps its identity and career
+       * stats but returns to the free Starter Kit; Bays 2–5 are emptied but stay unlocked.
+       * Routines and blueprints are permanent, so they are left untouched.
+       */
+      wipeSquad(): void {
+        const starter = createStarterShuriken(1);
+        const previousBayOne = store.availableShurikens().find((drone) => drone.id === starter.id);
+        const bayOne = previousBayOne
+          ? { ...starter, name: previousBayOne.name, stats: { ...previousBayOne.stats }, creationDate: previousBayOne.creationDate }
+          : starter;
+        const currentMap = store.routinesMap();
+        patchState(store, {
+          availableShurikens: [bayOne],
+          activeShurikenId: bayOne.id,
+          routinesMap: {
+            ...currentMap,
+            [bayOne.id]: currentMap[bayOne.id] ?? createDefaultRoutines()
           }
         });
       },
@@ -406,7 +456,8 @@ export const WorkshopStore = signalStore(
           unlockedComponentIds: [...STARTER_UNLOCKED_COMPONENT_IDS],
           activeShurikenId: defaults[0].id,
           routinesMap,
-          selectedInfoItem: null
+          selectedInfoItem: null,
+          unlockedBayCount: 1
         });
       },
 
@@ -432,6 +483,7 @@ export const WorkshopStore = signalStore(
         );
         safeSetItem(SAVE_KEYS.routinesMap, JSON.stringify(store.routinesMap()));
         safeSetItem(SAVE_KEYS.activeShuriken, store.activeShurikenId());
+        safeSetItem(SAVE_KEYS.unlockedBays, String(store.unlockedBayCount()));
       });
     }
   })

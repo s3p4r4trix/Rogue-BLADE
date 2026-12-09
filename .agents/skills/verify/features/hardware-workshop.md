@@ -21,7 +21,7 @@ The Workshop (route `/hardware`, eyebrow `Hardware bay`) lets a player switch be
 Preconditions:
 
 - App is healthy at `http://127.0.0.1:4299/hub` with clean `localStorage`.
-- For multi-bay and Leader/Follower (`MASTER`/`SLAVE`) linking, use the explicit post-strike-state precondition (`localStorage.setItem('rogueBlade_resources', JSON.stringify({credits:20000,polymer:5000,scrap:5000}))`) and decode Drone Bays 2–5 and `Scrap-Code "Feral"` in `/genesis` first.
+- For multi-bay and Leader/Follower (`MASTER`/`SLAVE`) linking, use the explicit post-strike-state precondition (`localStorage.setItem('rogueBlade_resources', JSON.stringify({credits:20000,polymer:5000,scrap:5000,zenithData:5000}))`), decode Drone Bays 2–5 and `Scrap-Code "Feral"` in `/genesis`, then press `Fabricate` for each bay in `Fabricate drones`. An unlocked bay without a fabricated drone shows `Empty`, not a drone.
 
 - **Open Workshop.** Click `Workshop` in the room navigation. Route changes to `/hardware` with heading `Workshop`, `Bay 1` active, and the `Chassis` strip showing `Shuriken` as `Equipped`.
 - **Configure AI module & squad role.** On phones, tap `Squad setup` first. When unlocked, select `Scrap-Code "Feral"` in `AI module`, click `Leader` (`Leading 0 of up to 4 Follower drones.`), switch to `Bay 2`, and click `Follower` (`Follows Rogue_Unit_01.`).

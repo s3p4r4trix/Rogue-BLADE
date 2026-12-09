@@ -3,13 +3,14 @@ import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, DroneOutcome, StrikeSettlement } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
 import { resolveTopGambitActionId } from '../utils/combat-telemetry.utils';
+import { computeZenithDataReward, isTotalSquadWipe } from '../utils/economy.utils';
 import { getDroneVitalStatus } from '../utils/squad-display.utils';
 import { PlayerStore } from './player.store';
 import { ScrapFilterService } from './scrap-filter.service';
 import { WorkshopStore } from './workshop.store';
 
 /**
- * Settles post-combat rewards, auto-scrap conversion, multi-wave defeat salvage bonuses,
+ * Settles post-combat rewards, permanent Zenith Data income, total-squad-wipe resolution, auto-scrap conversion, multi-wave defeat salvage bonuses,
  * and persistent career metrics across all deployed squad drones.
  */
 @Injectable({ providedIn: 'root' })
@@ -38,7 +39,8 @@ export class StrikeRewardService {
       ? {
           polymer: this.randomInt(mission.potentialLoot.polymerMin, mission.potentialLoot.polymerMax),
           scrap: this.randomInt(mission.potentialLoot.scrapMin, mission.potentialLoot.scrapMax),
-          credits: mission.potentialLoot.creditsBonus
+          credits: mission.potentialLoot.creditsBonus,
+          zenithData: 0
         }
       : {
           polymer: 0,
@@ -47,25 +49,40 @@ export class StrikeRewardService {
           ),
           credits: Math.floor(
             Math.max(10, Math.floor(mission.potentialLoot.creditsBonus * 0.15)) * defeatWaveMult
-          )
+          ),
+          zenithData: 0
         };
-
-    const filteredLoot = this.scrapFilterService.applyFilter(rawLoot);
-    const convertedPolymerToScrap = Math.max(0, rawLoot.polymer - filteredLoot.polymer);
-
-    this.playerStore.addResources(filteredLoot);
-
-    if (success) {
-      this.playerStore.incrementSuccessfulRuns();
-    } else {
-      this.playerStore.incrementFailedRuns();
-    }
 
     const deployedDrones = Array.isArray(playerEntities)
       ? playerEntities
       : playerEntities
         ? [playerEntities]
         : [];
+    const squadWiped = isTotalSquadWipe(
+      success,
+      deployedDrones.map((drone) => drone.stats.hp)
+    );
+    const squadKills = deployedDrones.reduce(
+      (total, drone) => total + Math.max(0, Math.round(drone.telemetry?.kills ?? 0)),
+      0
+    );
+    const zenithDataEarned = computeZenithDataReward(squadKills, wavesCleared);
+
+    const filteredLoot = this.scrapFilterService.applyFilter(rawLoot);
+    const convertedPolymerToScrap = Math.max(0, rawLoot.polymer - filteredLoot.polymer);
+    // A wipe forfeits run-bound salvage (Section 6.7.3): awarding it only to zero it a line later
+    // would also make the report claim Credits the player never keeps.
+    const awardedLoot = squadWiped
+      ? { ...filteredLoot, credits: 0, scrap: 0 }
+      : filteredLoot;
+
+    this.playerStore.addResources({ ...awardedLoot, zenithData: zenithDataEarned });
+
+    if (success) {
+      this.playerStore.incrementSuccessfulRuns();
+    } else {
+      this.playerStore.incrementFailedRuns();
+    }
 
     let hullRemaining = 0;
     let maxHull = 0;
@@ -109,13 +126,27 @@ export class StrikeRewardService {
       });
     }
 
+    // Wipe last, after telemetry is recorded, so career stats of the scrapped drones still count.
+    let creditsLost = 0;
+    let scrapLost = 0;
+    if (squadWiped) {
+      creditsLost = this.playerStore.resources().credits;
+      scrapLost = this.playerStore.resources().scrap;
+      this.playerStore.wipeRunResources();
+      this.workshopStore.wipeSquad();
+    }
+
     return {
       success,
       durationSeconds,
-      creditsEarned: filteredLoot.credits,
-      polymerEarned: filteredLoot.polymer,
-      scrapEarned: filteredLoot.scrap,
+      creditsEarned: awardedLoot.credits,
+      polymerEarned: awardedLoot.polymer,
+      scrapEarned: awardedLoot.scrap,
+      zenithDataEarned,
       convertedPolymerToScrap,
+      squadWiped,
+      creditsLost,
+      scrapLost,
       hullRemaining,
       maxHull,
       enemyName,

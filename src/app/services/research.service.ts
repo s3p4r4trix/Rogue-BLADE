@@ -4,6 +4,7 @@ import { ensureSaveSchemaVersion } from '../data/hardware-inventory.data';
 import { createDefaultResearchProjects } from '../data/research-projects.data';
 import { ResearchProject } from '../models/research-model';
 import { SAVE_KEYS, safeGetItem, safeRemoveItem, safeSetItem } from '../utils/storage.utils';
+import { canAffordCost, negateCost } from '../utils/economy.utils';
 import { PlayerStore } from './player.store';
 import { WorkshopStore } from './workshop.store';
 
@@ -53,17 +54,8 @@ export class ResearchService {
     if (!project || project.isCompleted || this.activeProjectId()) return;
     if (!this.arePrerequisitesMet(project)) return;
 
-    const playerResources = this.playerStore.resources();
-    if (
-      playerResources.polymer >= project.costPolymer &&
-      playerResources.scrap >= project.costScrap &&
-      playerResources.credits >= project.costCredits
-    ) {
-      this.playerStore.addResources({
-        polymer: -project.costPolymer,
-        scrap: -project.costScrap,
-        credits: -project.costCredits
-      });
+    if (canAffordCost(this.playerStore.resources(), project.cost)) {
+      this.playerStore.addResources(negateCost(project.cost));
 
       this.projects.update((list) =>
         list.map((proj) => (proj.id === projectId ? { ...proj, isStarted: true } : proj))

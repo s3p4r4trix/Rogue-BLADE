@@ -154,7 +154,14 @@ export interface StrikeSettlement {
   creditsEarned: number;
   polymerEarned: number;
   scrapEarned: number;
+  /** Permanent Zenith Data awarded for kills and cleared waves (core_mechanics.md Section 6.7.1). */
+  zenithDataEarned: number;
   convertedPolymerToScrap: number;
+  /** True when every deployed drone was destroyed: run-bound resources and drones 2–5 are gone. */
+  squadWiped: boolean;
+  /** Run-bound balances erased by the wipe (zero when `squadWiped` is false). */
+  creditsLost: number;
+  scrapLost: number;
   hullRemaining: number;
   maxHull: number;
   enemyName: string;

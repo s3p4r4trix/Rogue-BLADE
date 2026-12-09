@@ -322,7 +322,7 @@ The programming interface must be deep but strictly optimized for mobile screens
 Players must feel a sense of progression even after a total wipe. The game separates "Run-Bound" items from permanent "Meta-Progression."
 
 * **The Drone Swarm Cap:** To maintain visual clarity and UI sanity on mobile, the player's active swarm is strictly capped at **5 Drones**.
-* **Drone Bays (Permanent Unlocks):** Players start with 1 Drone Bay. They use base resources (Polymer, Scrap) to permanently build additional Drone Bays in the Genesis Chamber, allowing them to field more drones in future runs.
+* **Drone Bays (Permanent Unlocks):** Players start with 1 Drone Bay. They use permanent resources (Polymer, Zenith Data) to permanently build additional Drone Bays in the Genesis Chamber, allowing them to field more drones in future runs.
 * **The "Reverse-Engineering" Loop:** Instead of just dismantling old gear, players can spend resources to Reverse-Engineer hardware.
     * **For Rare/Alien Tech:** Destroys the item, but permanently uploads its unique Routine to the base Mainframe. The player can now flash this advanced routine onto basic hardware in future runs.
     * **For Basic/Common Tech:** Grants "Mastery" experience for that component class. Leveling up Drifter Engine mastery, for example, grants a permanent +5% speed to all future Drifter Engines.
