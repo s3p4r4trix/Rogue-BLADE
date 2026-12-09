@@ -24,6 +24,10 @@ export interface AABB {
   zHeight: number;
   /** Visual prop family for procedural arena cover; plain monolith when absent. */
   propKind?: ArenaPropKind;
+  /** Remaining hull points of Destructible Cover (core_mechanics.md Section 8.16.10). Absent = permanent. */
+  hp?: number;
+  /** Starting hull points of Destructible Cover. Absent = permanent. */
+  maxHp?: number;
 }
 
 /** Seeded lane skeletons for procedural arena layouts (core_mechanics.md Section 8.16). */
@@ -358,6 +362,16 @@ export type CombatEventPayload =
       type: 'WAVE_STARTED';
       wave: number;
       totalWaves: number;
+    }
+  | {
+      type: 'COVER_DESTROYED';
+      obstacleId: string;
+      propKind?: ArenaPropKind;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      zHeight: number;
     }
   | {
       type: 'UNIT_DESTROYED';

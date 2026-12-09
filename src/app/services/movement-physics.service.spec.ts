@@ -845,7 +845,8 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
           }
           for (const entity of store.entities()) {
             if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') continue;
-            for (const obstacle of layout.obstacles) {
+            // Live list: broken Destructible Cover (Sec 8.16.10) is open floor, not something to embed in.
+            for (const obstacle of store.obstacles()) {
               if (entity.z >= obstacle.zHeight) continue;
               const nearestX = Math.max(obstacle.x, Math.min(entity.position.x, obstacle.x + obstacle.width));
               const nearestY = Math.max(obstacle.y, Math.min(entity.position.y, obstacle.y + obstacle.height));

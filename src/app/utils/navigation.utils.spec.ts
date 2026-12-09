@@ -155,6 +155,55 @@ describe('sweepCircleAgainstObstacles (continuous Circle-vs-AABB)', () => {
 
 describe('resolveCircleObstacles (swept + discrete resolution)', () => {
   /**
+   * WHY: Kinetic slams damage Destructible Cover by the inward normal speed at contact (Section
+   * 8.16.10). The sweep must report which box was hit and that speed measured before the bounce,
+   * or a head-on 900 u/s ram would be scored at the damped 180 u/s rebound.
+   */
+  it('reports a head-on swept contact with the obstacle id and pre-bounce normal speed', () => {
+    const previousPosition = { x: 400, y: 300 - DRONE_RADIUS - 5 };
+    const resolved = resolveCircleObstacles(
+      { x: 400, y: previousPosition.y + 45 },
+      { x: 0, y: 900 },
+      DRONE_RADIUS,
+      0,
+      [THIN_WALL],
+      previousPosition
+    );
+
+    expect(resolved.impacts).toEqual([{ obstacleId: 'wall-1', normalSpeed: 900 }]);
+  });
+
+  /**
+   * WHY: A shallow approach must report only its inward component, so a drone carving past cover at
+   * full speed is not scored as a full-speed slam.
+   */
+  it('reports only the inward normal component for an angled approach', () => {
+    const resolved = resolveCircleObstacles(
+      { x: 390, y: 300 },
+      { x: 800, y: 400 },
+      DRONE_RADIUS,
+      0,
+      [THIN_WALL],
+      { x: 350, y: 280 }
+    );
+
+    expect(resolved.impacts).toHaveLength(1);
+    expect(resolved.impacts[0].normalSpeed).toBeCloseTo(400, 6);
+  });
+
+  /**
+   * WHY: Discrete depenetration (spawn overlap, separation pushes) is not an impact. Without a
+   * previous position there is no sweep, so no cover damage can come from position corrections.
+   */
+  it('reports no impacts in discrete-only mode or for open-space movement', () => {
+    const discreteOnly = resolveCircleObstacles({ x: 400, y: 295 }, { x: 0, y: 900 }, DRONE_RADIUS, 0, [THIN_WALL]);
+    const openSpace = resolveCircleObstacles({ x: 100, y: 110 }, { x: 0, y: 200 }, DRONE_RADIUS, 0, [THIN_WALL], { x: 100, y: 100 });
+
+    expect(discreteOnly.impacts).toEqual([]);
+    expect(openSpace.impacts).toEqual([]);
+  });
+
+  /**
    * WHY: Regression for the tunneling bug. A 900 u/s Gambit burst at the 0.05s frame clamp moves
    * 45 units per tick. Discrete-only resolution placed the center past the middle of a 60-unit
    * wall and popped it out the FAR side. With the previous position the sweep must stop the drone

@@ -37,6 +37,21 @@ export interface SweptObstacleContact {
   time: number;
   /** Unit surface normal of the Minkowski boundary at contact, pointing out of the obstacle. */
   normal: Vector2D;
+  /** Id of the obstacle that was hit. Empty when the contact was built against a bare box. */
+  obstacleId: string;
+}
+
+/** A swept contact against one box, before the caller tags it with the obstacle id. */
+type BoxContact = Omit<SweptObstacleContact, 'obstacleId'>;
+
+/**
+ * One swept contact against cover during a movement step, kept so Kinetic slams can damage
+ * Destructible Cover (core_mechanics.md Section 8.16.10).
+ */
+export interface ObstacleImpact {
+  obstacleId: string;
+  /** Inward normal speed at contact, `max(0, -velocity . normal)`, before the bounce. */
+  normalSpeed: number;
 }
 
 /**
@@ -71,7 +86,7 @@ export function sweepCircleAgainstObstacles(
 
     const contact = sweepPointAgainstRoundedBox(start, displacement, radius, obstacle);
     if (contact && (!earliestContact || contact.time < earliestContact.time)) {
-      earliestContact = contact;
+      earliestContact = { ...contact, obstacleId: obstacle.id };
     }
   }
 
@@ -102,14 +117,14 @@ function sweepPointAgainstRoundedBox(
   displacement: Vector2D,
   radius: number,
   box: AABB
-): SweptObstacleContact | null {
+): BoxContact | null {
   const left = box.x;
   const right = box.x + box.width;
   const top = box.y;
   const bottom = box.y + box.height;
 
-  let earliestContact: SweptObstacleContact | null = null;
-  const keepEarliest = (contact: SweptObstacleContact | null): void => {
+  let earliestContact: BoxContact | null = null;
+  const keepEarliest = (contact: BoxContact | null): void => {
     if (contact && (!earliestContact || contact.time < earliestContact.time)) {
       earliestContact = contact;
     }
@@ -149,7 +164,7 @@ function sweepPointAgainstFace(
   spanMax: number,
   outwardSign: 1 | -1,
   axis: 'x' | 'y'
-): SweptObstacleContact | null {
+): BoxContact | null {
   // Moving inward means moving opposite to the outward normal.
   if (deltaAxis * outwardSign >= 0) return null;
   // Start must be on or outside the face plane.
@@ -175,7 +190,7 @@ function sweepPointAgainstCircle(
   displacement: Vector2D,
   center: Vector2D,
   radius: number
-): SweptObstacleContact | null {
+): BoxContact | null {
   const offset = VectorMath.sub(start, center);
   const approachRate = VectorMath.dot(displacement, offset);
   if (approachRate >= 0) return null;
@@ -210,7 +225,7 @@ function sweepAndSlide(
   radius: number,
   z: number,
   obstacles: AABB[]
-): { position: Vector2D; velocity: Vector2D } {
+): { position: Vector2D; velocity: Vector2D; impacts: ObstacleImpact[] } {
   const damping = COMBAT_CONFIG.PHYSICS.OBSTACLE_BOUNCE_DAMPING;
   const maxContacts = COMBAT_CONFIG.PHYSICS.OBSTACLE_SWEEP_MAX_CONTACTS;
   const contactSkin = COMBAT_CONFIG.PHYSICS.OBSTACLE_SWEEP_CONTACT_SKIN;
@@ -218,11 +233,12 @@ function sweepAndSlide(
   let segmentStart = start;
   let segmentEnd = end;
   let resolvedVelocity = velocity;
+  const impacts: ObstacleImpact[] = [];
 
   for (let contactIndex = 0; contactIndex < maxContacts; contactIndex++) {
     const contact = sweepCircleAgainstObstacles(segmentStart, segmentEnd, radius, z, obstacles);
     if (!contact) {
-      return { position: segmentEnd, velocity: resolvedVelocity };
+      return { position: segmentEnd, velocity: resolvedVelocity, impacts };
     }
 
     const segmentDisplacement = VectorMath.sub(segmentEnd, segmentStart);
@@ -232,6 +248,7 @@ function sweepAndSlide(
     );
 
     const normalSpeed = VectorMath.dot(resolvedVelocity, contact.normal);
+    impacts.push({ obstacleId: contact.obstacleId, normalSpeed: Math.max(0, -normalSpeed) });
     if (normalSpeed < 0) {
       resolvedVelocity = VectorMath.sub(
         resolvedVelocity,
@@ -250,7 +267,7 @@ function sweepAndSlide(
     segmentEnd = VectorMath.add(contactPosition, slideDisplacement);
   }
 
-  return { position: segmentStart, velocity: resolvedVelocity };
+  return { position: segmentStart, velocity: resolvedVelocity, impacts };
 }
 
 /**
@@ -263,6 +280,8 @@ function sweepAndSlide(
  * runs on the result to depenetrate entities that started inside cover (spawn overlap or
  * circle-vs-circle separation pushes) and to clamp to the arena border. Callers that integrate
  * movement MUST pass `previousPosition`; discrete-only mode remains for pure position corrections.
+ * `impacts` lists the swept contacts (none in discrete-only mode) so callers can apply Kinetic slam
+ * damage to Destructible Cover (Section 8.16.10); depenetration pushes are not impacts.
  */
 export function resolveCircleObstacles(
   position: Vector2D,
@@ -271,11 +290,13 @@ export function resolveCircleObstacles(
   z: number,
   obstacles: AABB[],
   previousPosition?: Vector2D
-): { position: Vector2D; velocity: Vector2D } {
+): { position: Vector2D; velocity: Vector2D; impacts: ObstacleImpact[] } {
+  let impacts: ObstacleImpact[] = [];
   if (previousPosition) {
     const swept = sweepAndSlide(previousPosition, position, velocity, radius, z, obstacles);
     position = swept.position;
     velocity = swept.velocity;
+    impacts = swept.impacts;
   }
 
   let posX = position.x;
@@ -345,7 +366,8 @@ export function resolveCircleObstacles(
 
   return {
     position: { x: posX, y: posY },
-    velocity: { x: velX, y: velY }
+    velocity: { x: velX, y: velY },
+    impacts
   };
 }
 

@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, DamageType, Projectile, Vector2D } from '../models/combat-model';
 import { withEntityTelemetryDelta } from '../utils/combat-telemetry.utils';
+import { CoverHit, isDestructibleCover } from '../utils/cover-damage.utils';
 import { resolveIncomingDamage } from '../utils/damage-math.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
@@ -17,8 +18,16 @@ export class ProjectileManagerService {
   /**
    * Updates coordinates of active projectiles, resolving collisions against walls,
    * obstacles, and combat entities via unified shield/armor damage rules.
+   *
+   * @param coverHits Optional sink for raw projectile damage dealt to Destructible Cover
+   *   (core_mechanics.md Section 8.16.10). The engine applies all cover hits once per tick, so the
+   *   obstacle list stays stable while this tick's projectiles resolve.
    */
-  public updateProjectiles(entities: CombatEntity[], deltaTime: number): CombatEntity[] {
+  public updateProjectiles(
+    entities: CombatEntity[],
+    deltaTime: number,
+    coverHits?: CoverHit[]
+  ): CombatEntity[] {
     const projectiles = this.store.projectiles();
     const obstacles = this.store.obstacles();
     const updatedProjectiles: Projectile[] = [];
@@ -43,6 +52,9 @@ export class ProjectileManagerService {
       for (const obstacle of obstacles) {
         if (VectorMath.isPointInAABB(nextPosition, obstacle)) {
           hitObstacle = true;
+          if (isDestructibleCover(obstacle)) {
+            coverHits?.push({ obstacleId: obstacle.id, damage: projectile.damage });
+          }
           break;
         }
       }

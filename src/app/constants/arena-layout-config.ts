@@ -89,6 +89,16 @@ export const ARENA_LAYOUT_CONFIG = {
     BARRIER_FENCE: 40,
     WRECKED_VEHICLE: 36
   } as Record<ArenaPropKind, number>,
+  /**
+   * Destructible Cover hull points (core_mechanics.md Section 8.16.10). Light props break; kinds left
+   * out (Zenith pylons, ruined pillars) are permanent anchors, so the prop art signals what can fall.
+   */
+  COVER_MAX_HP: {
+    BARRIER_FENCE: 20,
+    INDUSTRIAL_CRATE: 30,
+    SERVER_RACK: 35,
+    WRECKED_VEHICLE: 55
+  } as Partial<Record<ArenaPropKind, number>>,
   FNV_OFFSET_BASIS: 2166136261,
   FNV_PRIME: 16777619
 } as const;

@@ -282,12 +282,18 @@ function toBox(recipe: ArenaSkeletonRecipe): Box {
   return { x: recipe.x, y: recipe.y, width: recipe.width, height: recipe.height };
 }
 
+/**
+ * Dresses raw boxes as one prop kind. Destructible kinds start at full HP; the HP comes from the kind
+ * alone so tagging draws no random numbers and seeded geometry stays identical (Section 8.16.10).
+ */
 function tagPiece(boxes: Box[], propKind: ArenaPropKind): AABB[] {
+  const coverMaxHp = ARENA_LAYOUT_CONFIG.COVER_MAX_HP[propKind];
   return boxes.map((box) => ({
     id: '',
     ...box,
     zHeight: ARENA_LAYOUT_CONFIG.PROP_Z_HEIGHT[propKind],
-    propKind
+    propKind,
+    ...(coverMaxHp !== undefined ? { hp: coverMaxHp, maxHp: coverMaxHp } : {})
   }));
 }
 

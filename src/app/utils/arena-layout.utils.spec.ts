@@ -29,8 +29,13 @@ function intersectionArea(first: AABB, second: AABB): number {
   return Math.max(0, overlapX) * Math.max(0, overlapY);
 }
 
+/**
+ * Generated once per file. Every sweep test only reads the layouts, and regenerating 600 of them
+ * per test pushed the slower tests past the 5s timeout when the full suite runs in parallel.
+ */
+let cachedSweepLayouts: ArenaLayout[] | null = null;
 const sweepLayouts = (): ArenaLayout[] =>
-  Array.from({ length: SEED_SWEEP }, (_, index) => generateArenaLayout(index * 7919 + 13));
+  (cachedSweepLayouts ??= Array.from({ length: SEED_SWEEP }, (_, index) => generateArenaLayout(index * 7919 + 13)));
 
 describe('arena-layout.utils', () => {
   /**
@@ -76,7 +81,8 @@ describe('arena-layout.utils', () => {
       expect(findLayoutViolations(layout.pieces), `seed ${layout.seed}`).toEqual([]);
       expect(layout.obstacles).toEqual(layout.pieces.flat());
     }
-  });
+    // 600 generations plus a pathing flood fill each exceed the default 5s under full-suite load.
+  }, 30_000);
 
   /**
    * WHY: The same contract must replay the same cover, or players cannot learn a map and specs
@@ -194,6 +200,31 @@ describe('arena-layout.utils', () => {
         expect(obstacle.zHeight).toBeGreaterThan(25);
       }
     }
+  });
+
+  /**
+   * WHY: Destructibility must be readable from the prop art (Section 8.16.10). Crates, fences,
+   * server racks, and wrecks start at full HP from their kind; pylons and pillars carry no HP and
+   * never break. Every seed must contain at least one breakable and the HP must not depend on RNG.
+   */
+  it('gives light props full HP from their kind and leaves heavy props permanent', () => {
+    const permanentKinds = new Set(['ZENITH_PYLON', 'RUINED_PILLAR']);
+    let breakableCount = 0;
+    for (const layout of sweepLayouts().slice(0, 120)) {
+      for (const obstacle of layout.obstacles) {
+        if (permanentKinds.has(obstacle.propKind!)) {
+          expect(obstacle.hp).toBeUndefined();
+          expect(obstacle.maxHp).toBeUndefined();
+        } else {
+          const kindHp = ARENA_LAYOUT_CONFIG.COVER_MAX_HP[obstacle.propKind!];
+          expect(kindHp).toBeGreaterThan(0);
+          expect(obstacle.hp).toBe(kindHp);
+          expect(obstacle.maxHp).toBe(kindHp);
+          breakableCount++;
+        }
+      }
+    }
+    expect(breakableCount).toBeGreaterThan(0);
   });
 
   /**
