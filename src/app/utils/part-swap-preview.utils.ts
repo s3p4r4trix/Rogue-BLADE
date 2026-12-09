@@ -33,6 +33,7 @@ export const PART_PREVIEW_STATS: readonly PreviewedStat[] = [
   { key: 'stealthValue', unitLabel: 'Stealth', betterWhen: 'higher', read: (stats) => stats.stealthValue, decimals: 0, suffix: ' stealth' },
   { key: 'baseDamage', unitLabel: 'Damage per hit', betterWhen: 'higher', read: (stats) => stats.baseDamage, decimals: 0, suffix: ' dmg' },
   { key: 'critChance', unitLabel: 'Critical hits', betterWhen: 'higher', read: (stats) => stats.critChance * 100, decimals: 0, suffix: '% crit' },
+  { key: 'bladeEnergyCost', unitLabel: 'Energy per hit', betterWhen: 'lower', read: (stats) => stats.bladeEnergyCost, decimals: 0, suffix: ' EU/hit' },
   { key: 'topSpeed', unitLabel: 'Top speed', betterWhen: 'higher', read: (stats) => stats.topSpeed, decimals: 0, suffix: ' u/s' },
   { key: 'weight', unitLabel: 'Weight', betterWhen: 'lower', read: (stats) => stats.weight, decimals: 1, suffix: ' kg' },
   { key: 'maxEnergy', unitLabel: 'Capacity', betterWhen: 'higher', read: (stats) => stats.maxEnergy, decimals: 0, suffix: ' EU' },
@@ -40,6 +41,20 @@ export const PART_PREVIEW_STATS: readonly PreviewedStat[] = [
   { key: 'sensorRange', unitLabel: 'Sensor range', betterWhen: 'higher', read: (stats) => stats.sensorRange, decimals: 0, suffix: 'u range' },
   { key: 'routineCapacity', unitLabel: 'Gambit slots', betterWhen: 'higher', read: (stats) => stats.routineCapacity, decimals: 0, suffix: ' gambit slots' },
   { key: 'effectiveReactionTime', unitLabel: 'Reaction time', betterWhen: 'lower', read: (stats) => stats.effectiveReactionTime, decimals: 2, suffix: 's reaction' },
+];
+
+/**
+ * Yes/no abilities a part swap can add or remove. WHY: some parts earn their slot through an
+ * ability rather than a number (the Abacus Chip resists EMP stuns, the Terahertz Array sees
+ * through cover). Without a chip the picker would show such a part as all losses.
+ */
+export const PART_PREVIEW_TRAITS: readonly {
+  readonly key: string;
+  readonly label: string;
+  readonly read: (stats: ComputedShurikenStats) => boolean;
+}[] = [
+  { key: 'canBypassObstacleLOS', label: 'sees through cover', read: (stats) => stats.canBypassObstacleLOS },
+  { key: 'empHardened', label: 'EMP stun immune', read: (stats) => stats.empHardened },
 ];
 
 /** One signed change a candidate part would cause, ready to render as a chip. */
@@ -81,6 +96,17 @@ export function computeStatDeltas(
       text: `${sign}${magnitude}${stat.suffix}`,
       isImprovement: stat.betterWhen === 'higher' ? change > 0 : change < 0,
       statLabel: stat.unitLabel,
+    });
+  }
+  for (const trait of PART_PREVIEW_TRAITS) {
+    const isGained = trait.read(candidateStats);
+    if (isGained === trait.read(equippedStats)) continue;
+    deltas.push({
+      key: trait.key,
+      change: isGained ? 1 : -1,
+      text: `${isGained ? '+' : '−'}${trait.label}`,
+      isImprovement: isGained,
+      statLabel: 'Ability',
     });
   }
   return deltas;
