@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AVAILABLE_ACTIONS, AVAILABLE_TRIGGERS } from '../data/hardware-inventory.data';
 import { BehaviorContext, CombatEntity } from '../models/combat-model';
 import { GambitActionId, GambitTriggerId } from '../models/gambit-model';
+import { resolveTopGambitActionId } from '../utils/combat-telemetry.utils';
 import { CombatStore } from './combat-store';
 import { RoutineService } from './routine.service';
 import { SensorService } from './sensor.service';
@@ -561,5 +562,45 @@ describe('RoutineService (7 Solo Triggers & 7 Solo Actions)', () => {
       createContext(enemy, { entities: [stationaryFlanker, enemy] })
     );
     expect(flankTick.entity.state).toBe('PURSUING');
+  });
+
+  /**
+   * WHY: Milestone 2.7 tracks gambitsTriggered and per-action gambitCounts strictly on fresh
+   * activations (not on continuation ticks or deferred ORBITING slots) for top-gambit reporting.
+   */
+  it('should increment gambitsTriggered and gambitCounts only on activation and break ties by priority', () => {
+    const enemy = createEntity({ id: 'e1', type: 'ENEMY', position: { x: 350, y: 100 } });
+    const gambits = [
+      { priority: 1, trigger: findTrigger('trig_target_acquired'), action: findAction('act_hit_and_run') },
+      { priority: 2, trigger: findTrigger('trig_enemy_vulnerable'), action: findAction('act_kinetic_ram') }
+    ];
+    const drone = createEntity({
+      id: 'p1',
+      gambitEvalTimer: 1.0,
+      gambits
+    });
+
+    const firstActivation = service.executeGambitTick(
+      drone,
+      createContext(enemy, { entities: [drone, enemy] })
+    );
+    expect(firstActivation.entity.telemetry?.gambitsTriggered).toBe(1);
+    expect(firstActivation.entity.telemetry?.gambitCounts).toEqual({ act_hit_and_run: 1 });
+
+    // Continuation tick while committed must not double-count
+    const continuation = service.executeGambitTick(
+      firstActivation.entity,
+      createContext(enemy, { entities: [firstActivation.entity, enemy] })
+    );
+    expect(continuation.entity.telemetry?.gambitsTriggered).toBe(1);
+    expect(continuation.entity.telemetry?.gambitCounts).toEqual({ act_hit_and_run: 1 });
+
+    // Tie-breaking selects priority 1 over priority 2 when counts are equal
+    expect(
+      resolveTopGambitActionId({ act_kinetic_ram: 3, act_hit_and_run: 3 }, gambits)
+    ).toBe('act_hit_and_run');
+    expect(
+      resolveTopGambitActionId({ act_kinetic_ram: 4, act_hit_and_run: 3 }, gambits)
+    ).toBe('act_kinetic_ram');
   });
 });

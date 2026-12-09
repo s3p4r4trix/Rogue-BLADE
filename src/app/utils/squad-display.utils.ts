@@ -1,4 +1,5 @@
 import { AIState, ActiveGambitState, SquadRole } from '../models/combat-model';
+import { GambitActionId } from '../models/gambit-model';
 
 /**
  * Player-facing role names for chips, bay tabs, and telemetry rows. WHY: the internal enum keeps
@@ -59,6 +60,29 @@ export interface DroneStatusSummaryInput {
   iffGlitchTimer?: number;
   activeGambit?: ActiveGambitState | null;
   hp: number;
+}
+
+/**
+ * Player-facing short designations for Gambit actions matching Rogue OS without the "Execute: " prefix.
+ */
+export const GAMBIT_ACTION_SHORT_LABEL: Record<GambitActionId, string> = {
+  act_hit_and_run: 'Hit & Run',
+  act_kinetic_ram: 'Kinetic Ram',
+  act_piercing_dash: 'Piercing Dash',
+  act_flank_maneuver: 'Flank Maneuver',
+  act_take_cover: 'Take Cover',
+  act_evasive_orbit: 'Evasive Orbit',
+  act_intercept_target: 'Intercept',
+  act_shield_flare: 'Shield Flare',
+  act_focus_master_target: 'Focus Fire'
+};
+
+/**
+ * Formats a GambitActionId for compact telemetry displays, returning "None" when no gambit fired.
+ */
+export function getGambitActionLabel(actionId: GambitActionId | null | undefined): string {
+  if (!actionId) return 'None';
+  return GAMBIT_ACTION_SHORT_LABEL[actionId] ?? formatSentenceCase(actionId);
 }
 
 /**

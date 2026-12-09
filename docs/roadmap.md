@@ -30,7 +30,6 @@ This document tracks **only unfinished** development milestones and the locked c
   - Render `Terahertz Array` detections behind solid cover as wireframe silhouettes.
   - Display a `3.0s` pulsing ghost blip at `lastSeenPos` when a drone loses LOS and enters `SEARCHING`.
 - [ ] **Arena Floor & Lighting Atmosphere Polish:** Refine arena perimeter geometry, sector floor grid/markings, and rim/ambient lighting so the 3D diorama matches the visual polish of the Substrata rooms.
-- [ ] **After-Action Per-Drone Combat Telemetry (`Observe & Learn`):** Track per-drone battle accumulators (`damageDealt`, `kills`, `damageTaken`, `hitsEvaded`, `gambitsTriggered` + top action, `emergencyReboots`) into `StrikeSettlement.droneOutcomes`, replace placeholder `enemiesKilled` in `StrikeRewardService` with real per-drone kills, and show a compact 3-stat summary (`Damage dealt + share %`, `Kills`, `Gambits triggered`) per `Squad outcome` row on `/strike-report` with an expandable breakdown (`Damage taken`, `Hits evaded`, `Top gambit`, `Reboots`).
 
 ---
 

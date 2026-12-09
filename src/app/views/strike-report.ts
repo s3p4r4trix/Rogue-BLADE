@@ -4,13 +4,19 @@ import { Router, RouterLink } from '@angular/router';
 import { CombatArenaComponent } from '../components/combat-arena';
 import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
 import { DroneOutcome, SquadRole, StrikeSettlement } from '../models/combat-model';
+import { GambitActionId } from '../models/gambit-model';
 import { CameraMode } from '../models/visual-rig-model';
 import { CombatAudioService } from '../services/combat-audio.service';
 import { CombatStore } from '../services/combat-store';
 import { MissionStore } from '../services/mission.store';
 import { StrikeRewardService } from '../services/strike-reward.service';
 import { WorkshopStore } from '../services/workshop.store';
-import { DRONE_VITAL_STATUS_LABEL, SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
+import { computeDamageSharePercent } from '../utils/combat-telemetry.utils';
+import {
+  DRONE_VITAL_STATUS_LABEL,
+  SQUAD_ROLE_SHORT_LABEL,
+  getGambitActionLabel
+} from '../utils/squad-display.utils';
 import { getBayNumber } from '../utils/squad-link.utils';
 import { LeaveConfirmable } from '../utils/leave-confirm.guard';
 
@@ -201,7 +207,10 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
                   </span>
                 </div>
 
+                @let squadDamageTotal = totalSquadDamageDealt(result.droneOutcomes);
                 @for (outcome of result.droneOutcomes; track outcome.id; let idx = $index) {
+                  @let isExpanded = isOutcomeExpanded(outcome.id);
+                  @let breakdownId = 'outcome-breakdown-' + idx;
                   <div data-testid="outcome-row"
                        class="pt-2.5 border-t border-white/10 first:border-t-0 first:pt-0 min-w-0">
                     <div class="flex items-center justify-between gap-2 min-w-0">
@@ -228,6 +237,70 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
                         {{ outcome.hp }}/{{ outcome.maxHp }} HP
                       </span>
                     </div>
+
+                    <button type="button"
+                            data-testid="outcome-toggle"
+                            [attr.aria-expanded]="isExpanded"
+                            [attr.aria-controls]="breakdownId"
+                            (click)="toggleOutcomeExpanded(outcome.id)"
+                            class="mt-2 w-full min-h-[44px] px-2.5 py-2 sx-well border-white/10 bg-black/45 hover:border-white/25 flex items-center justify-between gap-2 text-left min-w-0">
+                      <span data-testid="outcome-summary"
+                            class="grid grid-cols-3 gap-2 flex-1 min-w-0 text-xs">
+                        <span class="min-w-0">
+                          <span class="block text-slate-400">Damage</span>
+                          <span data-testid="outcome-damage-dealt" class="sx-readout text-white">
+                            {{ outcome.damageDealt }}
+                            <span data-testid="outcome-damage-share" class="text-slate-400 font-normal">({{ damageSharePercent(outcome.damageDealt, squadDamageTotal) }}%)</span>
+                          </span>
+                        </span>
+                        <span class="min-w-0">
+                          <span class="block text-slate-400">Kills</span>
+                          <span data-testid="outcome-kills" class="sx-readout text-white">{{ outcome.kills }}</span>
+                        </span>
+                        <span class="min-w-0">
+                          <span class="block text-slate-400">Gambits</span>
+                          <span data-testid="outcome-gambits" class="sx-readout text-white">{{ outcome.gambitsTriggered }}</span>
+                        </span>
+                      </span>
+                      <svg viewBox="0 0 12 12" aria-hidden="true"
+                           class="w-3 h-3 shrink-0 text-slate-300 transition-transform duration-150"
+                           [class.rotate-180]="isExpanded" fill="currentColor">
+                        <path d="M1 4l5 5 5-5z" />
+                      </svg>
+                    </button>
+
+                    @if (isExpanded) {
+                      <div [id]="breakdownId"
+                           data-testid="outcome-breakdown"
+                           class="mt-1.5 sx-well border-white/10 bg-black/65 p-2.5 sm:p-3 min-w-0">
+                        <dl class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs min-w-0">
+                          <div class="min-w-0">
+                            <dt class="sx-label text-slate-400">Damage taken</dt>
+                            <dd data-testid="outcome-damage-taken" class="sx-readout mt-0.5 text-sm text-rose-200">
+                              {{ outcome.damageTaken }}
+                            </dd>
+                          </div>
+                          <div class="min-w-0">
+                            <dt class="sx-label text-slate-400">Hits evaded</dt>
+                            <dd data-testid="outcome-hits-evaded" class="sx-readout mt-0.5 text-sm text-cyan-200">
+                              {{ outcome.hitsEvaded }}
+                            </dd>
+                          </div>
+                          <div class="min-w-0">
+                            <dt class="sx-label text-slate-400">Top gambit</dt>
+                            <dd data-testid="outcome-top-gambit" class="sx-readout mt-0.5 text-sm text-emerald-200 truncate">
+                              {{ formatTopGambit(outcome.topGambitActionId) }}
+                            </dd>
+                          </div>
+                          <div class="min-w-0">
+                            <dt class="sx-label text-slate-400">Reboots</dt>
+                            <dd data-testid="outcome-reboots" class="sx-readout mt-0.5 text-sm text-amber-200">
+                              {{ outcome.emergencyReboots }}
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+                    }
                   </div>
                 }
               </div>
@@ -327,6 +400,8 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
   readonly showOverlays = signal<boolean>(false);
   readonly cameraMode = signal<CameraMode>('ISO');
   readonly settlement = signal<StrikeSettlement | null>(null);
+  /** Drone IDs whose per-drone after-action telemetry breakdown row is currently expanded. */
+  readonly expandedOutcomeIds = signal<ReadonlySet<string>>(new Set());
 
   private isSettled = false;
   /** Set once the strike is cleared from MissionStore, so leaving twice never rerolls contracts twice. */
@@ -519,6 +594,39 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
     return outcomes.filter((outcome) => outcome.status !== 'DESTROYED').length;
   }
 
+  /** Returns whether a drone's expandable after-action breakdown row is open. */
+  isOutcomeExpanded(droneId: string): boolean {
+    return this.expandedOutcomeIds().has(droneId);
+  }
+
+  /** Toggles visibility of a drone's detailed telemetry breakdown row. */
+  toggleOutcomeExpanded(droneId: string): void {
+    this.expandedOutcomeIds.update((current) => {
+      const next = new Set(current);
+      if (next.has(droneId)) {
+        next.delete(droneId);
+      } else {
+        next.add(droneId);
+      }
+      return next;
+    });
+  }
+
+  /** Computes combined squad damage dealt across all deployed drones for share-percentage display. */
+  totalSquadDamageDealt(outcomes: DroneOutcome[]): number {
+    return outcomes.reduce((sum, outcome) => sum + Math.max(0, outcome.damageDealt), 0);
+  }
+
+  /** Returns rounded percentage share of squad damage dealt by a single drone. */
+  damageSharePercent(damageDealt: number, totalSquadDamage: number): number {
+    return computeDamageSharePercent(damageDealt, totalSquadDamage);
+  }
+
+  /** Formats the most frequently triggered Gambit action label (or "None"). */
+  formatTopGambit(actionId: GambitActionId | null): string {
+    return getGambitActionLabel(actionId);
+  }
+
   /** Maps squad role to consistent Substrata chip tones (`Leader` amber, `Follower` teal, `Solo` cyan). */
   getRoleChipClass(role: SquadRole): string {
     if (role === 'MASTER') return 'border-amber-500/60 bg-amber-950/45 text-amber-200';
@@ -562,6 +670,7 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
     if (!activeMission) return;
 
     this.isSettled = true;
+    this.expandedOutcomeIds.set(new Set());
     const entities = this.combatStore.entities();
     const playerEntities = entities.filter((e) => e.type === 'PLAYER');
     const enemyEntity = entities.find((e) => e.type === 'ENEMY');

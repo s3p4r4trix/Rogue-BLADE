@@ -82,7 +82,20 @@ export interface GambitTickResult {
 }
 
 /**
- * Per-drone lifecycle snapshot recorded in post-battle settlement telemetry.
+ * Per-drone battle accumulators tracked during a live simulation encounter.
+ */
+export interface DroneCombatTelemetry {
+  damageDealt: number;
+  kills: number;
+  damageTaken: number;
+  hitsEvaded: number;
+  gambitsTriggered: number;
+  gambitCounts: Partial<Record<GambitActionId, number>>;
+  emergencyReboots: number;
+}
+
+/**
+ * Per-drone lifecycle and combat telemetry snapshot recorded in post-battle settlement.
  */
 export interface DroneOutcome {
   id: string;
@@ -91,6 +104,13 @@ export interface DroneOutcome {
   hp: number;
   maxHp: number;
   status: 'ACTIVE' | 'WITHDRAWN' | 'DESTROYED';
+  damageDealt: number;
+  kills: number;
+  damageTaken: number;
+  hitsEvaded: number;
+  gambitsTriggered: number;
+  topGambitActionId: GambitActionId | null;
+  emergencyReboots: number;
 }
 
 /**
@@ -196,6 +216,9 @@ export interface CombatEntity {
   stuckTimer?: number;
   escapeTimer?: number;
   escapeDirection?: Vector2D;
+
+  // Battle Telemetry
+  telemetry?: DroneCombatTelemetry;
 }
 
 /**

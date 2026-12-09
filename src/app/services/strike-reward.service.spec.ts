@@ -82,9 +82,84 @@ describe('StrikeRewardService', () => {
     });
     expect(mockPlayerStore.incrementSuccessfulRuns).toHaveBeenCalledTimes(1);
     expect(mockWorkshopStore.recordCombatStats).toHaveBeenCalledWith('s1', {
-      enemiesKilled: 1,
+      enemiesKilled: 0,
       lostHealth: 20,
       timeOnline: 18
+    });
+  });
+
+  /**
+   * WHY: Milestone 2.7 replaces the placeholder `success ? wavesCleared : 0` with real per-drone
+   * final-blow kills even across multi-drone squads or retreats after Wave 1 kills.
+   */
+  it('should persist real per-drone kills to WorkshopStore instead of wavesCleared placeholder', () => {
+    const killerDrone = statsService.createPlayerCombatEntity(
+      { ...DEFAULT_SHURIKEN, id: 's1', name: 'Alpha' },
+      [],
+      { x: 200, y: 720 }
+    );
+    killerDrone.telemetry = {
+      damageDealt: 180,
+      kills: 2,
+      damageTaken: 35,
+      hitsEvaded: 3,
+      gambitsTriggered: 4,
+      gambitCounts: { act_hit_and_run: 3, act_evasive_orbit: 1 },
+      emergencyReboots: 1
+    };
+
+    const supportDrone = statsService.createPlayerCombatEntity(
+      { ...DEFAULT_SHURIKEN, id: 's2', name: 'Beta' },
+      [],
+      { x: 400, y: 720 }
+    );
+    supportDrone.telemetry = {
+      damageDealt: 40,
+      kills: 0,
+      damageTaken: 80,
+      hitsEvaded: 1,
+      gambitsTriggered: 0,
+      gambitCounts: {},
+      emergencyReboots: 0
+    };
+    supportDrone.stats.hp = 0;
+
+    const settlement = service.settleStrike(
+      { ...sampleMission, totalWaves: 2 },
+      false,
+      42,
+      [killerDrone, supportDrone],
+      'Zenith',
+      { wavesCleared: 1, totalWaves: 2 }
+    );
+
+    expect(mockWorkshopStore.recordCombatStats).toHaveBeenNthCalledWith(1, 's1', {
+      enemiesKilled: 2,
+      lostHealth: 0,
+      timeOnline: 42
+    });
+    expect(mockWorkshopStore.recordCombatStats).toHaveBeenNthCalledWith(2, 's2', {
+      enemiesKilled: 0,
+      lostHealth: 80,
+      timeOnline: 42
+    });
+    expect(settlement.droneOutcomes?.[0]).toMatchObject({
+      damageDealt: 180,
+      kills: 2,
+      damageTaken: 35,
+      hitsEvaded: 3,
+      gambitsTriggered: 4,
+      topGambitActionId: 'act_hit_and_run',
+      emergencyReboots: 1
+    });
+    expect(settlement.droneOutcomes?.[1]).toMatchObject({
+      damageDealt: 40,
+      kills: 0,
+      damageTaken: 80,
+      hitsEvaded: 1,
+      gambitsTriggered: 0,
+      topGambitActionId: null,
+      emergencyReboots: 0
     });
   });
 
@@ -177,7 +252,14 @@ describe('StrikeRewardService', () => {
         squadRole: 'MASTER',
         hp: 12,
         maxHp: 80,
-        status: 'WITHDRAWN'
+        status: 'WITHDRAWN',
+        damageDealt: 0,
+        kills: 0,
+        damageTaken: 0,
+        hitsEvaded: 0,
+        gambitsTriggered: 0,
+        topGambitActionId: null,
+        emergencyReboots: 0
       },
       {
         id: 'shuriken-02',
@@ -185,7 +267,14 @@ describe('StrikeRewardService', () => {
         squadRole: 'SLAVE',
         hp: 0,
         maxHp: 80,
-        status: 'DESTROYED'
+        status: 'DESTROYED',
+        damageDealt: 0,
+        kills: 0,
+        damageTaken: 0,
+        hitsEvaded: 0,
+        gambitsTriggered: 0,
+        topGambitActionId: null,
+        emergencyReboots: 0
       }
     ]);
   });

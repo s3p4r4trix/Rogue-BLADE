@@ -6,6 +6,7 @@ import { GambitRoutine } from '../models/gambit-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
 import { UnitVisualProfile } from '../models/visual-rig-model';
+import { createEmptyDroneTelemetry } from '../utils/combat-telemetry.utils';
 import { SQUAD_RENDER_CONFIG } from '../utils/squad-display.utils';
 
 /**
@@ -336,7 +337,8 @@ export class ShurikenStatsService {
       visual: buildShurikenVisualProfile(shuriken, effectiveRole),
       stateTimer: 0,
       retaliationTimer: 0,
-      hitFlash: 0
+      hitFlash: 0,
+      telemetry: createEmptyDroneTelemetry()
     };
   }
 
@@ -414,7 +416,8 @@ export class ShurikenStatsService {
       },
       stateTimer: 0,
       retaliationTimer: 0,
-      hitFlash: 0
+      hitFlash: 0,
+      telemetry: createEmptyDroneTelemetry()
     };
   }
 }

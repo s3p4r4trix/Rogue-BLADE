@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, DroneOutcome, StrikeSettlement } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
+import { resolveTopGambitActionId } from '../utils/combat-telemetry.utils';
 import { getDroneVitalStatus } from '../utils/squad-display.utils';
 import { PlayerStore } from './player.store';
 import { ScrapFilterService } from './scrap-filter.service';
@@ -73,6 +74,15 @@ export class StrikeRewardService {
     for (const drone of deployedDrones) {
       const droneHull = Math.max(0, Math.round(drone.stats.hp));
       const droneMaxHull = Math.max(0, Math.round(drone.stats.maxHp));
+      const telemetry = drone.telemetry;
+      const damageDealt = Math.max(0, Math.round(telemetry?.damageDealt ?? 0));
+      const kills = Math.max(0, Math.round(telemetry?.kills ?? 0));
+      const damageTaken = Math.max(0, Math.round(telemetry?.damageTaken ?? 0));
+      const hitsEvaded = Math.max(0, Math.round(telemetry?.hitsEvaded ?? 0));
+      const gambitsTriggered = Math.max(0, Math.round(telemetry?.gambitsTriggered ?? 0));
+      const emergencyReboots = Math.max(0, Math.round(telemetry?.emergencyReboots ?? 0));
+      const topGambitActionId = resolveTopGambitActionId(telemetry?.gambitCounts, drone.gambits);
+
       hullRemaining += droneHull;
       maxHull += droneMaxHull;
 
@@ -82,11 +92,18 @@ export class StrikeRewardService {
         squadRole: drone.squadRole ?? 'SOLO',
         hp: droneHull,
         maxHp: droneMaxHull,
-        status: getDroneVitalStatus(drone.stats.hp, drone.state)
+        status: getDroneVitalStatus(drone.stats.hp, drone.state),
+        damageDealt,
+        kills,
+        damageTaken,
+        hitsEvaded,
+        gambitsTriggered,
+        topGambitActionId,
+        emergencyReboots
       });
 
       this.workshopStore.recordCombatStats(drone.id, {
-        enemiesKilled: success ? wavesCleared : 0,
+        enemiesKilled: kills,
         lostHealth: Math.max(0, droneMaxHull - droneHull),
         timeOnline: Math.max(0, Math.round(durationSeconds))
       });

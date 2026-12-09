@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity } from '../models/combat-model';
+import { accumulateDroneTelemetry } from '../utils/combat-telemetry.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
 
@@ -39,6 +40,7 @@ export class EnergyShieldService {
     let rebootSurgeTimer = entity.rebootSurgeTimer || 0;
     let activeGambit = entity.activeGambit ?? null;
     let evasionBonus = entity.evasionBonus || 0;
+    let nextTelemetry = entity.telemetry;
 
     if (entity.type === 'PLAYER') {
       if (nextState === 'REBOOTING') {
@@ -98,6 +100,7 @@ export class EnergyShieldService {
           stateTimer = 0;
           activeGambit = null;
           evasionBonus = 0;
+          nextTelemetry = accumulateDroneTelemetry(nextTelemetry, { emergencyReboots: 1 });
           this.store.addLog(
             `[SYSTEM] ${entity.name} ENERGY DEPLETED. Emergency reboot sequence initiated.`
           );
@@ -118,7 +121,8 @@ export class EnergyShieldService {
       damageImmunityTimer: nextDamageImmunity,
       gambitCooldowns: nextGambitCooldowns,
       activeGambit,
-      evasionBonus
+      evasionBonus,
+      telemetry: nextTelemetry
     };
   }
 }

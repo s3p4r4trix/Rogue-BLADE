@@ -520,6 +520,14 @@ Battle state is managed via an Angular-based centralized CombatStore (NgRx Signa
     *   **State Transitions:** `[STATE] EntityName: NEW_STATE`
     *   **Firing:** `[COMBAT] [HOSTILE] EntityName fired ENERGY projectile at TargetName.`
     *   **Swarm Coordination:** `[SWARM] EntityName: IFF Glitch (0.5s fallback).`, `[SWARM] EntityName: Chaos Mode (5.0s).`, `[SWARM] EntityName: Withdrawn.`
+*   **After-Action Per-Drone Combat Telemetry (`DroneCombatTelemetry` -> `DroneOutcome`):** Each deployed player drone accumulates battle-scoped counters during the simulation:
+    *   `damageDealt`: Cumulative `totalDamage` (`shieldDamage + hullDamage`) inflicted by the drone via strikes, glancing blows, or player projectiles.
+    *   `kills`: Count of hostile units whose `hp` dropped from `> 0` to `<= 0` on the drone's final blow (`WorkshopStore.recordCombatStats` persists this real per-drone `kills` value into `enemiesKilled`).
+    *   `damageTaken`: Cumulative `totalDamage` received from incoming hits and EMP shield collapses.
+    *   `hitsEvaded`: Count of incoming strikes or projectiles dodged via evasion (`evaded === true`).
+    *   `gambitsTriggered` & `gambitCounts`: Total Gambit activations and per-`GambitActionId` counts; `topGambitActionId` resolves to the highest-count action (breaking ties by priority order in `drone.gambits`, or `null` when `0` Gambits triggered).
+    *   `emergencyReboots`: Count of transitions into `REBOOTING` when energy reaches `0`.
+    *   **Squad Damage Share %:** For each deployed drone, `damageSharePercent = totalSquadDamageDealt > 0 ? round((damageDealt / totalSquadDamageDealt) * 100) : 0`.
 
 ### 8.12 Reactive Awareness (Damage Registry)
 

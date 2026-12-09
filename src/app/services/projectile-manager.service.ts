@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, Projectile } from '../models/combat-model';
+import { withEntityTelemetryDelta } from '../utils/combat-telemetry.utils';
 import { resolveIncomingDamage } from '../utils/damage-math.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
@@ -84,6 +85,7 @@ export class ProjectileManagerService {
               `[COMBAT] ${target.name} Shield Flare negated incoming ${projectile.damageType} projectile.`
             );
           } else if (damageResult.evaded) {
+            updatedEntities[i] = withEntityTelemetryDelta(target, { hitsEvaded: 1 });
             this.store.addLog(
               `[COMBAT] ${tagPrefix}Projectile [EVADED] by ${target.name}.`
             );
@@ -91,18 +93,30 @@ export class ProjectileManagerService {
             const shouldReengage =
               target.state === 'PATROLLING' || target.state === 'SEARCHING';
 
-            updatedEntities[i] = {
-              ...target,
-              stats: {
-                ...target.stats,
-                hp: damageResult.remainingHp,
-                shields: damageResult.remainingShields
+            updatedEntities[i] = withEntityTelemetryDelta(
+              {
+                ...target,
+                stats: {
+                  ...target.stats,
+                  hp: damageResult.remainingHp,
+                  shields: damageResult.remainingShields
+                },
+                hitFlash: 0.15,
+                lastSeenPos: { ...projectile.position },
+                stateTimer: shouldReengage ? 0 : target.stateTimer,
+                state: shouldReengage ? 'PURSUING' : target.state
               },
-              hitFlash: 0.15,
-              lastSeenPos: { ...projectile.position },
-              stateTimer: shouldReengage ? 0 : target.stateTimer,
-              state: shouldReengage ? 'PURSUING' : target.state
-            };
+              { damageTaken: damageResult.totalDamage }
+            );
+
+            const sourceIdx = updatedEntities.findIndex((e) => e.id === projectile.sourceId);
+            if (sourceIdx !== -1) {
+              const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
+              updatedEntities[sourceIdx] = withEntityTelemetryDelta(updatedEntities[sourceIdx], {
+                damageDealt: damageResult.totalDamage,
+                kills: killedTarget
+              });
+            }
 
             const shieldAbsorbed = target.stats.shields > 0;
             const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
@@ -177,6 +191,7 @@ export class ProjectileManagerService {
       }
 
       if (target.stats.shields > 0) {
+        const collapsedShields = target.stats.shields;
         this.store.emitCombatEvent({
           type: 'SHIELD_BREAK',
           entityId: target.id,
@@ -186,11 +201,14 @@ export class ProjectileManagerService {
           radius: target.radius
         });
         this.store.addLog(`[COMBAT] ${target.name} SHIELD_COLLAPSE. Pulse neutralized.`);
-        return {
-          ...target,
-          stats: { ...target.stats, shields: 0 },
-          hitFlash: 0.3
-        };
+        return withEntityTelemetryDelta(
+          {
+            ...target,
+            stats: { ...target.stats, shields: 0 },
+            hitFlash: 0.3
+          },
+          { damageTaken: collapsedShields }
+        );
       }
 
       if (!target.empGroundingTimer) {

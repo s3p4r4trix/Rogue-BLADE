@@ -8,7 +8,7 @@ The Missions room (route `/liberation`, eyebrow `Liberation Strike`) lets a play
 - `strike-arena-controls` renders the 800x800 Three.js 3D Isometric Arena on `/strike-report` with `Wave X/Y` and `Squad x/y` HUD chips and wave banners like `Wave 1 cleared · Wave 2 inbound`, and toggles `Speed 1x`/`2x`, `Camera iso`/`top`, `Overlays off`/`on`, and `Pause`/`Resume`.
 - `strike-leave-confirm` makes every exit from an unsettled fight (`← Base` / `data-testid="strike-leave-base"`, browser Back) pause the fight and open `Leave the mission?` (`data-testid="leave-confirm"`). `Stay and fight` cancels and restores the pause state; `Retreat and leave` settles a retreat (emergency salvage) and navigates. After settlement, leaving needs no confirmation.
 - `strike-wave-telemetry` shows compact `Hostile targets` (`H1`–`H3`) and `Squad vitals` (`B1`–`B5`, role, HP/SH/EN) plus combat logs in `Tactical telemetry`.
-- `strike-settlement-salvage` settles victory or `Retreat` into the post-battle Settlement card (`Squad hull`, `Waves`, and `Squad outcome` rows) and persists earned Credits/Scrap in TopBar and `rogueBlade_resources`.
+- `strike-settlement-salvage` settles victory or `Retreat` into the post-battle Settlement card (`Squad hull`, `Waves`, and `Squad outcome` rows with a 3-stat summary `Damage + share %`, `Kills`, `Gambits`, plus an expandable breakdown showing `Damage taken`, `Hits evaded`, `Top gambit`, and `Reboots`) and persists earned Credits/Scrap in TopBar and `rogueBlade_resources`.
 
 ## How to get to it (user POV)
 
@@ -29,8 +29,9 @@ Preconditions:
 - **Toggle pure auto-battler controls.** Click `Speed 1x` -> button reads `Speed 2x` and arena badge reads `Live · 2x`. Click `Overlays off` -> button reads `Overlays on`. Click `Pause` -> button reads `Resume` and arena badge reads `Paused`, then click `Resume`.
 - **Leave mid-fight.** Click `← Base`. The fight pauses (`Paused` badge) and `Leave the mission?` opens with the route still `/strike-report`. Click `Stay and fight`: the dialog closes and the badge returns to `Live · 1x` (or `Live · 2x`). Click `← Base` again, then `Retreat and leave`: the route changes to `/hub` and the TopBar shows the salvage. Start a new strike for the next step.
 - **Retreat and settle salvage.** Click `Retreat`. The post-battle Settlement card appears with heading `Mission failed: emergency salvage recovered` and non-zero `+SCR` and `+CR` amounts.
+- **Inspect per-drone Squad outcome telemetry.** Each `Squad outcome` row shows the 3-stat summary (`Damage` + `%`, `Kills`, `Gambits`) with `aria-expanded="false"`. Click the row toggle (`>= 44px` height): `aria-expanded` becomes `"true"` and the breakdown panel reveals `Damage taken`, `Hits evaded`, `Top gambit`, and `Reboots`. Click again to collapse back to `"false"`.
 - **Confirm persistence.** Check the TopBar `Credits` / `CR` and `Scrap` / `SCR` readouts match the earned salvage and `localStorage.getItem('rogueBlade_resources')` stores the same non-zero `credits` and `scrap`.
-- **Mobile & console check.** Resize viewport to `375x812`, verify `document.documentElement.scrollWidth <= window.innerWidth`, confirm `0` uncaught console errors, and capture a screenshot.
+- **Mobile & console check.** Check both `375x812` and `1280x800` viewports (with the breakdown expanded on `375x812`), verify `document.documentElement.scrollWidth <= window.innerWidth`, confirm `0` uncaught console errors, and capture screenshots.
 
 ## Gotchas
 

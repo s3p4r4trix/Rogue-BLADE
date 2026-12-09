@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AVAILABLE_ACTIONS, AVAILABLE_TRIGGERS } from '../data/hardware-inventory.data';
 import { CombatEntity } from '../models/combat-model';
+import { MissionContract } from '../models/mission-model';
 import { BaseAIService } from './base-ai.service';
 import { CombatEngineService } from './combat-engine.service';
 import { CombatStore } from './combat-store';
@@ -410,5 +411,139 @@ describe('CombatEngineService Integration', () => {
     const updatedPlayer = updated.find((e) => e.id === 'p1')!;
     expect(updatedPlayer.state).toBe('REBOOTING');
     expect(updatedPlayer.stateTimer).toBeCloseTo(2.1, 2);
+  });
+
+  /**
+   * WHY: Milestone 2.7 Observe & Learn tracks per-drone damageDealt (shields + hull),
+   * final-blow kills, damageTaken, hitsEvaded, and single-count emergencyReboots across ticks.
+   */
+  it('should accumulate damageDealt, kills, damageTaken, hitsEvaded, and emergencyReboots per drone', () => {
+    const rebooter = createMockEntity('p1', 'PLAYER', 200, 200);
+    rebooter.stats.energy = 0; // Triggers Emergency Reboot once
+
+    const dodger = createMockEntity('p2', 'PLAYER', 300, 300);
+    dodger.stats.evasionRate = 0.75;
+    dodger.stats.shields = 20;
+    dodger.stats.maxShields = 20;
+
+    const enemy = createMockEntity('e1', 'ENEMY', 110, 100);
+    enemy.stats.hp = 15;
+    enemy.stats.shields = 5;
+
+    mockStore.entities.mockReturnValue([rebooter, dodger, enemy]);
+    mockSensorService.getEnemiesInRadar.mockReturnValue([enemy]);
+    mockStore.projectiles.mockReturnValue([
+      {
+        id: 'proj-evade',
+        sourceId: 'e1',
+        sourceType: 'ENEMY',
+        position: { x: 300, y: 300 },
+        velocity: { x: 0, y: 0 },
+        damage: 25,
+        damageType: 'ENERGY',
+        radius: 5
+      }
+    ]);
+    // Ensure dodge succeeds (<= 0.75)
+    const randSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+
+    service.updateTick(0.1);
+
+    const tick1Entities: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const updatedRebooter = tick1Entities.find((e) => e.id === 'p1')!;
+    const updatedDodger = tick1Entities.find((e) => e.id === 'p2')!;
+
+    // Rebooter entered REBOOTING once on tick 1
+    expect(updatedRebooter.state).toBe('REBOOTING');
+    expect(updatedRebooter.telemetry?.emergencyReboots).toBe(1);
+    // Dodger evaded the incoming projectile
+    expect(updatedDodger.telemetry?.hitsEvaded).toBe(1);
+    expect(updatedDodger.telemetry?.damageTaken).toBe(0);
+
+    // Next tick while still REBOOTING must not increment emergencyReboots again, and an active
+    // striker killing the enemy records damageDealt (shield + hull) and 1 final-blow kill.
+    const striker = createMockEntity('p3', 'PLAYER', 100, 100);
+    striker.state = 'STRIKING';
+    striker.targetId = 'e1';
+    striker.velocity = { x: 150, y: 0 };
+    striker.stats.baseDamage = 30;
+    striker.stats.damageType = 'ENERGY';
+
+    const hitTarget = createMockEntity('p4', 'PLAYER', 400, 400);
+    hitTarget.stats.shields = 10;
+    hitTarget.stats.maxShields = 10;
+    hitTarget.stats.evasionRate = 0;
+
+    mockStore.setEntities.mockClear();
+    mockStore.entities.mockReturnValue([updatedRebooter, striker, hitTarget, enemy]);
+    mockStore.projectiles.mockReturnValue([
+      {
+        id: 'proj-hit',
+        sourceId: 'e1',
+        sourceType: 'ENEMY',
+        position: { x: 400, y: 400 },
+        velocity: { x: 0, y: 0 },
+        damage: 15,
+        damageType: 'ENERGY',
+        radius: 5
+      }
+    ]);
+    randSpy.mockReturnValue(0.99);
+
+    service.updateTick(0.1);
+
+    const tick2Entities: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const rebootingAgain = tick2Entities.find((e) => e.id === 'p1')!;
+    const updatedStriker = tick2Entities.find((e) => e.id === 'p3')!;
+    const updatedHitTarget = tick2Entities.find((e) => e.id === 'p4')!;
+
+    expect(rebootingAgain.telemetry?.emergencyReboots).toBe(1);
+    // ENERGY vs 5 shields (2x = 30 potential -> 5 shield dmg + overflow hull dmg > 15 HP) => killed enemy
+    expect(updatedStriker.telemetry?.kills).toBe(1);
+    expect(updatedStriker.telemetry?.damageDealt).toBeGreaterThanOrEqual(20);
+    // Hit target took 15 ENERGY damage (10 shield + overflow hull)
+    expect(updatedHitTarget.telemetry?.damageTaken).toBeGreaterThanOrEqual(20);
+
+    randSpy.mockRestore();
+  });
+
+  /**
+   * WHY: Reusing a drone CombatEntity across encounters must start with zeroed telemetry.
+   */
+  it('should reset player telemetry when initializeEncounter starts a new encounter', () => {
+    const veteran = createMockEntity('p1', 'PLAYER', 200, 700);
+    veteran.telemetry = {
+      damageDealt: 500,
+      kills: 4,
+      damageTaken: 90,
+      hitsEvaded: 3,
+      gambitsTriggered: 7,
+      gambitCounts: { act_hit_and_run: 7 },
+      emergencyReboots: 2
+    };
+    const mission: MissionContract = {
+      id: 'm1',
+      targetName: 'Outpost',
+      description: 'Test',
+      difficulty: 'Tier I (Low)',
+      durationSeconds: 60,
+      expectedResistance: 'Light',
+      enemyTypeId: 'SCYTHE_DRONE',
+      potentialLoot: { polymerMin: 10, polymerMax: 10, scrapMin: 10, scrapMax: 10, creditsBonus: 10 }
+    };
+
+    service.initializeEncounter([veteran], mission, 0, []);
+
+    const initialized: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
+    const player = initialized.find((e) => e.id === 'p1')!;
+    expect(player.telemetry).toEqual({
+      damageDealt: 0,
+      kills: 0,
+      damageTaken: 0,
+      hitsEvaded: 0,
+      gambitsTriggered: 0,
+      gambitCounts: {},
+      emergencyReboots: 0
+    });
   });
 });

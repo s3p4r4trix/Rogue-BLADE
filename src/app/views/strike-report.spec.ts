@@ -4,9 +4,21 @@ import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CombatArenaComponent } from '../components/combat-arena';
 import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
+import { DroneOutcome, StrikeSettlement } from '../models/combat-model';
 import { CombatStore } from '../services/combat-store';
 import { MissionStore } from '../services/mission.store';
 import { StrikeReport } from './strike-report';
+
+const makeOutcome = (overrides: Partial<DroneOutcome> & Pick<DroneOutcome, 'id' | 'name' | 'squadRole' | 'status' | 'hp' | 'maxHp'>): DroneOutcome => ({
+  damageDealt: 0,
+  kills: 0,
+  damageTaken: 0,
+  hitsEvaded: 0,
+  gambitsTriggered: 0,
+  topGambitActionId: null,
+  emergencyReboots: 0,
+  ...overrides
+});
 
 describe('StrikeReport leave confirmation and HUD copy', () => {
   let fixture: ComponentFixture<StrikeReport>;
@@ -192,8 +204,8 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       scrapEarned: 40,
       convertedPolymerToScrap: 0,
       droneOutcomes: [
-        { id: 'shuriken-01', name: 'Vanguard-1', squadRole: 'MASTER', status: 'ACTIVE', hp: 82, maxHp: 100 },
-        { id: 'shuriken-02', name: 'Scout-2', squadRole: 'SLAVE', status: 'WITHDRAWN', hp: 12, maxHp: 80 }
+        makeOutcome({ id: 'shuriken-01', name: 'Vanguard-1', squadRole: 'MASTER', status: 'ACTIVE', hp: 82, maxHp: 100 }),
+        makeOutcome({ id: 'shuriken-02', name: 'Scout-2', squadRole: 'SLAVE', status: 'WITHDRAWN', hp: 12, maxHp: 80 })
       ]
     });
     fixture.detectChanges();
@@ -209,11 +221,103 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
     expect(card.textContent).not.toContain('ACTIVE');
     expect(card.textContent).not.toContain('WITHDRAWN');
 
-    const exitButtons = Array.from(card.querySelectorAll('button'));
+    const exitButtons = Array.from(card.querySelectorAll('div.grid > button'));
     expect(exitButtons.map((b) => b.textContent?.trim())).toEqual(['Next mission', 'Research', 'Workshop']);
     for (const btn of exitButtons) {
       expect(btn.className).toContain('sx-btn');
     }
+  });
+
+  /**
+   * WHY: Milestone 2.7 Observe & Learn requires a compact 3-stat summary visible per drone
+   * row (`Damage + share %`, `Kills`, `Gambits`) and an accessible >= 44px expandable
+   * breakdown (`Damage taken`, `Hits evaded`, `Top gambit`, `Reboots`).
+   */
+  it('renders 3-stat squad outcome summary and expands/collapses per-drone breakdown', () => {
+    fixture.componentInstance.settlement.set({
+      success: true,
+      enemyName: 'Zenith Sentry',
+      durationSeconds: 24.5,
+      hullRemaining: 140,
+      maxHull: 200,
+      wavesCleared: 2,
+      totalWaves: 2,
+      creditsEarned: 150,
+      polymerEarned: 25,
+      scrapEarned: 45,
+      convertedPolymerToScrap: 0,
+      droneOutcomes: [
+        makeOutcome({
+          id: 'shuriken-01',
+          name: 'Vanguard-1',
+          squadRole: 'MASTER',
+          status: 'ACTIVE',
+          hp: 90,
+          maxHp: 100,
+          damageDealt: 150,
+          kills: 2,
+          damageTaken: 25,
+          hitsEvaded: 4,
+          gambitsTriggered: 6,
+          topGambitActionId: 'act_kinetic_ram',
+          emergencyReboots: 1
+        }),
+        makeOutcome({
+          id: 'shuriken-02',
+          name: 'Scout-2',
+          squadRole: 'SLAVE',
+          status: 'WITHDRAWN',
+          hp: 50,
+          maxHp: 100,
+          damageDealt: 50,
+          kills: 0,
+          damageTaken: 60,
+          hitsEvaded: 2,
+          gambitsTriggered: 0,
+          topGambitActionId: null,
+          emergencyReboots: 0
+        })
+      ]
+    });
+    fixture.detectChanges();
+
+    const rows = Array.from(root.querySelectorAll('[data-testid="outcome-row"]'));
+    expect(rows.length).toBe(2);
+
+    const row1Toggle = rows[0].querySelector('[data-testid="outcome-toggle"]') as HTMLButtonElement;
+    const row2Toggle = rows[1].querySelector('[data-testid="outcome-toggle"]') as HTMLButtonElement;
+    expect(row1Toggle.className).toContain('min-h-[44px]');
+    expect(row1Toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(row2Toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(rows[0].querySelector('[data-testid="outcome-breakdown"]')).toBeNull();
+
+    // Always-visible 3-stat summary line (150/200 = 75%, 50/200 = 25%)
+    expect(rows[0].querySelector('[data-testid="outcome-damage-dealt"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('150 (75%)');
+    expect(rows[0].querySelector('[data-testid="outcome-kills"]')?.textContent?.trim()).toBe('2');
+    expect(rows[0].querySelector('[data-testid="outcome-gambits"]')?.textContent?.trim()).toBe('6');
+    expect(rows[1].querySelector('[data-testid="outcome-damage-dealt"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('50 (25%)');
+
+    // Expand row 1 only
+    row1Toggle.click();
+    fixture.detectChanges();
+    expect(row1Toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(row2Toggle.getAttribute('aria-expanded')).toBe('false');
+    const breakdown1 = rows[0].querySelector('[data-testid="outcome-breakdown"]') as HTMLElement;
+    expect(breakdown1).not.toBeNull();
+    expect(breakdown1.querySelector('[data-testid="outcome-damage-taken"]')?.textContent?.trim()).toBe('25');
+    expect(breakdown1.querySelector('[data-testid="outcome-hits-evaded"]')?.textContent?.trim()).toBe('4');
+    expect(breakdown1.querySelector('[data-testid="outcome-top-gambit"]')?.textContent?.trim()).toBe('Kinetic Ram');
+    expect(breakdown1.querySelector('[data-testid="outcome-reboots"]')?.textContent?.trim()).toBe('1');
+    expect(rows[1].querySelector('[data-testid="outcome-breakdown"]')).toBeNull();
+
+    // Expand row 2 (shows None when 0 gambits triggered), collapse row 1
+    row2Toggle.click();
+    row1Toggle.click();
+    fixture.detectChanges();
+    expect(row1Toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(row2Toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(rows[0].querySelector('[data-testid="outcome-breakdown"]')).toBeNull();
+    expect(rows[1].querySelector('[data-testid="outcome-top-gambit"]')?.textContent?.trim()).toBe('None');
   });
 
   /**
@@ -255,8 +359,8 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       scrapEarned: 28,
       convertedPolymerToScrap: 6,
       droneOutcomes: [
-        { id: 'shuriken-01', name: 'Vanguard-1', squadRole: 'MASTER', status: 'DESTROYED', hp: 0, maxHp: 120 },
-        { id: 'shuriken-02', name: 'Scout-2', squadRole: 'SLAVE', status: 'DESTROYED', hp: 0, maxHp: 120 }
+        makeOutcome({ id: 'shuriken-01', name: 'Vanguard-1', squadRole: 'MASTER', status: 'DESTROYED', hp: 0, maxHp: 120 }),
+        makeOutcome({ id: 'shuriken-02', name: 'Scout-2', squadRole: 'SLAVE', status: 'DESTROYED', hp: 0, maxHp: 120 })
       ]
     });
     fixture.detectChanges();
@@ -291,11 +395,11 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       scrapEarned: 90,
       convertedPolymerToScrap: 0,
       droneOutcomes: [
-        { id: 'shuriken-01', name: 'Alpha-Prime', squadRole: 'MASTER', status: 'ACTIVE', hp: 90, maxHp: 100 },
-        { id: 'shuriken-02', name: 'Beta-Wing', squadRole: 'SLAVE', status: 'ACTIVE', hp: 70, maxHp: 100 },
-        { id: 'shuriken-03', name: 'Gamma-Edge', squadRole: 'SLAVE', status: 'WITHDRAWN', hp: 15, maxHp: 100 },
-        { id: 'shuriken-04', name: 'Delta-Dart', squadRole: 'SLAVE', status: 'DESTROYED', hp: 0, maxHp: 100 },
-        { id: 'shuriken-05', name: 'Epsilon-Solo', squadRole: 'SOLO', status: 'ACTIVE', hp: 35, maxHp: 100 }
+        makeOutcome({ id: 'shuriken-01', name: 'Alpha-Prime', squadRole: 'MASTER', status: 'ACTIVE', hp: 90, maxHp: 100 }),
+        makeOutcome({ id: 'shuriken-02', name: 'Beta-Wing', squadRole: 'SLAVE', status: 'ACTIVE', hp: 70, maxHp: 100 }),
+        makeOutcome({ id: 'shuriken-03', name: 'Gamma-Edge', squadRole: 'SLAVE', status: 'WITHDRAWN', hp: 15, maxHp: 100 }),
+        makeOutcome({ id: 'shuriken-04', name: 'Delta-Dart', squadRole: 'SLAVE', status: 'DESTROYED', hp: 0, maxHp: 100 }),
+        makeOutcome({ id: 'shuriken-05', name: 'Epsilon-Solo', squadRole: 'SOLO', status: 'ACTIVE', hp: 35, maxHp: 100 })
       ]
     });
     fixture.detectChanges();

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, Vector2D } from '../models/combat-model';
+import { accumulateDroneTelemetry, withEntityTelemetryDelta } from '../utils/combat-telemetry.utils';
 import { resolveIncomingDamage } from '../utils/damage-math.utils';
 import { resolveCircleObstacles } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
@@ -114,6 +115,7 @@ export class CollisionResolverService {
             if (attacker.type === 'PLAYER' && attacker.state !== 'STRIKING') {
               let nextEnergy = attacker.stats.energy;
               let nextStrikeCooldown = attacker.strikeCooldown || 0;
+              let nextAttackerTelemetry = attacker.telemetry;
 
               if (nextStrikeCooldown <= 0) {
                 const bladeImpact = this.applyBladeEnergyCost(attacker, attacker.stats.baseDamage);
@@ -131,6 +133,9 @@ export class CollisionResolverService {
                     `[COMBAT] ${defender.name} Shield Flare blocked glancing blow from ${attacker.name}.`
                   );
                 } else if (damageResult.evaded) {
+                  resolvedCollisions[defenderIdx] = withEntityTelemetryDelta(defender, {
+                    hitsEvaded: 1
+                  });
                   this.store.addLog(
                     `[COMBAT] ${attacker.name} glancing blow [EVADED] by ${defender.name}.`
                   );
@@ -143,16 +148,25 @@ export class CollisionResolverService {
                         )
                       : defender.rotation;
 
-                  resolvedCollisions[defenderIdx] = {
-                    ...defender,
-                    stats: {
-                      ...defender.stats,
-                      hp: damageResult.remainingHp,
-                      shields: damageResult.remainingShields
+                  const killedTarget = defender.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
+                  nextAttackerTelemetry = accumulateDroneTelemetry(nextAttackerTelemetry, {
+                    damageDealt: damageResult.totalDamage,
+                    kills: killedTarget
+                  });
+
+                  resolvedCollisions[defenderIdx] = withEntityTelemetryDelta(
+                    {
+                      ...defender,
+                      stats: {
+                        ...defender.stats,
+                        hp: damageResult.remainingHp,
+                        shields: damageResult.remainingShields
+                      },
+                      rotation: newRotation,
+                      hitFlash: 0.15
                     },
-                    rotation: newRotation,
-                    hitFlash: 0.15
-                  };
+                    { damageTaken: damageResult.totalDamage }
+                  );
 
                   const shieldAbsorbed = defender.stats.shields > 0;
                   const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
@@ -205,7 +219,8 @@ export class CollisionResolverService {
                 state: 'ORBITING',
                 stateTimer: 0,
                 strikeCooldown: nextStrikeCooldown,
-                velocity: deflectedVelocity
+                velocity: deflectedVelocity,
+                telemetry: nextAttackerTelemetry
               };
             }
           }
@@ -283,12 +298,14 @@ export class CollisionResolverService {
               Math.random(),
               armorPenetration
             );
+            let nextAttackerTelemetry = attacker.telemetry;
 
             if (damageResult.blockedByImmunity) {
               this.store.addLog(
                 `[COMBAT] ${target.name} Shield Flare negated strike from ${attacker.name}.`
               );
             } else if (damageResult.evaded) {
+              resolvedEntities[targetIdx] = withEntityTelemetryDelta(target, { hitsEvaded: 1 });
               this.store.addLog(`[COMBAT] ${attacker.name} strike [EVADED] by ${target.name}.`);
             } else {
               const isKineticRam = attacker.activeGambit?.actionId === 'act_kinetic_ram';
@@ -323,21 +340,30 @@ export class CollisionResolverService {
                 );
               }
 
-              resolvedEntities[targetIdx] = {
-                ...target,
-                velocity: nextTargetVelocity,
-                recoilTimer:
-                  target.type === 'ENEMY'
-                    ? COMBAT_CONFIG.PHYSICS.ENEMY_HIT_RECOIL_DURATION
-                    : target.recoilTimer,
-                stats: {
-                  ...target.stats,
-                  hp: damageResult.remainingHp,
-                  shields: damageResult.remainingShields
+              const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
+              nextAttackerTelemetry = accumulateDroneTelemetry(nextAttackerTelemetry, {
+                damageDealt: damageResult.totalDamage,
+                kills: killedTarget
+              });
+
+              resolvedEntities[targetIdx] = withEntityTelemetryDelta(
+                {
+                  ...target,
+                  velocity: nextTargetVelocity,
+                  recoilTimer:
+                    target.type === 'ENEMY'
+                      ? COMBAT_CONFIG.PHYSICS.ENEMY_HIT_RECOIL_DURATION
+                      : target.recoilTimer,
+                  stats: {
+                    ...target.stats,
+                    hp: damageResult.remainingHp,
+                    shields: damageResult.remainingShields
+                  },
+                  rotation: newRotation,
+                  hitFlash: 0.15
                 },
-                rotation: newRotation,
-                hitFlash: 0.15
-              };
+                { damageTaken: damageResult.totalDamage }
+              );
 
               const shieldAbsorbed = target.stats.shields > 0;
               const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
@@ -385,7 +411,8 @@ export class CollisionResolverService {
               velocity: nextVelocity,
               state: isPiercingDash ? 'PURSUING' : 'ORBITING',
               stateTimer: 0,
-              strikeCooldown: COMBAT_CONFIG.AI_TIMINGS.STRIKE_COOLDOWN
+              strikeCooldown: COMBAT_CONFIG.AI_TIMINGS.STRIKE_COOLDOWN,
+              telemetry: nextAttackerTelemetry
             };
           }
         }

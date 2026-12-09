@@ -8,6 +8,7 @@ import {
   Vector2D
 } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
+import { createEmptyDroneTelemetry } from '../utils/combat-telemetry.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { BaseAIService } from './base-ai.service';
 import { CollisionResolverService } from './collision-resolver.service';
@@ -78,7 +79,12 @@ export class CombatEngineService {
       wavesCleared: 0
     });
 
-    this.store.setEntities([...playerEntities, ...wave1Enemies]);
+    const initializedPlayers = playerEntities.map((entity) => ({
+      ...entity,
+      telemetry: createEmptyDroneTelemetry()
+    }));
+
+    this.store.setEntities([...initializedPlayers, ...wave1Enemies]);
     this.store.addLog(
       `[SYSTEM] Combat simulation initialized. Wave 1/${this.wavePlan.length} engaged.`
     );

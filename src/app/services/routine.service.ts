@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { BehaviorContext, CombatEntity, GambitTickResult } from '../models/combat-model';
 import { GambitActionId, GambitTriggerId } from '../models/gambit-model';
+import { accumulateDroneTelemetry } from '../utils/combat-telemetry.utils';
 import { clampToArena, findBestCoverPoint, findCornerWaypoint } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
@@ -146,7 +147,8 @@ export class RoutineService {
           ...(entity.gambitCooldowns || {}),
           [actionId]: actionConfig.cooldown
         },
-        gambitEvalTimer: 0
+        gambitEvalTimer: 0,
+        telemetry: accumulateDroneTelemetry(entity.telemetry, { triggeredActionId: actionId })
       };
 
       this.store.emitCombatEvent({
