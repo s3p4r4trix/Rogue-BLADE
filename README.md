@@ -68,6 +68,9 @@ Unit tests run on [Vitest](https://vitest.dev/) through the Angular unit-test bu
 
 `npm run check` runs the roadmap lint, all specs, and the production build.
 
+### Coverage
+`npm run coverage` prints a Vitest (v8) coverage table and writes the HTML report to `coverage/`. Coverage is informational, not gated: combat, economy and persistence logic is the focus, while the Three.js renderer and audio synthesis are intentionally low (jsdom cannot exercise them; verify those visually). Invariant suites (`damage-math.utils.spec.ts`, `workshop-migration.utils.spec.ts`) assert properties that must survive any balance change: finite non-negative damage, HP floor of 0, determinism, idempotent save migration.
+
 ### Continuous integration
 GitHub Actions (`.github/workflows/ci.yml`) runs `npm run check` on Node 22 for every pull request and every push to `main`. The job is named `check`; `main` is protected so that this check must pass and the branch must be up to date before merging.
 
