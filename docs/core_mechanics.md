@@ -277,6 +277,8 @@ If a **Player-owned Shuriken** collides with an enemy while NOT in the `STRIKING
 
 Mission resistance and rewards scale dynamically based on the player's squad power, mission tier, and successful run history.
 
+> **Approved change, not yet implemented (`docs/roadmap.md` M3, "Threat Bar & Tier Gating"):** A run-bound `threatLevel` will gate which tiers the contract board offers. A run starts with Tier I only, gains one tick per settled strike, never drops, and resets on a squad wipe. Every `successfulRuns` term in Sections 6.2, 6.3 (`runScale`), and 6.6 (Overdrive timer growth) will be deleted. The formulas below describe the shipped code until that item lands. Exact `threatLevel` formulas will replace this note in the same change as the code.
+
 ### 6.1 Squad Power Calculation
 
 *   **Formula:** `squadPower = (routineCapacity * 25) + (baseDamage * 15) + (maxHP * 0.5)`
