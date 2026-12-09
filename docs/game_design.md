@@ -192,7 +192,7 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 *   **Scrap-Metal**: Rusted appliance parts. The starter hull and the deliberate worst choice: lowest HP and armor for its weight.
 *   **Carbon-Composite**: Lightweight salvaged airframe plating. The lightest hull.
 *   **Durasteel**: Heavy, heat-resistant, and extremely tough.
-*   **Neutronium-Cast**: Near-indestructible but requires elite engines to fly.
+*   **Neutronium-Cast**: The toughest hull (1000 HP, 60 armor) but requires elite engines to fly.
 
 ## 6.3 Energy Systems
 

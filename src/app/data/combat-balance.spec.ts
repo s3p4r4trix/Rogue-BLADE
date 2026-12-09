@@ -194,4 +194,21 @@ describe('Balance guardrails across every strike build', () => {
       expect(result.hullDamage).toBeGreaterThan(1);
     }
   });
+
+  /**
+   * WHY: At 1500 HP and 150 armor, Neutronium sat on the 75% armor cap and soaked 6000 effective
+   * damage on the default chassis, so it never died at Tier I-III (core_mechanics.md Section 2.B).
+   * The retune must keep it the toughest hull while staying under half that.
+   */
+  it('keeps Neutronium the toughest hull without the old 6000 effective HP', () => {
+    const effectiveHp = (hullId: string): number => {
+      const target = drone({ hull: HARDWARE_INVENTORY.hulls.find((hull) => hull.id === hullId) });
+      return target.stats.maxHp / (1 - armorDamageReduction(target.stats.armorValue));
+    };
+    const neutronium = effectiveHp('hull-neutronium');
+    for (const hull of HARDWARE_INVENTORY.hulls.filter((hull) => hull.id !== 'hull-neutronium')) {
+      expect(neutronium).toBeGreaterThan(effectiveHp(hull.id));
+    }
+    expect(neutronium).toBeLessThan(3000);
+  });
 });

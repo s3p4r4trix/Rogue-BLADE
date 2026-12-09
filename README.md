@@ -88,7 +88,7 @@ For upcoming milestones, see [docs/roadmap.md](./docs/roadmap.md).
 The strategic depth of **Rogue:BLADE** comes from the modular interaction between physical components and software routines:
 
 * **Anti-Grav Engines:** Define speed, evasion, and acoustic stealth profiles.
-* **Hull Materials:** From the starter **Scrap-Metal** and lightweight **Carbon-Composite** to near-indestructible **Neutronium-Cast**. Hulls grant no shields; only an equipped Shield Generator does.
+* **Hull Materials:** From the starter **Scrap-Metal** and lightweight **Carbon-Composite** to the toughest hull, **Neutronium-Cast**. Hulls grant no shields; only an equipped Shield Generator does.
 * **Sensors (Software Keys):** Equipment like **Terahertz Arrays** or **Lidar** are required to unlock specific AI triggers (e.g., "IF Enemy: Obscured").
 * **Blades & Edges:** Specialized damage types, from **Vibro-Blades** for high-crit slashing, **Hammer Profiles** for Kinetic momentum, and **Energy Blades** for shield disruption. Every part is the best at something, and the starter kit is the floor of each slot.
 

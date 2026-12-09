@@ -59,7 +59,9 @@ Unlisted `maxHpBonus` and `armorBonus` are `0`.
 *   **Scrap-Metal (Tier I):** hp: 80, armorValue: 2, weight: 25
 *   **Carbon-Composite (Tier I):** hp: 100, armorValue: 5, weight: 15
 *   **Durasteel (Tier II):** hp: 300, armorValue: 25, weight: 60
-*   **Neutronium-Cast (Tier III):** hp: 1500, armorValue: 150, weight: 300
+*   **Neutronium-Cast (Tier III):** hp: 1000, armorValue: 60, weight: 300
+
+**Why Neutronium is 1000 / 60 (was 1500 / 150):** With ratio armor (Section 5.1), `150` armor sat on the `75%` cap on every chassis, so 1500 HP took 6000 effective damage and the hull never died at Tier I-III in headless runs. At `60` armor (`48` on Shuriken, about `66%` reduction) and `1000` HP, a plain Neutronium drone dies in about `31%` of Tier III strikes, and solo endgame builds stay winnable at Tier IV (Energy Blade + Disc about `62%`, Hammer + Sphere about `100%` while losing about half its hull). It keeps the highest HP and armor of any hull.
 
 ### C. Blades & Edges
 
