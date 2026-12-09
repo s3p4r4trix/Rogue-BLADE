@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { CombatEntity, Projectile } from '../models/combat-model';
+import { CombatEntity, DamageType, Projectile, Vector2D } from '../models/combat-model';
 import { withEntityTelemetryDelta } from '../utils/combat-telemetry.utils';
 import { resolveIncomingDamage } from '../utils/damage-math.utils';
 import { VectorMath } from '../utils/vector-math.utils';
@@ -70,85 +70,28 @@ export class ProjectileManagerService {
         if (distanceValue <= target.radius + projectile.radius) {
           hitEntity = true;
 
-          const damageResult = resolveIncomingDamage(
-            target,
-            projectile.damage * this.store.overdriveDamageMult(),
-            projectile.damageType
-          );
-
           const isSourceHostile =
             entities.find((e) => e.id === projectile.sourceId)?.type === 'ENEMY';
           const tagPrefix = isSourceHostile ? '[HOSTILE] ' : '';
+          const outcome = this.applyDamageHit(updatedEntities, i, {
+            sourceId: projectile.sourceId,
+            grossDamage: projectile.damage * this.store.overdriveDamageMult(),
+            damageType: projectile.damageType,
+            impactPosition: projectile.position,
+            impactVelocity: projectile.velocity
+          });
 
-          if (damageResult.blockedByImmunity) {
+          if (outcome === 'IMMUNE') {
             this.store.addLog(
               `[COMBAT] ${target.name} Shield Flare negated incoming ${projectile.damageType} projectile.`
             );
-          } else if (damageResult.evaded) {
-            updatedEntities[i] = withEntityTelemetryDelta(target, { hitsEvaded: 1 });
+          } else if (outcome === 'EVADED') {
             this.store.addLog(
               `[COMBAT] ${tagPrefix}Projectile [EVADED] by ${target.name}.`
             );
           } else {
-            const shouldReengage =
-              target.state === 'PATROLLING' || target.state === 'SEARCHING';
-
-            updatedEntities[i] = withEntityTelemetryDelta(
-              {
-                ...target,
-                stats: {
-                  ...target.stats,
-                  hp: damageResult.remainingHp,
-                  shields: damageResult.remainingShields
-                },
-                hitFlash: 0.15,
-                lastSeenPos: { ...projectile.position },
-                stateTimer: shouldReengage ? 0 : target.stateTimer,
-                state: shouldReengage ? 'PURSUING' : target.state
-              },
-              { damageTaken: damageResult.totalDamage }
-            );
-
-            const sourceIdx = updatedEntities.findIndex((e) => e.id === projectile.sourceId);
-            if (sourceIdx !== -1) {
-              const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
-              updatedEntities[sourceIdx] = withEntityTelemetryDelta(updatedEntities[sourceIdx], {
-                damageDealt: damageResult.totalDamage,
-                kills: killedTarget
-              });
-            }
-
-            const shieldAbsorbed = target.stats.shields > 0;
-            const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
-
-            this.store.emitCombatEvent({
-              type: 'HIT',
-              x: target.position.x,
-              y: target.position.y,
-              z: target.z,
-              vx: projectile.velocity.x,
-              vy: projectile.velocity.y,
-              damageType: projectile.damageType,
-              totalDamage: damageResult.totalDamage,
-              isCrit: false,
-              isKineticRam: false,
-              shieldAbsorbed,
-              shieldBroke,
-              targetType: target.type
-            });
-            if (shieldBroke) {
-              this.store.emitCombatEvent({
-                type: 'SHIELD_BREAK',
-                entityId: target.id,
-                x: target.position.x,
-                y: target.position.y,
-                z: target.z,
-                radius: target.radius
-              });
-            }
-
             this.store.addLog(
-              `[COMBAT] ${tagPrefix}Projectile hit ${target.name} for ${damageResult.totalDamage} DMG (${projectile.damageType}).`
+              `[COMBAT] ${tagPrefix}Projectile hit ${target.name} for ${outcome} DMG (${projectile.damageType}).`
             );
           }
           break;
@@ -162,6 +105,147 @@ export class ProjectileManagerService {
 
     this.store.setProjectiles(updatedProjectiles);
     return updatedEntities;
+  }
+
+  /**
+   * Resolves the EMP Warden's marked Arc Lash (core_mechanics 8.14.1) and clears the mark.
+   * Runs after AoE pulses so a drone stunned this tick takes the stunned multiplier. The target is
+   * re-validated because it may have died or withdrawn between marking and resolution.
+   */
+  public executeArcLash(sourceId: string, entities: CombatEntity[]): CombatEntity[] {
+    const updatedEntities = [...entities];
+    const sourceIndex = updatedEntities.findIndex((entity) => entity.id === sourceId);
+    if (sourceIndex === -1) {
+      return updatedEntities;
+    }
+    const source = updatedEntities[sourceIndex];
+    const targetId = source.arcLashTargetId;
+    updatedEntities[sourceIndex] = { ...source, arcLashTargetId: undefined };
+
+    const targetIndex = updatedEntities.findIndex((entity) => entity.id === targetId);
+    const target = targetIndex === -1 ? null : updatedEntities[targetIndex];
+    if (!target || target.stats.hp <= 0 || target.state === 'WITHDRAWN') {
+      return updatedEntities;
+    }
+
+    const cfg = COMBAT_CONFIG.ARCHETYPE_AI.EMP_WARDEN;
+    const stunnedMult = target.state === 'STUNNED' ? cfg.arcLashStunnedDamageMult : 1;
+    const grossDamage =
+      (source.stats.arcLashDamage ?? 0) * stunnedMult * this.store.overdriveDamageMult();
+
+    this.store.emitCombatEvent({
+      type: 'ARC_LASH',
+      fromX: source.position.x,
+      fromY: source.position.y,
+      fromZ: source.z,
+      toX: target.position.x,
+      toY: target.position.y,
+      toZ: target.z
+    });
+
+    const outcome = this.applyDamageHit(updatedEntities, targetIndex, {
+      sourceId,
+      grossDamage,
+      damageType: 'ENERGY',
+      impactPosition: source.position,
+      impactVelocity: VectorMath.sub(target.position, source.position)
+    });
+
+    if (outcome === 'IMMUNE') {
+      this.store.addLog(`[COMBAT] ${target.name} Shield Flare negated Arc Lash.`);
+    } else if (outcome === 'EVADED') {
+      this.store.addLog(`[COMBAT] [HOSTILE] Arc Lash [EVADED] by ${target.name}.`);
+    } else {
+      const stunnedTag = stunnedMult > 1 ? ' [STUNNED x2]' : '';
+      this.store.addLog(
+        `[COMBAT] [HOSTILE] ${source.name} Arc Lash hit ${target.name} for ${outcome} DMG${stunnedTag}.`
+      );
+    }
+    return updatedEntities;
+  }
+
+  /**
+   * Applies one hit through the Unified Incoming Damage pipeline (core_mechanics 5.1) in place on
+   * `updatedEntities`, shared by projectiles and Arc Lash so both get identical immunity, evasion,
+   * shield, armor, telemetry, reactive-awareness, and HIT/SHIELD_BREAK event behavior.
+   * Returns 'IMMUNE', 'EVADED', or the total damage dealt.
+   */
+  private applyDamageHit(
+    updatedEntities: CombatEntity[],
+    targetIndex: number,
+    hit: {
+      sourceId: string;
+      grossDamage: number;
+      damageType: DamageType;
+      impactPosition: Vector2D;
+      impactVelocity: Vector2D;
+    }
+  ): 'IMMUNE' | 'EVADED' | number {
+    const target = updatedEntities[targetIndex];
+    const damageResult = resolveIncomingDamage(target, hit.grossDamage, hit.damageType);
+
+    if (damageResult.blockedByImmunity) {
+      return 'IMMUNE';
+    }
+    if (damageResult.evaded) {
+      updatedEntities[targetIndex] = withEntityTelemetryDelta(target, { hitsEvaded: 1 });
+      return 'EVADED';
+    }
+
+    const shouldReengage = target.state === 'PATROLLING' || target.state === 'SEARCHING';
+    updatedEntities[targetIndex] = withEntityTelemetryDelta(
+      {
+        ...target,
+        stats: {
+          ...target.stats,
+          hp: damageResult.remainingHp,
+          shields: damageResult.remainingShields
+        },
+        hitFlash: 0.15,
+        lastSeenPos: { ...hit.impactPosition },
+        stateTimer: shouldReengage ? 0 : target.stateTimer,
+        state: shouldReengage ? 'PURSUING' : target.state
+      },
+      { damageTaken: damageResult.totalDamage }
+    );
+
+    const sourceIndex = updatedEntities.findIndex((entity) => entity.id === hit.sourceId);
+    if (sourceIndex !== -1) {
+      const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
+      updatedEntities[sourceIndex] = withEntityTelemetryDelta(updatedEntities[sourceIndex], {
+        damageDealt: damageResult.totalDamage,
+        kills: killedTarget
+      });
+    }
+
+    const shieldAbsorbed = target.stats.shields > 0;
+    const shieldBroke = shieldAbsorbed && damageResult.remainingShields === 0;
+    this.store.emitCombatEvent({
+      type: 'HIT',
+      x: target.position.x,
+      y: target.position.y,
+      z: target.z,
+      vx: hit.impactVelocity.x,
+      vy: hit.impactVelocity.y,
+      damageType: hit.damageType,
+      totalDamage: damageResult.totalDamage,
+      isCrit: false,
+      isKineticRam: false,
+      shieldAbsorbed,
+      shieldBroke,
+      targetType: target.type
+    });
+    if (shieldBroke) {
+      this.store.emitCombatEvent({
+        type: 'SHIELD_BREAK',
+        entityId: target.id,
+        x: target.position.x,
+        y: target.position.y,
+        z: target.z,
+        radius: target.radius
+      });
+    }
+    return damageResult.totalDamage;
   }
 
   /**

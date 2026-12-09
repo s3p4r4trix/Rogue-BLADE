@@ -503,6 +503,9 @@ export class BaseAIService {
       }
     }
 
+    const arcLash =
+      archetype === 'EMP_WARDEN' ? this.resolveArcLashReadiness(entity, context) : null;
+
     return {
       entity: {
         ...entity,
@@ -510,11 +513,62 @@ export class BaseAIService {
         pulseTriggered,
         retaliationTimer,
         corneredBreakoutUntil: breakout.corneredBreakoutUntil,
-        corneredBreakoutSign: breakout.corneredBreakoutSign
+        corneredBreakoutSign: breakout.corneredBreakoutSign,
+        ...(arcLash ?? {})
       },
       desiredVelocity,
       spawnedProjectiles
     };
+  }
+
+  /**
+   * Arc Lash cadence follows the tier fire rate shared by every Zenith ranged unit (core_mechanics
+   * 6.3), so a Tier I Warden stays beatable for a starter kit while Tier IV lashes four times as often.
+   */
+  public getArcLashCooldownSeconds(entity: CombatEntity): number {
+    return entity.stats.fireCooldownSeconds ?? COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
+  }
+
+  /**
+   * Picks the EMP Warden's Arc Lash target once the lash cooldown has elapsed (core_mechanics 8.14.1).
+   * The lash only marks the target here; damage resolves in the engine's Phase 2 after AoE pulses,
+   * so a pulse and a lash on the same tick hit a freshly stunned drone. When no drone is in range
+   * with clear LOS the timer keeps counting, so the lash fires the moment one steps in.
+   */
+  private resolveArcLashReadiness(
+    entity: CombatEntity,
+    context: BehaviorContext
+  ): Pick<CombatEntity, 'arcLashTimer' | 'arcLashTargetId'> | null {
+    const cfg = COMBAT_CONFIG.ARCHETYPE_AI.EMP_WARDEN;
+    if ((entity.arcLashTimer ?? 0) < this.getArcLashCooldownSeconds(entity)) {
+      return null;
+    }
+
+    let nearestTarget: CombatEntity | null = null;
+    let nearestDistance = Infinity;
+    for (const candidate of context.entities ?? []) {
+      if (
+        candidate.type !== 'PLAYER' ||
+        candidate.stats.hp <= 0 ||
+        candidate.state === 'WITHDRAWN'
+      ) {
+        continue;
+      }
+      const candidateDistance = VectorMath.dist(entity.position, candidate.position);
+      if (candidateDistance > cfg.arcLashRange || candidateDistance >= nearestDistance) {
+        continue;
+      }
+      if (!this.sensorService.checkLineOfSight(entity, candidate.position, context.obstacles ?? [])) {
+        continue;
+      }
+      nearestTarget = candidate;
+      nearestDistance = candidateDistance;
+    }
+
+    if (!nearestTarget) {
+      return null;
+    }
+    return { arcLashTimer: 0, arcLashTargetId: nearestTarget.id };
   }
 
   /**

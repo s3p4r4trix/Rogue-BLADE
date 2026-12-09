@@ -208,6 +208,7 @@ export interface CombatEntity {
     baseEffectiveReactionTime?: number;
     aoeRadius?: number;
     pulseCooldownSeconds?: number;
+    arcLashDamage?: number;
     fireCooldownSeconds?: number;
     leadAimRatio?: number;
   };
@@ -221,6 +222,10 @@ export interface CombatEntity {
   chaosTimer?: number;
   iffGlitchTimer?: number;
   pulseTriggered?: boolean;
+  /** Seconds since the EMP Warden's last Arc Lash. */
+  arcLashTimer?: number;
+  /** Player drone the EMP Warden marked for an Arc Lash this tick; resolved in Phase 2. */
+  arcLashTargetId?: string;
   gambits: GambitRoutine[];
   activeGambit?: ActiveGambitState | null;
   gambitCooldowns?: Record<string, number>;
@@ -325,6 +330,15 @@ export type CombatEventPayload =
       x: number;
       y: number;
       maxRadius: number;
+    }
+  | {
+      type: 'ARC_LASH';
+      fromX: number;
+      fromY: number;
+      fromZ: number;
+      toX: number;
+      toY: number;
+      toZ: number;
     }
   | {
       type: 'GAMBIT_TRIGGERED';
