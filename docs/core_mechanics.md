@@ -61,7 +61,9 @@ Unlisted `maxHpBonus` and `armorBonus` are `0`.
 *   **Durasteel (Tier II):** hp: 300, armorValue: 25, weight: 60
 *   **Neutronium-Cast (Tier III):** hp: 1000, armorValue: 60, weight: 300
 
-**Why Neutronium is 1000 / 60 (was 1500 / 150):** With ratio armor (Section 5.1), `150` armor sat on the `75%` cap on every chassis, so 1500 HP took 6000 effective damage and the hull never died at Tier I-III in headless runs. At `60` armor (`48` on Shuriken, about `66%` reduction) and `1000` HP, a plain Neutronium drone dies in about `31%` of Tier III strikes, and solo endgame builds stay winnable at Tier IV (Energy Blade + Disc about `62%`, Hammer + Sphere about `100%` while losing about half its hull). It keeps the highest HP and armor of any hull.
+**Why Neutronium is 1000 / 60 (was 1500 / 150):** With ratio armor (Section 5.1), `150` armor sat on the `75%` cap on every chassis, so 1500 HP soaked 6000 effective damage and the hull never died at Tier I-III. At `60` armor (`48` on Shuriken, about `66%` reduction) and `1000` HP it keeps the highest HP and armor of any hull. On `Disc`, `Sphere`, or with the `Hauler` engine its armor reaches the `75` cap, so those armor bonuses add nothing on Neutronium; the cap is the hull's ceiling by design.
+
+**Balance Measurement Setup:** Win and death rates quoted in this document come from headless `CombatEngineService` runs: solo drones or the stated squad, starter parts in every slot not named, `createDefaultRoutines()` Gambits, `successfulRuns = 3`, `1/30 s` ticks, seeded arena layouts, 8 seeds per enemy type, every fight run to settlement (Overdrive included). Treat each rate as roughly `±15` points. Measured with Neutronium at 1000 / 60: a plain Neutronium drone (starter blade) loses every Tier III strike once Overdrive ramps up; `Energy Blade + Disc + Voltiac + Antimatter` wins about `100%` at Tier III and `59%` at Tier IV; `Hammer + Sphere` wins every Tier III and Tier IV strike.
 
 ### C. Blades & Edges
 
@@ -192,7 +194,7 @@ Blunt/Kinetic weapons deal more damage the heavier and faster the Shuriken is.
 **Logic:** Calculate force: Rewards heavy objects that manage to build up speed.
 *   **Example:** A shuriken with currentSpeed of 300 and baseWeight of 100 will have a momentumMultiplier of 2.0. A starter-weight Hammer drone (baseWeight ~65) striking at 340 has a momentumMultiplier of ~1.74.
 *   **Formula:** momentumMultiplier = min(MAX_MOMENTUM_MULTIPLIER, 1.0 + ((currentSpeed \* baseWeight) / MOMENTUM_DIVISOR)), with `MAX_MOMENTUM_MULTIPLIER = 3.0` and `MOMENTUM_DIVISOR = 30000`.
-*   **Balance Rationale:** The earlier divisor of `10000` and cap of `5.0` gave `3-4x` at normal flight speed, so Hammer hits of `200-260` one-shot Tier I hostiles and dealt `72-97%` of squad damage in measured strikes. The new values keep Hammer the best blade against heavy armor (free hits, `1.5x` vs `HEAVY_ARMOR`) without one-shots.
+*   **Balance Rationale:** The earlier divisor of `10000` and cap of `5.0` gave `3-4x` at normal flight speed, so Hammer hits of `200-260` one-shot Tier I hostiles and dealt `72-97%` of squad damage in measured strikes. The new values keep Hammer the best blade against heavy armor (free hits, `1.5x` vs `HEAVY_ARMOR`) without non-critical one-shots of full-health Tier I primaries. Critical hits and Piercing Dash bursts are covered separately (Section 7.2).
 *   **Formula:** finalKineticDamage = baseDamage \* momentumMultiplier
 *   **Note:** Tangential fly-bys (see Section 8.6) help drones retain their `momentumMultiplier` between strikes by preserving velocity directionality rather than reversing it.
 
@@ -314,7 +316,7 @@ Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCY
     *   `finalMaxHp = floor(template.stats.maxHp * tier.hpMult * runScale)`
     *   `finalMaxShields = floor(template.stats.maxShields * tier.shieldMult * runScale)`
     *   `finalBaseDamage = template.stats.baseDamage * tier.damageMult` (projectile damage) and `finalArcLashDamage = template.stats.arcLashDamage * tier.damageMult`. Weapon damage does not scale with `runScale`.
-*   **Why `damageMult`:** Fire rate alone left per-hit damage at `5-10`, which mid-tier hulls shrugged off. Measured in headless strikes (`successfulRuns = 3`), `1.0 / 1.25 / 1.6` lets a 3-drone Durasteel squad clear Tier II every time while Tier III costs it about `65%` of its hull and sometimes a drone (`~88%` win). A solo Durasteel drone dies in about half of its Tier II strikes instead of never.
+*   **Why `damageMult`:** Fire rate alone left per-hit damage at `5-10`, which mid-tier hulls shrugged off. Measured in headless strikes (`successfulRuns = 3`), `1.0 / 1.25 / 1.6` lets a 3-drone Durasteel squad (one Hammer) clear Tier II every time while Tier III costs it about `65%` of its hull and sometimes a drone (`~81%` win). A solo starter-blade Durasteel drone dies in about half of its Tier II strikes instead of never. Setup: see Section 2.B, Balance Measurement Setup.
 
 ### 6.4 Multi-Enemy Tiered Wave Compositions & Wave Transitions
 

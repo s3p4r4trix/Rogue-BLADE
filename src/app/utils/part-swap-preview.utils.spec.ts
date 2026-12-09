@@ -119,4 +119,19 @@ describe('computeStatDeltas', () => {
     const lost = computeStatDeltas({ ...BASE_STATS, canBypassObstacleLOS: true }, BASE_STATS);
     expect(lost).toMatchObject([{ key: 'canBypassObstacleLOS', text: '−sees through cover', isImprovement: false }]);
   });
+
+  /**
+   * WHY: Armor blocks a share of each hit and caps at 75%. Raw armor chips promised gains that
+   * never happen past the cap (Neutronium on Disc to Sphere showed "+24 armor" for 0% more
+   * protection), so chips must show the change in share blocked.
+   */
+  it('previews armor as share blocked and hides gains past the cap', () => {
+    const lightToMid = computeStatDeltas(BASE_STATS, { ...BASE_STATS, armorValue: 25 });
+    expect(lightToMid.map((delta) => delta.text)).toEqual(['+33% blocked']); // 17% -> 50%
+    expect(lightToMid[0].isImprovement).toBe(true);
+
+    const pastCap = computeStatDeltas({ ...BASE_STATS, armorValue: 78 }, { ...BASE_STATS, armorValue: 102 });
+    expect(pastCap).toEqual([]);
+  });
 });
+
