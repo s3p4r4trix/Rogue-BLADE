@@ -203,13 +203,15 @@ export class MovementPhysicsService {
       y: entity.position.y + clampedVelocity.y * deltaTime
     };
 
-    // Resolve 2-pass Circle-vs-AABB obstacle collisions and arena border walls (core_mechanics.md Sec 8.4)
+    // Swept + 2-pass Circle-vs-AABB obstacle collisions and arena border walls (core_mechanics.md Sec 8.4).
+    // Passing the pre-step position makes the sweep tunneling-proof for high-speed Gambit bursts.
     const resolved = resolveCircleObstacles(
       integratedPosition,
       clampedVelocity,
       entity.radius,
       entity.z,
-      obstacles
+      obstacles,
+      entity.position
     );
 
     // Align rotation with velocity trajectory; preserve target-tracking rotation for SHOOTING enemies

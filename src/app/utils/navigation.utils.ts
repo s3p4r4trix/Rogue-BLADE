@@ -31,18 +31,251 @@ export function resolveEntitySpeedCap(entity: CombatEntity): number {
   return entity.stats.maxSpeed;
 }
 
+/** Earliest swept contact between a moving circle and solid cover (core_mechanics.md Section 8.4). */
+export interface SweptObstacleContact {
+  /** Normalized time of first contact along the sweep segment, in `[0, 1]`. */
+  time: number;
+  /** Unit surface normal of the Minkowski boundary at contact, pointing out of the obstacle. */
+  normal: Vector2D;
+}
+
 /**
- * Resolves 2-pass Circle-vs-AABB obstacle collisions and arena boundary clamping with perpendicular
+ * Finds the earliest time a circle moving from `start` to `end` touches any obstacle taller than
+ * its altitude `z` (continuous Circle-vs-AABB, core_mechanics.md Section 8.4).
+ *
+ * WHY: Discrete overlap checks only see the end of a tick. At the 0.05s frame clamp a 900 u/s Gambit
+ * burst moves 45 units, which is more than half of a 60-unit monolith, so minimum-penetration
+ * push-out ejected drones and recoiling enemies through the FAR side of cover. Sweeping the center
+ * point against the exact Minkowski sum of box and circle (box expanded along X, box expanded
+ * along Y, plus one rounded `radius` arc per corner) catches every crossing regardless of speed,
+ * without the phantom square corners of a naive expanded-AABB raycast.
+ *
+ * Obstacles the circle already overlaps at `start` are skipped because the discrete pass owns
+ * depenetration; grazing contacts parallel to a face are ignored so wall-sliding never stalls.
+ */
+export function sweepCircleAgainstObstacles(
+  start: Vector2D,
+  end: Vector2D,
+  radius: number,
+  z: number,
+  obstacles: AABB[]
+): SweptObstacleContact | null {
+  const displacement = VectorMath.sub(end, start);
+  if (displacement.x === 0 && displacement.y === 0) return null;
+
+  let earliestContact: SweptObstacleContact | null = null;
+
+  for (const obstacle of obstacles) {
+    if (z >= (obstacle.zHeight ?? 0)) continue;
+    if (circleOverlapsBox(start, radius, obstacle)) continue;
+
+    const contact = sweepPointAgainstRoundedBox(start, displacement, radius, obstacle);
+    if (contact && (!earliestContact || contact.time < earliestContact.time)) {
+      earliestContact = contact;
+    }
+  }
+
+  return earliestContact;
+}
+
+/**
+ * True when the circle strictly overlaps the box (touching the surface does not count), so an
+ * entity resting against cover can still sweep along or away from it.
+ */
+function circleOverlapsBox(center: Vector2D, radius: number, box: AABB): boolean {
+  const closestX = VectorMath.clamp(center.x, box.x, box.x + box.width);
+  const closestY = VectorMath.clamp(center.y, box.y, box.y + box.height);
+  const offsetX = center.x - closestX;
+  const offsetY = center.y - closestY;
+  return offsetX * offsetX + offsetY * offsetY < radius * radius;
+}
+
+/**
+ * Sweeps a point against the rounded box (Minkowski sum of `box` and a circle of `radius`) by
+ * testing the 4 flat faces pushed out by `radius` and the 4 corner arcs.
+ *
+ * WHY: Testing faces and arcs separately is exact and branch-light: a face only counts when the
+ * crossing lies strictly within the face span, and every other crossing must go through a corner arc.
+ */
+function sweepPointAgainstRoundedBox(
+  start: Vector2D,
+  displacement: Vector2D,
+  radius: number,
+  box: AABB
+): SweptObstacleContact | null {
+  const left = box.x;
+  const right = box.x + box.width;
+  const top = box.y;
+  const bottom = box.y + box.height;
+
+  let earliestContact: SweptObstacleContact | null = null;
+  const keepEarliest = (contact: SweptObstacleContact | null): void => {
+    if (contact && (!earliestContact || contact.time < earliestContact.time)) {
+      earliestContact = contact;
+    }
+  };
+
+  // Flat faces: X faces span the box's Y extent, Y faces span the box's X extent.
+  keepEarliest(sweepPointAgainstFace(start.x, start.y, displacement.x, displacement.y, left - radius, top, bottom, -1, 'x'));
+  keepEarliest(sweepPointAgainstFace(start.x, start.y, displacement.x, displacement.y, right + radius, top, bottom, 1, 'x'));
+  keepEarliest(sweepPointAgainstFace(start.y, start.x, displacement.y, displacement.x, top - radius, left, right, -1, 'y'));
+  keepEarliest(sweepPointAgainstFace(start.y, start.x, displacement.y, displacement.x, bottom + radius, left, right, 1, 'y'));
+
+  // Rounded corners
+  for (const corner of [
+    { x: left, y: top },
+    { x: right, y: top },
+    { x: left, y: bottom },
+    { x: right, y: bottom }
+  ]) {
+    keepEarliest(sweepPointAgainstCircle(start, displacement, corner, radius));
+  }
+
+  return earliestContact;
+}
+
+/**
+ * Sweeps a point against one axis-aligned face line `axisCoord = faceCoord`, accepting the hit only
+ * when the point travels INTO the obstacle (against `outwardSign`) and crosses strictly inside the
+ * face span on the other axis. Generic over the axis so all 4 faces share one implementation.
+ */
+function sweepPointAgainstFace(
+  startAxis: number,
+  startCross: number,
+  deltaAxis: number,
+  deltaCross: number,
+  faceCoord: number,
+  spanMin: number,
+  spanMax: number,
+  outwardSign: 1 | -1,
+  axis: 'x' | 'y'
+): SweptObstacleContact | null {
+  // Moving inward means moving opposite to the outward normal.
+  if (deltaAxis * outwardSign >= 0) return null;
+  // Start must be on or outside the face plane.
+  if ((startAxis - faceCoord) * outwardSign < 0) return null;
+
+  const time = (faceCoord - startAxis) / deltaAxis;
+  if (time < 0 || time > 1) return null;
+
+  const crossAtContact = startCross + deltaCross * time;
+  if (crossAtContact <= spanMin || crossAtContact >= spanMax) return null;
+
+  const normal = axis === 'x' ? { x: outwardSign, y: 0 } : { x: 0, y: outwardSign };
+  return { time, normal };
+}
+
+/**
+ * Sweeps a point against a corner arc of the rounded box. Solves
+ * `|start + t * displacement - corner|^2 = radius^2` for the smallest root in `[0, 1]`, only when the
+ * point moves toward the corner, and returns the radial normal at the contact point.
+ */
+function sweepPointAgainstCircle(
+  start: Vector2D,
+  displacement: Vector2D,
+  center: Vector2D,
+  radius: number
+): SweptObstacleContact | null {
+  const offset = VectorMath.sub(start, center);
+  const approachRate = VectorMath.dot(displacement, offset);
+  if (approachRate >= 0) return null;
+
+  const displacementLengthSq = VectorMath.lengthSq(displacement);
+  const startClearance = VectorMath.lengthSq(offset) - radius * radius;
+  const discriminant = approachRate * approachRate - displacementLengthSq * startClearance;
+  if (discriminant <= 0) return null;
+
+  const time = Math.max(0, (-approachRate - Math.sqrt(discriminant)) / displacementLengthSq);
+  if (time > 1) return null;
+
+  const contactOffset = VectorMath.add(offset, VectorMath.mul(displacement, time));
+  return { time, normal: VectorMath.normalize(contactOffset) };
+}
+
+/**
+ * Advances a circle from `start` to `end` with continuous obstacle collision and wall-sliding
+ * (core_mechanics.md Section 8.4).
+ *
+ * WHY: At each contact the entity stops on the surface (plus a tiny skin), the inward velocity
+ * component is bounced with the standard `-0.2` damping, and the leftover displacement is projected
+ * onto the surface tangent so drones carve along cover instead of sticking to it. After
+ * `OBSTACLE_SWEEP_MAX_CONTACTS` contacts (inside corners) the entity halts at the last contact.
+ */
+function sweepAndSlide(
+  start: Vector2D,
+  end: Vector2D,
+  velocity: Vector2D,
+  radius: number,
+  z: number,
+  obstacles: AABB[]
+): { position: Vector2D; velocity: Vector2D } {
+  const damping = COMBAT_CONFIG.PHYSICS.OBSTACLE_BOUNCE_DAMPING;
+  const maxContacts = COMBAT_CONFIG.PHYSICS.OBSTACLE_SWEEP_MAX_CONTACTS;
+  const contactSkin = COMBAT_CONFIG.PHYSICS.OBSTACLE_SWEEP_CONTACT_SKIN;
+
+  let segmentStart = start;
+  let segmentEnd = end;
+  let resolvedVelocity = velocity;
+
+  for (let contactIndex = 0; contactIndex < maxContacts; contactIndex++) {
+    const contact = sweepCircleAgainstObstacles(segmentStart, segmentEnd, radius, z, obstacles);
+    if (!contact) {
+      return { position: segmentEnd, velocity: resolvedVelocity };
+    }
+
+    const segmentDisplacement = VectorMath.sub(segmentEnd, segmentStart);
+    const contactPosition = VectorMath.add(
+      VectorMath.add(segmentStart, VectorMath.mul(segmentDisplacement, contact.time)),
+      VectorMath.mul(contact.normal, contactSkin)
+    );
+
+    const normalSpeed = VectorMath.dot(resolvedVelocity, contact.normal);
+    if (normalSpeed < 0) {
+      resolvedVelocity = VectorMath.sub(
+        resolvedVelocity,
+        VectorMath.mul(contact.normal, (1 + damping) * normalSpeed)
+      );
+    }
+
+    const remainingDisplacement = VectorMath.mul(segmentDisplacement, 1 - contact.time);
+    const remainingIntoSurface = VectorMath.dot(remainingDisplacement, contact.normal);
+    const slideDisplacement =
+      remainingIntoSurface < 0
+        ? VectorMath.sub(remainingDisplacement, VectorMath.mul(contact.normal, remainingIntoSurface))
+        : remainingDisplacement;
+
+    segmentStart = contactPosition;
+    segmentEnd = VectorMath.add(contactPosition, slideDisplacement);
+  }
+
+  return { position: segmentStart, velocity: resolvedVelocity };
+}
+
+/**
+ * Resolves Circle-vs-AABB obstacle collisions and arena boundary clamping with perpendicular
  * bounce damping (core_mechanics.md Section 8.4) so high-speed movement and enemy hit-recoil never
  * clip into or tunnel through solid monoliths.
+ *
+ * WHY: When `previousPosition` is given, the step is first swept continuously from the previous
+ * position (tunneling-proof at any speed, with wall-sliding). The 2-pass discrete overlap pass then
+ * runs on the result to depenetrate entities that started inside cover (spawn overlap or
+ * circle-vs-circle separation pushes) and to clamp to the arena border. Callers that integrate
+ * movement MUST pass `previousPosition`; discrete-only mode remains for pure position corrections.
  */
 export function resolveCircleObstacles(
   position: Vector2D,
   velocity: Vector2D,
   radius: number,
   z: number,
-  obstacles: AABB[]
+  obstacles: AABB[],
+  previousPosition?: Vector2D
 ): { position: Vector2D; velocity: Vector2D } {
+  if (previousPosition) {
+    const swept = sweepAndSlide(previousPosition, position, velocity, radius, z, obstacles);
+    position = swept.position;
+    velocity = swept.velocity;
+  }
+
   let posX = position.x;
   let posY = position.y;
   let velX = velocity.x;

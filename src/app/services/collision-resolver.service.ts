@@ -82,14 +82,16 @@ export class CollisionResolverService {
             VectorMath.add(entity1.velocity, VectorMath.mul(normalVector, impulseStrength)),
             entity1.radius,
             entity1.z,
-            obstacles
+            obstacles,
+            entity1.position
           );
           const sep2 = resolveCircleObstacles(
             VectorMath.sub(entity2.position, pushVector),
             VectorMath.sub(entity2.velocity, VectorMath.mul(normalVector, impulseStrength)),
             entity2.radius,
             entity2.z,
-            obstacles
+            obstacles,
+            entity2.position
           );
 
           resolvedCollisions[i] = {
