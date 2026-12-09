@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { CombatEntity, AABB, Vector2D } from '../models/combat-model';
-import { resolveCircleObstacles, resolveEntitySpeedCap } from '../utils/navigation.utils';
+import { ObstacleImpact, resolveCircleObstacles, resolveEntitySpeedCap } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 
@@ -128,6 +128,10 @@ export class MovementPhysicsService {
    * @param desiredVelocity The unconstrained velocity intended by AI/Gambit scripts.
    * @param finalVelocity The physical final velocity determined by wall steering.
    * @param deltaTime The elapsed simulation time in seconds.
+   * @param obstacles The arena cover to collide against.
+   * @param obstacleImpacts Optional sink that receives this step's swept cover contacts, so the
+   *   engine can apply Kinetic slam damage to Destructible Cover (core_mechanics.md Section 8.16.10)
+   *   without the physics step itself knowing about cover HP.
    * @returns A copy of the CombatEntity with updated position, velocity, and rotation.
    */
   public applyKinematics(
@@ -135,7 +139,8 @@ export class MovementPhysicsService {
     desiredVelocity: Vector2D,
     finalVelocity: Vector2D,
     deltaTime: number,
-    obstacles: AABB[] = []
+    obstacles: AABB[] = [],
+    obstacleImpacts?: ObstacleImpact[]
   ): CombatEntity {
     if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') {
       return {
@@ -213,6 +218,7 @@ export class MovementPhysicsService {
       obstacles,
       entity.position
     );
+    obstacleImpacts?.push(...resolved.impacts);
 
     // Align rotation with velocity trajectory; preserve target-tracking rotation for SHOOTING enemies
     // so kiting/strafing hostiles keep their 120-degree FOV cone locked on the target.

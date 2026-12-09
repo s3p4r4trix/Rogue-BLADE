@@ -9,6 +9,8 @@ import {
 } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
 import { createEmptyDroneTelemetry } from '../utils/combat-telemetry.utils';
+import { CoverHit, applyCoverHits, computeKineticCoverDamage } from '../utils/cover-damage.utils';
+import { ObstacleImpact } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { BaseAIService } from './base-ai.service';
 import { CollisionResolverService } from './collision-resolver.service';
@@ -21,6 +23,15 @@ import { SensorService } from './sensor.service';
 import { SteeringService } from './steering.service';
 import { SwarmCoordinatorService } from './swarm-coordinator.service';
 import { WaveManagerService } from './wave-manager.service';
+
+/** Readable prop name for logs, e.g. `INDUSTRIAL_CRATE` -> `Industrial Crate`. */
+function formatCoverName(box: AABB): string {
+  if (!box.propKind) return 'Cover';
+  return box.propKind
+    .split('_')
+    .map((word) => word.charAt(0) + word.slice(1).toLowerCase())
+    .join(' ');
+}
 
 /**
  * Core orchestrator for the synchronous auto-battler combat simulation loop.
@@ -113,6 +124,7 @@ export class CombatEngineService {
     const obstacles = this.store.obstacles();
     const initialProjectiles = this.store.projectiles();
     const newlySpawnedProjectiles: Projectile[] = [];
+    const coverHits: CoverHit[] = [];
 
     const hadEnemiesBeforeTick = entities.some((e) => e.type === 'ENEMY' && e.stats.hp > 0);
     const hadActivePlayersBeforeTick = this.swarmCoordinator.countActivePlayerDrones(entities) > 0;
@@ -208,13 +220,20 @@ export class CombatEngineService {
             );
 
       // Step E: Kinematic integration, top-speed clamping, AABB obstacle collisions, and arena bounds
+      const obstacleImpacts: ObstacleImpact[] = [];
       const finalEntity = this.movementPhysicsService.applyKinematics(
         processedEntity,
         desiredVelocity,
         finalVelocity,
         deltaTime,
-        obstacles
+        obstacles,
+        obstacleImpacts
       );
+      // Kinetic slams against Destructible Cover (core_mechanics.md Section 8.16.10)
+      for (const impact of obstacleImpacts) {
+        const damage = computeKineticCoverDamage(processedEntity, impact.normalSpeed);
+        if (damage > 0) coverHits.push({ obstacleId: impact.obstacleId, damage });
+      }
 
       const timerManagedByHandler =
         finalEntity.state === 'ORBITING' ||
@@ -342,8 +361,10 @@ export class CombatEngineService {
     // ─── Phase 5: Projectile Kinematics & Impacts ───
     const finalizedEntities = this.projectileManagerService.updateProjectiles(
       resolvedEntities,
-      deltaTime
+      deltaTime,
+      coverHits
     );
+    this.resolveCoverHits(coverHits);
 
     // ─── Phase 6: Withdrawal, Master/Slave Transitions & Wave Progression ───
     const withWithdrawals = this.swarmCoordinator.applySquadWithdrawalTriggers(finalizedEntities);
@@ -387,6 +408,36 @@ export class CombatEngineService {
     }
 
     this.advanceWaveState(nextEntities, hadEnemiesBeforeTick, deltaTime);
+  }
+
+  /**
+   * Applies this tick's slam and projectile damage to Destructible Cover and removes broken boxes
+   * (core_mechanics.md Section 8.16.10).
+   *
+   * WHY: Applying once at the end of Phase 5 keeps the obstacle list stable for every system within
+   * the tick. A removed box disappears from collision, steering, LOS, and projectiles from the next
+   * tick on, because all of them read `store.obstacles()`.
+   */
+  private resolveCoverHits(coverHits: readonly CoverHit[]): void {
+    if (coverHits.length === 0) return;
+    const currentObstacles = this.store.obstacles();
+    const { obstacles, destroyed } = applyCoverHits(currentObstacles, coverHits);
+    if (obstacles === currentObstacles) return;
+
+    this.store.setObstacles(obstacles);
+    for (const box of destroyed) {
+      this.store.emitCombatEvent({
+        type: 'COVER_DESTROYED',
+        obstacleId: box.id,
+        propKind: box.propKind,
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: box.height,
+        zHeight: box.zHeight
+      });
+      this.store.addLog(`[COVER] ${formatCoverName(box)} destroyed.`);
+    }
   }
 
   private advanceWaveState(

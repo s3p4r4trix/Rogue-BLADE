@@ -272,4 +272,73 @@ describe('ArenaVfxService', () => {
     expect(Array.from(positions).every(Number.isFinite)).toBe(true);
     vfx.dispose();
   });
+  /**
+   * WHY: Broken cover vanishes from the renderer on the same frame it leaves the simulation, so the
+   * shatter is the only cue the player gets (Section 8.16.10). It must spawn once per event, throw
+   * debris that stays above the floor, shake the camera, and be disposed after its lifetime so a
+   * long fight full of breaking crates never leaks WebGL geometry.
+   */
+  it('shatters broken cover into floor-bounded debris once per event and disposes it', () => {
+    const vfx = new ArenaVfxService();
+    const group = new THREE.Group();
+    vfx.attach(THREE, group);
+    const events: CombatEvent[] = [
+      {
+        seq: 1,
+        type: 'COVER_DESTROYED',
+        obstacleId: 'crate-1',
+        propKind: 'INDUSTRIAL_CRATE',
+        x: 380,
+        y: 380,
+        width: 40,
+        height: 40,
+        zHeight: 44
+      }
+    ];
+
+    vfx.update([], new Map(), events, 0.016, 1.0);
+    expect(vfx.getDiagnostics().activeCoverDebris).toBe(1);
+    expect(vfx.getDiagnostics().activeSparks).toBeGreaterThan(0);
+    expect(vfx.getDiagnostics().shakeIntensity).toBeGreaterThan(0);
+
+    const debrisGroup = group.children.find((child) => child instanceof THREE.Group) as THREE.Group;
+    expect(debrisGroup.children.length).toBeGreaterThanOrEqual(8);
+
+    for (let step = 0; step < 15; step++) {
+      vfx.update([], new Map(), events, 0.05, 1.05 + step * 0.05);
+      for (const chunk of debrisGroup.children) {
+        expect(Number.isFinite(chunk.position.y)).toBe(true);
+        expect(chunk.position.y).toBeGreaterThan(0);
+      }
+    }
+    expect(vfx.getDiagnostics().activeCoverDebris).toBe(1);
+
+    for (let step = 0; step < 10; step++) {
+      vfx.update([], new Map(), events, 0.05, 2.0 + step * 0.05);
+    }
+    expect(vfx.getDiagnostics().activeCoverDebris).toBe(0);
+    expect(group.children.includes(debrisGroup)).toBe(false);
+    vfx.dispose();
+  });
+
+  /**
+   * WHY: A plain monolith (no prop kind) or a zero-area box must still shatter safely using the
+   * default palette and the minimum chunk count instead of crashing on a missing palette key.
+   */
+  it('shatters a plain zero-area box with the default palette', () => {
+    const vfx = new ArenaVfxService();
+    const group = new THREE.Group();
+    vfx.attach(THREE, group);
+    vfx.update(
+      [],
+      new Map(),
+      [{ seq: 1, type: 'COVER_DESTROYED', obstacleId: 'plain', x: 0, y: 0, width: 0, height: 0, zHeight: 0 }],
+      0.016,
+      1.0
+    );
+    expect(vfx.getDiagnostics().activeCoverDebris).toBe(1);
+    vfx.resetSession();
+    expect(vfx.getDiagnostics().activeCoverDebris).toBe(0);
+    vfx.dispose();
+  });
 });
