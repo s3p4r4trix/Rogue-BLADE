@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ARENA_TEMPLATE_LABELS } from '../constants/arena-layout-config';
+import { DEFAULT_SHURIKEN } from '../data/hardware-inventory.data';
 import { CombatEntity } from '../models/combat-model';
+import { MissionContract } from '../models/mission-model';
 import { ArenaRenderFrame, UnitVisualRig } from '../models/visual-rig-model';
 import { ArenaVfxService } from '../services/arena-vfx.service';
 import { CollisionResolverService } from '../services/collision-resolver.service';
@@ -10,6 +13,7 @@ import { CombatEngineService } from '../services/combat-engine.service';
 import { CombatStore } from '../services/combat-store';
 import { ThreeArenaRendererService } from '../services/three-arena-renderer.service';
 import { UnitMeshFactoryService } from '../services/unit-mesh-factory.service';
+import { deriveArenaSeed, generateArenaLayout } from '../utils/arena-layout.utils';
 import { CombatArenaComponent } from './combat-arena';
 
 interface TestableCombatArena {
@@ -357,5 +361,54 @@ describe('CombatArenaComponent (Hit-Stop, Pause & Glancing Blow Lifecycle)', () 
     vfx.update([lowSpeedPlayer, enemy], new Map(), events, 0.001, 0.1);
     expect(vfx.getDiagnostics().shakeIntensity).toBe(0);
     vfx.dispose();
+  });
+
+  /**
+   * WHY: The arena must deploy the seeded layout for the contract it was given, and tell the player
+   * which template they are fighting on. A component still wired to fixed walls, or a label that
+   * disagrees with the deployed cover, would make the procedural layouts invisible or misleading.
+   */
+  it('deploys the seeded layout for the mission and labels its template in the header', () => {
+    const rendererMock = {
+      init: vi.fn().mockResolvedValue(false),
+      resize: vi.fn(),
+      dispose: vi.fn(),
+      resetSession: vi.fn(),
+      projectSimToViewport: vi.fn().mockReturnValue(null),
+      renderFrame: vi.fn()
+    };
+    TestBed.configureTestingModule({
+      imports: [CombatArenaComponent],
+      providers: [
+        { provide: ThreeArenaRendererService, useValue: rendererMock },
+        { provide: CombatAudioService, useValue: { processEvents: vi.fn(), resetSession: vi.fn() } }
+      ]
+    });
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {});
+    const engine = TestBed.inject(CombatEngineService);
+    const initializeSpy = vi.spyOn(engine, 'initializeEncounter').mockImplementation(() => {});
+
+    const mission: MissionContract = {
+      id: 'mission-1765270000000-2',
+      targetName: 'Layout Probe',
+      description: 'Seeded layout wiring',
+      difficulty: 'Tier I (Low)',
+      durationSeconds: 60,
+      expectedResistance: 'Balanced Defense',
+      enemyTypeId: 'SCYTHE_DRONE',
+      potentialLoot: { polymerMin: 1, polymerMax: 2, scrapMin: 1, scrapMax: 2, creditsBonus: 0 }
+    };
+    const expectedLayout = generateArenaLayout(deriveArenaSeed(mission.id));
+
+    const fixture = TestBed.createComponent(CombatArenaComponent);
+    fixture.componentRef.setInput('mission', mission);
+    fixture.componentRef.setInput('shurikens', [{ ...DEFAULT_SHURIKEN, id: 'shuriken-01', name: 'Rogue_Unit_01' }]);
+    fixture.detectChanges();
+
+    expect(initializeSpy).toHaveBeenCalledTimes(1);
+    expect(initializeSpy.mock.calls[0][3]).toEqual(expectedLayout.obstacles);
+    const label = fixture.nativeElement.querySelector('[data-testid="arena-layout-label"]') as HTMLElement;
+    expect(label.textContent?.trim()).toBe(`· ${ARENA_TEMPLATE_LABELS[expectedLayout.templateId]} layout`);
   });
 });

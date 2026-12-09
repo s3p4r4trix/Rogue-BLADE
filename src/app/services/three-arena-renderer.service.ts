@@ -437,32 +437,40 @@ export class ThreeArenaRendererService {
 
     for (const obs of obstacles) {
       const paletteKey = obs.propKind ?? 'DEFAULT';
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color: propCfg.BODY_HEX[paletteKey],
-        metalness: 0.6,
-        roughness: 0.45,
-        flatShading: true
-      });
-      const accentMat = new THREE.MeshStandardMaterial({
-        color: propCfg.ACCENT_HEX[paletteKey],
-        emissive: propCfg.ACCENT_HEX[paletteKey],
-        emissiveIntensity: obs.propKind ? propCfg.ACCENT_EMISSIVE_INTENSITY : 0,
-        metalness: 0.4,
-        roughness: 0.4,
-        flatShading: true
-      });
-      const trimMat = new THREE.LineBasicMaterial({
-        color: sceneCfg.OBSTACLE_TRIM_HEX,
-        transparent: true,
-        opacity: sceneCfg.OBSTACLE_TRIM_OPACITY
-      });
+      // Materials are created on first use: a plain obstacle has no ACCENT part, and an
+      // unattached material would never be reached by clearGroup's dispose pass.
+      let bodyMat: THREE.MeshStandardMaterial | null = null;
+      let accentMat: THREE.MeshStandardMaterial | null = null;
+      let trimMat: THREE.LineBasicMaterial | null = null;
+      const getBodyMat = (): THREE.MeshStandardMaterial =>
+        (bodyMat ??= new THREE.MeshStandardMaterial({
+          color: propCfg.BODY_HEX[paletteKey],
+          metalness: 0.6,
+          roughness: 0.45,
+          flatShading: true
+        }));
+      const getAccentMat = (): THREE.MeshStandardMaterial =>
+        (accentMat ??= new THREE.MeshStandardMaterial({
+          color: propCfg.ACCENT_HEX[paletteKey],
+          emissive: propCfg.ACCENT_HEX[paletteKey],
+          emissiveIntensity: obs.propKind ? propCfg.ACCENT_EMISSIVE_INTENSITY : 0,
+          metalness: 0.4,
+          roughness: 0.4,
+          flatShading: true
+        }));
+      const getTrimMat = (): THREE.LineBasicMaterial =>
+        (trimMat ??= new THREE.LineBasicMaterial({
+          color: sceneCfg.OBSTACLE_TRIM_HEX,
+          transparent: true,
+          opacity: sceneCfg.OBSTACLE_TRIM_OPACITY
+        }));
 
       for (const propPart of getArenaPropParts(obs)) {
         if (propPart.width <= 0 || propPart.depth <= 0 || propPart.height <= 0) continue;
         const geometry = propPart.beveled
           ? createBeveledBoxGeometry(THREE, propPart.width, propPart.depth, propPart.height, propCfg.BEVEL_SIZE)
           : new THREE.BoxGeometry(propPart.width, propPart.height, propPart.depth).translate(0, propPart.height / 2, 0);
-        const mesh = new THREE.Mesh(geometry, propPart.role === 'BODY' ? bodyMat : accentMat);
+        const mesh = new THREE.Mesh(geometry, propPart.role === 'BODY' ? getBodyMat() : getAccentMat());
         mesh.position.set(
           propPart.x + propPart.width / 2 - half,
           propPart.baseHeight,
@@ -472,7 +480,10 @@ export class ThreeArenaRendererService {
 
         // Neon edge trim on hull parts keeps cover silhouettes crisp against the dark floor.
         if (propPart.role === 'BODY') {
-          const trim = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 30), trimMat);
+          const trim = new THREE.LineSegments(
+            new THREE.EdgesGeometry(geometry, propCfg.TRIM_EDGE_THRESHOLD_DEGREES),
+            getTrimMat()
+          );
           trim.position.copy(mesh.position);
           this.obstacleGroup.add(trim);
         }

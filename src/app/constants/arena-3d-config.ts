@@ -26,6 +26,8 @@ export const ARENA_3D_CONFIG = {
   /** Compound beveled cover props for procedural arena layouts (core_mechanics.md Section 8.16). */
   PROPS: {
     BEVEL_SIZE: 2.5,
+    /** Faces meeting at a sharper angle than this get neon trim; skips the shallow bevel seams. */
+    TRIM_EDGE_THRESHOLD_DEGREES: 30,
     ACCENT_THICKNESS: 1.5,
     PYLON_STRIP_WIDTH: 4,
     PYLON_STRIP_MARGIN: 6,

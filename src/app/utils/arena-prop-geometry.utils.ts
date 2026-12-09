@@ -1,4 +1,5 @@
 import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
+import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB } from '../models/combat-model';
 import { ThreeModule } from './three-loader.utils';
 import type * as THREE from 'three';
@@ -148,17 +149,19 @@ function getCrateParts(obstacle: AABB): ArenaPropPart[] {
 
 /**
  * Broken column: a wide base block, a glowing exposed-rebar scar line, and a narrower snapped
- * top fragment. The fragment corner comes from the obstacle position so mirrored twins break
- * differently without any randomness in the renderer.
+ * top fragment. The fragment stands on the corner facing the arena center, so mirrored twins
+ * break as mirror images and every pillar leans into the fight, with no randomness in the renderer.
  */
 function getPillarParts(obstacle: AABB): ArenaPropPart[] {
   const cfg = ARENA_3D_CONFIG.PROPS;
+  const arenaCenter = COMBAT_CONFIG.ARENA_SIZE / 2;
   const baseHeight = obstacle.zHeight * cfg.PILLAR_BASE_HEIGHT_RATIO;
   const fragmentWidth = obstacle.width * cfg.PILLAR_TOP_FOOTPRINT_RATIO;
   const fragmentDepth = obstacle.height * cfg.PILLAR_TOP_FOOTPRINT_RATIO;
-  const cornerSeed = Math.round(obstacle.x + obstacle.y);
-  const fragmentX = cornerSeed % 2 === 0 ? obstacle.x : obstacle.x + obstacle.width - fragmentWidth;
-  const fragmentY = cornerSeed % 4 < 2 ? obstacle.y : obstacle.y + obstacle.height - fragmentDepth;
+  const facesRight = obstacle.x + obstacle.width / 2 < arenaCenter;
+  const facesDown = obstacle.y + obstacle.height / 2 < arenaCenter;
+  const fragmentX = facesRight ? obstacle.x + obstacle.width - fragmentWidth : obstacle.x;
+  const fragmentY = facesDown ? obstacle.y + obstacle.height - fragmentDepth : obstacle.y;
 
   return [
     part('BODY', obstacle.x, obstacle.y, obstacle.width, obstacle.height, 0, baseHeight, true),

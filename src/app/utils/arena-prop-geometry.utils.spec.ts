@@ -84,4 +84,21 @@ describe('arena-prop-geometry.utils', () => {
     expect(box.max.z - box.min.z).toBeCloseTo(depth);
     geometry.dispose();
   });
+
+  /**
+   * WHY: Mirrored flanks should look mirrored. A parity-based corner pick made twins with even
+   * widths snap on the same side, so one flank's pillars read differently from the other's.
+   */
+  it('breaks mirrored pillar twins as mirror images facing the arena center', () => {
+    const left: AABB = { id: 'l', x: 130, y: 200, width: 70, height: 70, zHeight: 58, propKind: 'RUINED_PILLAR' };
+    const right: AABB = { ...left, id: 'r', x: 800 - left.x - left.width };
+    const leftFragment = getArenaPropParts(left)[2];
+    const rightFragment = getArenaPropParts(right)[2];
+
+    expect(leftFragment.x + leftFragment.width).toBeCloseTo(left.x + left.width);
+    expect(rightFragment.x).toBeCloseTo(right.x);
+    expect(rightFragment.x).toBeCloseTo(800 - leftFragment.x - leftFragment.width);
+    expect(leftFragment.y).toBeCloseTo(rightFragment.y);
+    expect(leftFragment.y + leftFragment.depth).toBeCloseTo(left.y + left.height);
+  });
 });
