@@ -181,6 +181,8 @@ function sweepPointAgainstCircle(
   if (approachRate >= 0) return null;
 
   const displacementLengthSq = VectorMath.lengthSq(displacement);
+  // A subnormal post-slide displacement can square to 0 even when non-zero; avoid dividing by it.
+  if (displacementLengthSq <= 0) return null;
   const startClearance = VectorMath.lengthSq(offset) - radius * radius;
   const discriminant = approachRate * approachRate - displacementLengthSq * startClearance;
   if (discriminant <= 0) return null;
