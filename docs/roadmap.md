@@ -43,7 +43,7 @@ Work the steps in order, one PR each. A step is done only when the owner approve
 
 ### M2.8 Checklist
 - [ ] **2. Shuriken Refinement:** Tune blade sweep, hub detail, and panel lights against the mockup at turntable and arena scale.
-- [ ] **3. Dagger Refinement:** Tune blade curve, fuller, and grip proportions; check nose alignment at 2x speed.
+- [ ] **3. Dagger Refinement:** The 1.3x extent cap scaled the Dagger to 0.77, so it reads thin in the arena. Win readability back inside the cap (wider blade, shorter grip, stronger fuller), never by growing past the role rings. Check nose alignment at 2x speed.
 - [ ] **4. Disc Refinement:** Make the crescent rim blades read as hooked blades rather than ring segments.
 - [ ] **5. Sphere Refinement:** Add panel breakup so the orb does not read as a plain ball at arena scale.
 - [ ] **6. Ion-Edge Refinement:** Balance the plasma ring brightness against the other forms' glow.
