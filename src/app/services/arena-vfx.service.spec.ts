@@ -222,4 +222,54 @@ describe('ArenaVfxService', () => {
     vfx.dispose();
     rig.dispose();
   });
+
+  /**
+   * WHY: The Arc Lash is hitscan, so the bolt is the only cue that tells the player which drone the
+   * Warden is zapping. It must appear on the event, stay unique per event (monotonic cursor), and
+   * be disposed after its 0.15s lifetime so repeated lashes never leak WebGL geometry.
+   */
+  it('spawns one Arc Lash bolt per event and disposes it after its lifetime', () => {
+    const vfx = new ArenaVfxService();
+    const group = new THREE.Group();
+    vfx.attach(THREE, group);
+    const events: CombatEvent[] = [
+      { seq: 1, type: 'ARC_LASH', fromX: 400, fromY: 400, fromZ: 20, toX: 480, toY: 400, toZ: 25 }
+    ];
+
+    vfx.update([], new Map(), events, 0.016, 1.0);
+    expect(vfx.getDiagnostics().activeLightningBolts).toBe(1);
+    expect(group.children.some((child) => child instanceof THREE.Line && !(child instanceof THREE.LineSegments))).toBe(true);
+
+    vfx.update([], new Map(), events, 0.016, 1.02);
+    expect(vfx.getDiagnostics().activeLightningBolts).toBe(1);
+
+    for (let i = 0; i < 5; i++) {
+      vfx.update([], new Map(), events, 0.05, 1.05 + i * 0.05);
+    }
+    expect(vfx.getDiagnostics().activeLightningBolts).toBe(0);
+    vfx.dispose();
+  });
+
+  /**
+   * WHY: A zero-length lash (Warden overlapping its target) would divide by zero when computing the
+   * bolt's lateral normal and write NaN positions into the GPU buffer.
+   */
+  it('builds finite bolt geometry for a zero-length Arc Lash', () => {
+    const vfx = new ArenaVfxService();
+    const group = new THREE.Group();
+    vfx.attach(THREE, group);
+    vfx.update(
+      [],
+      new Map(),
+      [{ seq: 1, type: 'ARC_LASH', fromX: 300, fromY: 300, fromZ: 0, toX: 300, toY: 300, toZ: 0 }],
+      0.016,
+      1.0
+    );
+    const bolt = group.children.find(
+      (child) => child instanceof THREE.Line && !(child instanceof THREE.LineSegments)
+    ) as THREE.Line;
+    const positions = bolt.geometry.getAttribute('position').array as Float32Array;
+    expect(Array.from(positions).every(Number.isFinite)).toBe(true);
+    vfx.dispose();
+  });
 });

@@ -220,7 +220,7 @@ Determines the overall physical shape and combat specialization of the Shuriken.
 # 7. Enemy Design: The Zenith Collective & Sensor Counters
 The Zenith Collective and their assimilated troops demand specific programming:
 
-*   **Zenith EMP-Wardens**: Utilize specialized AoE pulses that strip shields and stun drones.
+*   **Zenith EMP-Wardens**: Utilize specialized AoE pulses that strip shields and stun drones, backed by a short-range Arc Lash that zaps the nearest drone and hits stunned drones twice as hard.
 *   **Phalanx Drones (Shield Bearers)**: Require specific shield-breaker routines or high-volume fire to neutralize.
 
 ## 7.1 Enemy AI Behavior & Combat Protocols
@@ -306,6 +306,7 @@ Zenith hostiles utilize ranged attacks to suppress drones.
 ## 12.9 AoE Pulses & Status Effects
 Specialized hostiles may use non-projectile Area-of-Effect attacks.
 *   **EMP Pulse**: Triggers an expanding cyan ring.
+*   **Arc Lash**: A jagged violet lightning bolt flickers from the EMP Warden to its target.
     *   **Phase 1 (Shield Strip)**: Instantly destroys any remaining energy shields on the target.
     *   **Phase 2 (Stun)**: If a target has no shields, it enters a `STUNNED` state for 1.5s, disabling all movement and logic.
 
