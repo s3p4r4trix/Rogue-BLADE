@@ -13,4 +13,5 @@ console.log('[check] docs/roadmap.md contains zero completed checkboxes.');
 
 // Specs run through the Angular unit-test builder so signal inputs compile exactly as in the app.
 execSync('npx ng test --watch=false', { stdio: 'inherit' });
+execSync('node --test "scripts/sim/*.test.mjs"', { stdio: 'inherit' });
 execSync('npx ng build', { stdio: 'inherit' });

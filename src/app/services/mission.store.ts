@@ -5,7 +5,7 @@ import { WorkshopStore } from './workshop.store';
 import { PlayerStore } from './player.store';
 import { ShurikenStatsService } from './shuriken-stats.service';
 import { WaveManagerService } from './wave-manager.service';
-import { ArmorType } from '../models/hardware-model';
+import { CONTRACT_BOARD_TIERS, RESISTANCE_PROFILES, contractDurationSeconds, contractEnemyTypeId } from '../utils/contract-generation.utils';
 
 /** ─── Mission Data Constants ─────────────────────────────────────────────── */
 
@@ -26,12 +26,6 @@ const DESCRIPTIONS = [
   'Unknown variables. High risk, high reward.'
 ];
 
-const RESISTANCES: { label: string, type: ArmorType }[] = [
-  { label: 'Heavy Armor (Mech Resistance)', type: 'HEAVY_ARMOR' },
-  { label: 'Energy Shields (Zenith Tech)', type: 'ENERGY_SHIELD' },
-  { label: 'Unarmored Swarm (Flesh)', type: 'UNARMORED' },
-  { label: 'Balanced Defense', type: 'HEAVY_ARMOR' }
-];
 
 /** ─── Mission State Definition ─────────────────────────────────────────────── */
 
@@ -76,11 +70,11 @@ export const MissionStore = signalStore(
       const description = DESCRIPTIONS[Math.floor(Math.random() * DESCRIPTIONS.length)];
 
       // Logic: Pick a random resistance profile for variety.
-      const resistanceProfile = RESISTANCES[Math.floor(Math.random() * RESISTANCES.length)];
+      const resistanceProfile = RESISTANCE_PROFILES[Math.floor(Math.random() * RESISTANCE_PROFILES.length)];
 
-      let difficulty: MissionDifficulty;
-      let durationSeconds: number;
-      
+      const difficulty: MissionDifficulty = CONTRACT_BOARD_TIERS[index];
+      const durationSeconds = contractDurationSeconds(index, successfulRuns);
+
       // Logic: Progressive scaling. Tier I (0.4 to 0.8), Tier II (1.0 to 2.0), Tier III (2.5 to 5.0).
       const tierMultiplier = [
         Math.min(0.8, 0.4 + (successfulRuns * 0.01)),
@@ -90,17 +84,6 @@ export const MissionStore = signalStore(
 
       const baseLoot = squadPower * tierMultiplier;
 
-      if (index === 0) {
-        difficulty = 'Tier I (Low)';
-        durationSeconds = Math.min(120, 60 + (successfulRuns * 5));
-      } else if (index === 1) {
-        difficulty = 'Tier II (Moderate)';
-        durationSeconds = Math.min(180, 90 + (successfulRuns * 10));
-      } else {
-        difficulty = 'Tier III (High)';
-        durationSeconds = Math.min(300, 120 + (successfulRuns * 15));
-      }
-
       const polymerMin = Math.floor(baseLoot * 0.5);
       const polymerMax = Math.floor(baseLoot * 0.8);
       const scrapMin = Math.floor(baseLoot * 0.7);
@@ -108,11 +91,8 @@ export const MissionStore = signalStore(
       const creditsBonus = Math.floor(baseLoot * 1.5);
 
 
-      // Map resistance profile to a specific enemy template ID
-      let enemyTypeId = 'GUARDIAN_UNIT';
-      if (resistanceProfile.type === 'UNARMORED') enemyTypeId = 'SCYTHE_DRONE';
-      if (resistanceProfile.type === 'ENERGY_SHIELD') enemyTypeId = 'EMP_WARDEN';
-      if (index === 2 && resistanceProfile.type === 'HEAVY_ARMOR') enemyTypeId = 'PHALANX_TANK';
+      // Logic: Enemy mapping is shared with the headless battle simulator.
+      const enemyTypeId = contractEnemyTypeId(index, resistanceProfile.type);
 
       return {
         id: `mission-${Date.now()}-${index}`,

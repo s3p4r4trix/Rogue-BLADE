@@ -1,0 +1,14 @@
+{
+  "_comment": "Reference builds from docs/roadmap.md M2.9 step 1. Slots left out keep the starter part. Add an 'overrides' object (slot -> part id -> field -> value) for what-if stat changes.",
+  "builds": [
+    { "name": "Tier I reference (starter kit)", "drones": [{}] },
+    {
+      "name": "Tier II reference",
+      "drones": [{ "parts": { "blade": "blade-energy", "processor": "proc-cortex", "energyCell": "cell-voltiac", "reactor": "react-fusion", "sensor": "sens-em" } }]
+    },
+    {
+      "name": "Tier III reference",
+      "drones": [{ "parts": { "blade": "blade-energy", "processor": "proc-cortex", "energyCell": "cell-voltiac", "reactor": "react-antimatter", "sensor": "sens-em", "hull": "hull-durasteel" } }]
+    }
+  ]
+}

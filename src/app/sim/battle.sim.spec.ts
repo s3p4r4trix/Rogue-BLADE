@@ -1,0 +1,200 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, it } from 'vitest';
+import { AVAILABLE_ACTIONS, AVAILABLE_TRIGGERS, DEFAULT_SHURIKEN, HARDWARE_INVENTORY, createDefaultRoutines } from '../data/hardware-inventory.data';
+import { GambitRoutine } from '../models/gambit-model';
+import { Shuriken } from '../models/hardware-model';
+import { MissionContract } from '../models/mission-model';
+import { CombatEngineService } from '../services/combat-engine.service';
+import { CombatStore } from '../services/combat-store';
+import { ShurikenStatsService } from '../services/shuriken-stats.service';
+import { WaveManagerService } from '../services/wave-manager.service';
+import { generateArenaLayout } from '../utils/arena-layout.utils';
+import {
+  CONTRACT_BOARD_TIERS,
+  RESISTANCE_PROFILES,
+  contractDurationSeconds,
+  contractEnemyTypeId
+} from '../utils/contract-generation.utils';
+
+/**
+ * Headless battle simulator. Run it with `npm run sim` (scripts/sim.mjs), never directly: the
+ * script owns the protocol (fresh run, fights to settlement, at least 100 runs per cell) and
+ * computes the Wilson intervals. This spec only plays fights and prints raw outcomes.
+ *
+ * WHY a spec: `CombatEngineService` needs an Angular injection context, and the Angular unit-test
+ * builder compiles signals exactly as the app does. The `sim` target in angular.json runs only
+ * `*.sim.spec.ts`; the default `test` target excludes them, so `npm run check` never runs a sim.
+ */
+
+type PartSlot = 'engine' | 'hull' | 'blade' | 'formDesign' | 'sensor' | 'energyCell' | 'reactor' | 'processor' | 'shield' | 'semiAI';
+
+/** One drone in a simulated squad. Slots left out keep the starter part. */
+interface SimDroneSpec {
+  parts?: Partial<Record<PartSlot, string>>;
+  /**
+   * Squad link, as in the Workshop. A 'SLAVE' follows the first 'MASTER' in its squad (a squad
+   * with a Follower and no Leader is rejected). Omitted means 'SOLO'. Leaders need a `semiAI` part.
+   */
+  role?: 'SOLO' | 'MASTER' | 'SLAVE';
+  /** 'default' (createDefaultRoutines), 'none', or ordered [triggerId, actionId] pairs. */
+  gambits?: 'default' | 'none' | [string, string][];
+}
+
+interface SimBuildSpec {
+  name: string;
+  drones: SimDroneSpec[];
+}
+
+/** Config the runner passes through the SIM_CONFIG environment variable. */
+interface SimConfig {
+  builds: SimBuildSpec[];
+  /** Board slots to fight: 0 = Tier I, 1 = Tier II, 2 = Tier III. */
+  boardSlots: number[];
+  runs: number;
+  successfulRuns: number;
+  /** Seconds past the contract length before a fight counts as unsettled. */
+  settleCapSeconds: number;
+  tickSeconds: number;
+  /** What-if part stat patches: slot -> part id -> field -> value. */
+  overrides?: Partial<Record<PartSlot, Record<string, Record<string, number>>>>;
+}
+
+const PART_CATALOG: Record<PartSlot, { id: string }[]> = {
+  engine: HARDWARE_INVENTORY.engines,
+  hull: HARDWARE_INVENTORY.hulls,
+  blade: HARDWARE_INVENTORY.blades,
+  formDesign: HARDWARE_INVENTORY.formDesigns,
+  sensor: HARDWARE_INVENTORY.sensors,
+  energyCell: HARDWARE_INVENTORY.energyCells,
+  reactor: HARDWARE_INVENTORY.reactors,
+  processor: HARDWARE_INVENTORY.processors,
+  shield: HARDWARE_INVENTORY.shields,
+  semiAI: HARDWARE_INVENTORY.semiAIs
+};
+
+/** Finds a catalog entry or fails loudly, so a typo in a build file never silently runs the starter part. */
+function findById<T extends { id: string }>(list: readonly T[], id: string, what: string): T {
+  const found = list.find((entry) => entry.id === id);
+  if (!found) throw new Error(`Unknown ${what} id "${id}"`);
+  return found;
+}
+
+/** Builds a Shuriken from a spec. Each drone gets its own stats object so fights never share state. */
+function buildShuriken(spec: SimDroneSpec, index: number, masterId: string | undefined): Shuriken {
+  const drone = { ...DEFAULT_SHURIKEN, id: `sim-${index}`, name: `Sim ${index + 1}`, stats: { ...DEFAULT_SHURIKEN.stats } } as Shuriken;
+  for (const [slot, partId] of Object.entries(spec.parts ?? {}) as [PartSlot, string][]) {
+    if (!(slot in PART_CATALOG)) throw new Error(`Unknown slot "${slot}" in parts. Valid slots: ${Object.keys(PART_CATALOG).join(', ')}`);
+    (drone as unknown as Record<string, unknown>)[slot] = findById(PART_CATALOG[slot], partId, slot);
+  }
+  drone.coordinationMode = spec.role ?? 'SOLO';
+  if (spec.role === 'SLAVE') drone.masterId = masterId;
+  return drone;
+}
+
+/**
+ * Rejects build specs that would silently run a meaningless fight.
+ * WHY: an empty squad never settles (no wipe check without players) and burns every run at the time cap,
+ * and a Follower with no Leader would fight as an unlinked drone while the output claims a squad.
+ */
+function validateBuild(build: SimBuildSpec): void {
+  if (!Array.isArray(build.drones) || build.drones.length === 0) {
+    throw new Error(`Build "${build.name}" has no drones.`);
+  }
+  const masterCount = build.drones.filter((drone) => drone.role === 'MASTER').length;
+  if (masterCount > 1) throw new Error(`Build "${build.name}" has ${masterCount} Leaders; a squad has at most one.`);
+  if (build.drones.some((drone) => drone.role === 'SLAVE') && masterCount === 0) {
+    throw new Error(`Build "${build.name}" has a Follower but no Leader.`);
+  }
+}
+
+/** Resolves a drone's Gambit loadout. Default routines match a fresh save. */
+function buildRoutines(spec: SimDroneSpec): GambitRoutine[] {
+  const gambits = spec.gambits ?? 'default';
+  if (gambits === 'default') return createDefaultRoutines();
+  if (gambits === 'none') return [];
+  return gambits.map(([triggerId, actionId], index) => ({
+    priority: index + 1,
+    trigger: findById(AVAILABLE_TRIGGERS, triggerId, 'trigger'),
+    action: findById(AVAILABLE_ACTIONS, actionId, 'action')
+  }));
+}
+
+describe('battle simulator', () => {
+  it('plays every configured cell', { timeout: 6 * 60 * 60 * 1000 }, () => {
+    const nodeProcess = (globalThis as unknown as {
+      process: { env: Record<string, string | undefined>; stdout: { write(text: string): void } };
+    }).process;
+    const rawConfig = nodeProcess.env['SIM_CONFIG'];
+    if (!rawConfig) throw new Error('SIM_CONFIG is missing. Run the simulator with `npm run sim`.');
+    const config = JSON.parse(rawConfig) as SimConfig;
+
+    for (const [slot, patches] of Object.entries(config.overrides ?? {}) as [PartSlot, Record<string, Record<string, number>>][]) {
+      if (!(slot in PART_CATALOG)) throw new Error(`Unknown slot "${slot}" in overrides. Valid slots: ${Object.keys(PART_CATALOG).join(', ')}`);
+      for (const [partId, patch] of Object.entries(patches)) {
+        const part = findById(PART_CATALOG[slot], partId, slot);
+        for (const field of Object.keys(patch)) {
+          // WHY: Object.assign would add a misspelled field as a new unused property and the run would
+          // print an unmodified result under a what-if header.
+          if (!(field in part)) throw new Error(`Part "${partId}" has no field "${field}". Fields: ${Object.keys(part).join(', ')}`);
+        }
+        Object.assign(part, patch);
+      }
+    }
+    config.builds.forEach(validateBuild);
+
+    TestBed.configureTestingModule({});
+    const engine = TestBed.inject(CombatEngineService);
+    const store = TestBed.inject(CombatStore);
+    const stats = TestBed.inject(ShurikenStatsService);
+    const waves = TestBed.inject(WaveManagerService);
+
+    for (const build of config.builds) {
+      for (const boardSlot of config.boardSlots) {
+        const difficulty = CONTRACT_BOARD_TIERS[boardSlot];
+        const durationSeconds = contractDurationSeconds(boardSlot, config.successfulRuns);
+        const runs: unknown[] = [];
+        for (let run = 0; run < config.runs; run++) {
+          // Stratified draw: run r fights profile r mod 4, so every cell has the board's exact enemy mix.
+          const profile = RESISTANCE_PROFILES[run % RESISTANCE_PROFILES.length];
+          const enemyTypeId = contractEnemyTypeId(boardSlot, profile.type);
+          const arenaSeed = 1000 + run * 7919;
+          const mission: MissionContract = {
+            id: `sim-${boardSlot}-${run}`,
+            targetName: 'Simulation',
+            description: '',
+            difficulty,
+            durationSeconds,
+            expectedResistance: profile.label,
+            enemyTypeId,
+            totalWaves: waves.getWaveCountForTier(difficulty),
+            potentialLoot: { polymerMin: 0, polymerMax: 0, scrapMin: 0, scrapMax: 0, creditsBonus: 0 }
+          };
+          const masterIndex = build.drones.findIndex((spec) => spec.role === 'MASTER');
+          const squad = build.drones.map((spec, index) => buildShuriken(spec, index, masterIndex >= 0 ? `sim-${masterIndex}` : undefined));
+          const startX = 400 - ((squad.length - 1) * 120) / 2;
+          const players = squad.map((drone, index) =>
+            stats.createPlayerCombatEntity(drone, buildRoutines(build.drones[index]), { x: startX + index * 120, y: 720 }, squad)
+          );
+          engine.initializeEncounter(players, mission, config.successfulRuns, generateArenaLayout(arenaSeed).obstacles);
+
+          let elapsed = 0;
+          const timeLimit = durationSeconds + config.settleCapSeconds;
+          while (!store.isFinished() && elapsed < timeLimit) {
+            engine.updateTick(config.tickSeconds);
+            elapsed += config.tickSeconds;
+          }
+          const drones = store.entities().filter((entity) => entity.type === 'PLAYER');
+          runs.push({
+            enemy: enemyTypeId,
+            settled: store.isFinished(),
+            win: store.isFinished() && store.success(),
+            seconds: Math.round(elapsed * 10) / 10,
+            hullLost: drones.map((entity) => 1 - Math.max(0, entity.stats.hp) / entity.stats.maxHp),
+            died: drones.map((entity) => entity.stats.hp <= 0)
+          });
+        }
+        nodeProcess.stdout.write('SIMCELL' + JSON.stringify({ build: build.name, tier: difficulty, runs }) + '\n');
+      }
+    }
+  });
+});

@@ -70,7 +70,21 @@
           "defaultConfiguration": "development"
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "exclude": [
+              "src/**/*.sim.spec.ts"
+            ]
+          }
+        },
+        "sim": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "include": [
+              "src/**/*.sim.spec.ts"
+            ],
+            "watch": false
+          }
         }
       }
     }
