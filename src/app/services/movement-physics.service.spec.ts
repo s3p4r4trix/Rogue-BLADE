@@ -8,7 +8,9 @@ import {
   HARDWARE_INVENTORY,
   createDefaultRoutines
 } from '../data/hardware-inventory.data';
-import { AABB, CombatEntity } from '../models/combat-model';
+import { AABB, ArenaLayout, ArenaTemplateId, CombatEntity } from '../models/combat-model';
+import { ARENA_TEMPLATE_ORDER } from '../constants/arena-layout-config';
+import { generateArenaLayout } from '../utils/arena-layout.utils';
 import { GambitRoutine } from '../models/gambit-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract, MissionDifficulty } from '../models/mission-model';
@@ -761,4 +763,84 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
 
     expect(scytheAfter.position.y).toBeLessThan(thinWall.y);
   });
+
+  /**
+   * WHY: Procedural layouts (core_mechanics.md Section 8.16) only help if real encounters play out on
+   * them. For one seeded layout per template, a full squad vs Phalanx Tanks (the largest radius) must
+   * finish the encounter, land hits, and never leave a unit embedded in cover.
+   */
+  it('plays full encounters on every seeded arena template without units embedding in cover', () => {
+    const statsService = TestBed.inject(ShurikenStatsService);
+    const engine = TestBed.inject(CombatEngineService);
+    const store = TestBed.inject(CombatStore);
+    const origRandom = Math.random;
+
+    const layoutsByTemplate = new Map<ArenaTemplateId, ArenaLayout>();
+    for (let seed = 1; layoutsByTemplate.size < ARENA_TEMPLATE_ORDER.length; seed++) {
+      const layout = generateArenaLayout(seed);
+      if (!layoutsByTemplate.has(layout.templateId)) layoutsByTemplate.set(layout.templateId, layout);
+    }
+
+    try {
+      for (const [templateId, layout] of layoutsByTemplate) {
+        Math.random = createSeededRandom(layout.seed);
+        const squad = [1, 2, 3].map((bay) =>
+          buildDrone(bay, {
+            engineId: 'eng-ghost',
+            hullId: 'hull-durasteel',
+            formId: 'form-shuriken',
+            bladeId: 'blade-vibro',
+            cellId: 'cell-voltiac',
+            reactorId: 'react-fusion',
+            sensorId: 'sens-thermal',
+            procId: 'proc-cortex',
+            shieldId: 'shield-basic'
+          })
+        );
+        const playerEntities = squad.map((drone, index) =>
+          statsService.createPlayerCombatEntity(
+            drone,
+            createDefaultRoutines(),
+            { x: 280 + index * 120, y: 720 },
+            squad
+          )
+        );
+        engine.initializeEncounter(
+          playerEntities,
+          makeMission('Tier II (Moderate)', 'PHALANX_TANK', 90),
+          0,
+          layout.obstacles
+        );
+
+        let deepestPenetration = 0;
+        let lastSeq = 0;
+        let enemyHits = 0;
+        for (let step = 0; step < 60 * 240 && !store.isFinished(); step++) {
+          engine.updateTick(1 / 60);
+          for (const ev of store.combatEvents()) {
+            if (ev.seq <= lastSeq) continue;
+            lastSeq = ev.seq;
+            if (ev.type === 'HIT' && ev.targetType === 'ENEMY') enemyHits++;
+          }
+          for (const entity of store.entities()) {
+            if (entity.stats.hp <= 0 || entity.state === 'WITHDRAWN') continue;
+            for (const obstacle of layout.obstacles) {
+              if (entity.z >= obstacle.zHeight) continue;
+              const nearestX = Math.max(obstacle.x, Math.min(entity.position.x, obstacle.x + obstacle.width));
+              const nearestY = Math.max(obstacle.y, Math.min(entity.position.y, obstacle.y + obstacle.height));
+              const penetration =
+                entity.radius - Math.hypot(entity.position.x - nearestX, entity.position.y - nearestY);
+              deepestPenetration = Math.max(deepestPenetration, penetration);
+            }
+          }
+        }
+
+        expect(store.isFinished(), `${templateId} seed ${layout.seed} finished`).toBe(true);
+        expect(enemyHits, `${templateId} seed ${layout.seed} landed hits`).toBeGreaterThan(0);
+        expect(deepestPenetration, `${templateId} seed ${layout.seed} penetration`).toBeLessThan(1);
+      }
+    } finally {
+      Math.random = origRandom;
+    }
+  }, 60_000);
 });

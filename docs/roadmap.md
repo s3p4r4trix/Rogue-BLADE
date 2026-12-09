@@ -19,8 +19,7 @@ This document tracks **only unfinished** development milestones and the locked c
 - **Soft Tactical Shroud (Never Hard Black FoW):** Because combat is 100% passive, hard black-out FoW hides why Gambits fail and cramps `375x812` viewports. Dimmed terrain (`~35%`) + live sensor pools + `lastSeenPos` ghosts make Radar/Terahertz/Stealth visceral without sacrificing *Observe & Learn*.
 
 ### M2.7 Checklist
-- [ ] **Seeded Procedural Arena Layouts:** Replace the 4 hardcoded plain blocks in `CombatArenaComponent` with seeded encounter templates (`Corridor`, `Crossfire`, `Chokepoint`, `Courtyard`) featuring guaranteed spawn-to-center pathing and compound beveled Three.js props (Zenith pylons, industrial crates, ruined pillars).
-- [ ] **Real Tactical Hindrances:** Add environmental hazard and cover mechanics to procedural maps (update `core_mechanics.md` prior to implementation):
+- [ ] **Real Tactical Hindrances:** Add environmental hazard and cover mechanics to the seeded procedural layouts (`core_mechanics.md` §8.16) (update `core_mechanics.md` prior to implementation):
   - **Static/EMP Jammer Zones:** Circular floor hazards that drain energy regen and reduce sensor range inside.
   - **Slowing Debris / Gravity Wells:** Viscosity zones cutting `topSpeed` by 40% and integrated into `SteeringService` avoidance.
   - **Destructible Cover:** HP-bearing cover props that shatter under heavy Kinetic strikes or sustained fire.
