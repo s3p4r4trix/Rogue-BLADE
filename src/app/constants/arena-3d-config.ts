@@ -18,11 +18,40 @@ export const ARENA_3D_CONFIG = {
     FLOOR_GRID_SECONDARY_HEX: 0x111d32,
     FLOOR_GRID_DIVISIONS: 16,
     BORDER_GLOW_HEX: 0x22d3ee,
-    OBSTACLE_BODY_HEX: 0x1e293b,
-    OBSTACLE_TOP_HEX: 0x334155,
     OBSTACLE_TRIM_HEX: 0x22d3ee,
     OBSTACLE_TRIM_OPACITY: 0.72,
     MAX_DEVICE_PIXEL_RATIO: 2
+  },
+
+  /** Compound beveled cover props for procedural arena layouts (core_mechanics.md Section 8.16). */
+  PROPS: {
+    BEVEL_SIZE: 2.5,
+    ACCENT_THICKNESS: 1.5,
+    PYLON_STRIP_WIDTH: 4,
+    PYLON_STRIP_MARGIN: 6,
+    PYLON_EMITTER_HEIGHT: 6,
+    PYLON_EMITTER_INSET_RATIO: 0.25,
+    CRATE_MODULE_LENGTH: 42,
+    CRATE_MODULE_GAP: 2,
+    CRATE_SHORT_HEIGHT_RATIO: 0.8,
+    CRATE_BAND_HEIGHT: 3,
+    CRATE_BAND_HEIGHT_RATIO: 0.45,
+    PILLAR_BASE_HEIGHT_RATIO: 0.68,
+    PILLAR_TOP_FOOTPRINT_RATIO: 0.6,
+    PILLAR_SCAR_HEIGHT: 1.5,
+    BODY_HEX: {
+      ZENITH_PYLON: 0x1b2640,
+      INDUSTRIAL_CRATE: 0x2a2f3a,
+      RUINED_PILLAR: 0x2b2f38,
+      DEFAULT: 0x1e293b
+    },
+    ACCENT_HEX: {
+      ZENITH_PYLON: 0x22d3ee,
+      INDUSTRIAL_CRATE: 0xf59e0b,
+      RUINED_PILLAR: 0xf43f5e,
+      DEFAULT: 0x334155
+    },
+    ACCENT_EMISSIVE_INTENSITY: 0.85
   },
 
   /** Orthographic camera framing presets (oblique ~15deg yaw ISO vs strict top-down TOP). */
