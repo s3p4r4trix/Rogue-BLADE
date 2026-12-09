@@ -34,7 +34,19 @@ export class BaseAIService {
     entity: CombatEntity,
     context: BehaviorContext
   ): AIBehaviorResult {
-    const baseResult = this.evaluateStateMachine(entity, context);
+    let baseResult = this.evaluateStateMachine(entity, context);
+
+    // Patrol watchdog trackers describe one uninterrupted patrol leg. Drop them when the unit leaves PATROLLING,
+    // otherwise a stale best distance from before a chase makes the next leg look stalled after 3s (Sec 8.4).
+    if (
+      baseResult.entity.state !== 'PATROLLING' &&
+      (baseResult.entity.patrolBestDistance !== undefined || baseResult.entity.patrolStallTimer !== undefined)
+    ) {
+      baseResult = {
+        ...baseResult,
+        entity: { ...baseResult.entity, patrolBestDistance: undefined, patrolStallTimer: undefined }
+      };
+    }
 
     if (
       (baseResult.entity.chaosTimer || 0) > 0 &&
@@ -196,7 +208,8 @@ export class BaseAIService {
         patrolBestDistance = distanceToWaypoint;
         patrolStallTimer = 0;
       } else {
-        patrolStallTimer += context.deltaTime;
+        // Guard: a non-finite deltaTime would poison the timer with NaN and disable the watchdog for good.
+        patrolStallTimer += Number.isFinite(context.deltaTime) ? context.deltaTime : 0;
       }
     }
     const patrolStalled = patrolStallTimer >= cfg.PATROL_STALL_TIMEOUT;

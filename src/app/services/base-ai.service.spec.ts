@@ -292,6 +292,46 @@ describe('BaseAIService', () => {
     });
   });
 
+  describe('Patrol watchdog state hygiene', () => {
+    /**
+     * WHY: Trackers left over from before a chase must not make the first leg after SEARCHING look stalled;
+     * the stale best distance (40px) would never be beaten from 800px away and the leg would be cut at 3s.
+     */
+    it('should clear patrol trackers when the unit leaves PATROLLING and keep a closing leg afterwards', () => {
+      const waypoint = { x: 700, y: 100 };
+      const context = { currentTarget: null, deltaTime: 1 / 30 } as BehaviorContext;
+      let entity = createMockEntity({
+        state: 'PATROLLING', position: { x: 660, y: 100 }, waypoint, patrolBestDistance: 40, patrolStallTimer: 2.9
+      });
+      const pursued = service.calculateDefaultBehavior(entity, { ...context, currentTarget: createMockEntity({ id: 'foe', type: 'ENEMY' }) });
+      expect(pursued.entity.state).toBe('PURSUING');
+      expect(pursued.entity.patrolBestDistance).toBeUndefined();
+      expect(pursued.entity.patrolStallTimer).toBeUndefined();
+
+      entity = { ...pursued.entity, state: 'PATROLLING', position: { x: 100, y: 700 } };
+      for (let tick = 0; tick < 10 * 30; tick++) {
+        entity = { ...entity, position: { x: entity.position.x + 1, y: entity.position.y - 1 } };
+        entity = service.calculateDefaultBehavior(entity, context).entity;
+      }
+      expect(entity.waypoint).toEqual(waypoint);
+    });
+
+    /**
+     * WHY: A NaN or undefined deltaTime must not permanently disable the stall watchdog (NaN >= 3 is false forever).
+     */
+    it('should ignore a non-finite deltaTime and still end a stalled leg', () => {
+      const waypoint = { x: 700, y: 100 };
+      let entity = createMockEntity({ state: 'PATROLLING', position: { x: 100, y: 700 }, waypoint });
+      entity = service.calculateDefaultBehavior(entity, { currentTarget: null, deltaTime: 1 / 30 } as BehaviorContext).entity;
+      entity = service.calculateDefaultBehavior(entity, { currentTarget: null, deltaTime: undefined } as unknown as BehaviorContext).entity;
+      expect(Number.isNaN(entity.patrolStallTimer)).toBe(false);
+      for (let tick = 0; tick < 4 * 30; tick++) {
+        entity = service.calculateDefaultBehavior(entity, { currentTarget: null, deltaTime: 1 / 30 } as BehaviorContext).entity;
+      }
+      expect(entity.waypoint).not.toEqual(waypoint);
+    });
+  });
+
   describe('Swarm Withdrawal & Chaos Mode', () => {
     /**
      * WHY: core_mechanics.md Sec 8.9 requires FLEEING drones (when >= 2 active players exist) to steer
