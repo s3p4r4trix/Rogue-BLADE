@@ -98,7 +98,7 @@ The game is optimized for short "on-the-go" sessions. The loop is divided intotw
 *   Phase 1: The Resistance Base (Active - Management & Tactics)
     *   Routine Building: Configuring "If-Then" logic blocks (Rogue System).
     *   Hardware Tuning & Reverse-Engineering: Customizing engines, materials,blades, cells, sensors, and chassis forms.
-    *   Maintenance: Choosing between passive (Nanites) or active (Polymer)repair.
+    *   Maintenance: Choosing between passive (Nanites) or active (Scrap) repair. Hull damage persists between strikes (see `docs/roadmap.md` M3, Persistent Hull Damage; not shipped yet).
     *   Workshop Management: Progression through rescuing NPCs (Mechanics,Hackers) and unlocking the Genesis Chamber.
 *   Phase 2: The Liberation Strike (Passive - Observe & Learn)
     *   Path Selection: Choosing a route through the occupied city (Patrols,Alien Depots, SOS-Signals, Bosses) similar to "Slay the Spire."
@@ -189,7 +189,8 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 
 ## 6.2 Hull Materials (Lore-Integrated Tiered Progression)
 
-*   **Plasteel**: Lightweight polymer-metal mix. Good against basic projectiles.
+*   **Scrap-Metal**: Rusted appliance parts. The starter hull and the deliberate worst choice: lowest HP and armor for its weight.
+*   **Carbon-Composite**: Lightweight salvaged airframe plating. The lightest hull.
 *   **Durasteel**: Heavy, heat-resistant, and extremely tough.
 *   **Neutronium-Cast**: Near-indestructible but requires elite engines to fly.
 
@@ -256,6 +257,10 @@ The Liberation Strike's Phase 2 is accompanied by a Tactical Map – a 2D combat
     
 ## 12.3 Arena & Obstacles
 *   Walled Arena: An 800x800 unit arena bounded by solid walls.
+*   **Solid Cover:** Cover is physically real for drones and hostiles alike: nothing clips through it, even at burst speed or under enemy recoil (`core_mechanics.md` §8.4).
+*   **Procedural Layouts:** Every contract rolls a seeded layout: a lane skeleton (`Corridor`, `Crossfire`, `Chokepoint`, `Courtyard`, or `Open field`) plus scattered L-walls, T-walls, crate clusters, and stair-step barriers, with mirrored, rotated, or asymmetric symmetry and sparse to dense cover. The same contract always replays the same map, and a path from every spawn to the center is guaranteed (§8.16).
+*   **Prop Types & Destructible Cover:** Cover reads by silhouette: Zenith pylons, industrial crates, ruined pillars, wrecked vehicles, server racks, and barrier fences. Light props (crates, fences, server racks, wrecks) wear down under enemy fire and shatter in one Kinetic-blade slam, which opens sight lines and paths mid-fight. Pylons and pillars are permanent. This gives Gambits and hardware choices (Kinetic blades, `Take cover`) real counterplay.
+*   **Floor Hazard Zones Deferred:** Jammer Zones and Gravity Wells are not in the game. No Gambit can read a zone, so they would only add clutter (`docs/roadmap.md`, M2.7 decisions).
 
 ## 12.4 AI Movement Behaviors
 These are the core spatial behaviors mapped to existing GDD actions:
@@ -310,6 +315,12 @@ Specialized hostiles may use non-projectile Area-of-Effect attacks.
     *   **Phase 1 (Shield Strip)**: Instantly destroys any remaining energy shields on the target.
     *   **Phase 2 (Stun)**: If a target has no shields, it enters a `STUNNED` state for 1.5s, disabling all movement and logic.
 
+## 12.10 Audio
+All sound is procedural WebAudio with no audio assets (`core_mechanics.md` §8.17).
+*   **Combat SFX:** Slashes, Kinetic thuds, energy shots, shield deflects and breaks, EMP pulses, and wave-clear stingers, each throttled so a 5-drone swarm never clips.
+*   **UI Cues:** Every button and tab gives a soft tick; equipping a part and deploying a strike have their own cues.
+*   **Ambient Beds:** A low server-room hum in the Substrata rooms crossfades to a darker tension bed in the arena. Ambient stays far below SFX, goes silent when the tab is hidden, and has its own Settings switch beside master mute and volume.
+
 # 13. Macro Design & Big Picture Roadmap
 ## 13.1 The Routine System (Programming Phase)
 
@@ -331,7 +342,7 @@ Players must feel a sense of progression even after a total wipe. The game separ
 The loot system balances predictable resource gathering with massive, run-altering RNG drops.
 
 * **Two-Tiered Loot:**
-    * **Base Resources (Scrap, Polymer, Credits, Data):** Dropped by standard enemies. Used to upgrade Drone Bays, repair hulls, and Reverse-Engineer items.
+    * **Base Resources (Scrap, Polymer, Credits, Data):** Dropped by standard enemies. `Credits` and `Scrap` are run-bound (lost on a squad wipe) and pay for drone fabrication and, later, per-drone part fabrication and hull repairs. `Polymer` and `Zenith Data` are permanent and pay for Genesis research: Drone Bays, blueprints, and Reverse-Engineering.
     * **Random Components (Hardware/PCBs):** Dropped by Elites and Bosses. These provide the massive roguelite dopamine spikes and dictate run strategy.
 * **Rarities (Tier + Condition):** 
     * **Tier:** (1-3): Dictates the base statistical power of the item.
@@ -347,5 +358,6 @@ The game uses a finite map structure to provide players with a clear ultimate go
 
 * **Mega-City Sectors:** The game is divided into distinct Sectors (e.g., Slums, Industrial Core, Zenith Monolith).
 * **Node-Based Navigation:** Similar to Slay the Spire, players chart a course through a web of nodes (Combat, Elite, Scavenge, Rest/Workshop) culminating in a Sector Boss.
-* **Permadeath:** If all deployed drones are destroyed, the run ends. The physical hardware equipped is lost forever. The player returns to the base with only their Stash, permanent Drone Bays, and Reverse-Engineered data.
+* **Threat Bar (Tier Escalation):** A run opens on Tier I contracts only. Every strike raises a run-bound threat bar that lifts the contract board to harder tiers and drops the easiest ones, so a run always pushes forward. The bar never falls during a run and resets when the squad is wiped. Once the node map exists, sector depth drives the bar.
+* **Permadeath:** If all deployed drones are destroyed, the run ends. The physical hardware equipped is lost forever. The player returns to the base with only permanent progress: unlocked Drone Bays, blueprints, `Polymer`, `Zenith Data`, Gambit routines, and Reverse-Engineered data. Bay 1 refills with the free Starter Kit so a wiped player can always relaunch. The run-bound Part Stash is lost with the run (`docs/roadmap.md` M3, Blueprints License).
 * **Endgame:** After defeating the final Zenith Monolith, players unlock the "Endless Simulation Matrix" for testing extreme, limit-breaking builds.
