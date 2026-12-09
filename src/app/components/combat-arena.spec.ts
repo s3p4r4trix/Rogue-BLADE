@@ -63,7 +63,7 @@ function makePlayer(overrides: Partial<CombatEntity> = {}): CombatEntity {
     visual: {
       entityType: 'PLAYER',
       formShape: 'shuriken',
-      hullTier: 1,
+      hullFinish: 'scrap',
       damageType: 'KINETIC',
       squadRole: 'SOLO',
       hasShieldCap: true,

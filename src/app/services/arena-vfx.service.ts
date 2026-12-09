@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import type * as THREE from 'three';
-import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
+import { ARENA_3D_CONFIG, PART_VISUALS } from '../constants/arena-3d-config';
 import { CombatEntity, CombatEvent, DamageType } from '../models/combat-model';
 import { UnitVisualRig } from '../models/visual-rig-model';
 import { ThreeModule, disposeObject3D } from '../utils/three-loader.utils';
@@ -551,6 +551,13 @@ export class ArenaVfxService {
         vfxGroup.add(record.mesh);
       }
 
+      // Engine exhaust preset (core_mechanics.md §8.2); enemies always use the standard ribbon
+      const exhaust =
+        ARENA_3D_CONFIG.VFX.EXHAUST_PROFILES[
+          entity.type === 'PLAYER' ? (entity.visual?.exhaust ?? PART_VISUALS.DEFAULT_EXHAUST) : 'standard'
+        ] ?? ARENA_3D_CONFIG.VFX.EXHAUST_PROFILES.standard;
+      const trailLength = Math.min(maxPoints, exhaust.lengthPoints);
+
       const speed = Math.hypot(entity.velocity.x, entity.velocity.y);
       const anchorX = rig.root.position.x + rig.trailAnchor.position.x;
       const anchorY = rig.root.position.y + rig.trailAnchor.position.y;
@@ -562,7 +569,7 @@ export class ArenaVfxService {
         }
       } else {
         record.points.push({ x: anchorX, y: anchorY, z: anchorZ });
-        if (record.points.length > maxPoints) {
+        while (record.points.length > trailLength) {
           record.points.shift();
         }
       }
@@ -584,12 +591,12 @@ export class ArenaVfxService {
         const widthScale =
           (1 + speedRatio * vfxCfg.TRAIL_SPEED_WIDTH_BOOST) *
           (isBoosted ? vfxCfg.TRAIL_STRIKE_WIDTH_MULT : 1.0);
-        baseHalfWidth = vfxCfg.TRAIL_WIDTH_PLAYER * 0.5 * widthScale;
+        baseHalfWidth = vfxCfg.TRAIL_WIDTH_PLAYER * 0.5 * widthScale * exhaust.widthMult;
         record.material.opacity = Math.min(
           0.92,
-          isBoosted
+          (isBoosted
             ? vfxCfg.TRAIL_BOOST_OPACITY
-            : vfxCfg.TRAIL_BASE_OPACITY + Math.max(0, speedRatio - 0.5) * 0.28
+            : vfxCfg.TRAIL_BASE_OPACITY + Math.max(0, speedRatio - 0.5) * 0.28) * exhaust.opacityMult
         );
       } else {
         record.material.opacity = vfxCfg.TRAIL_BASE_OPACITY;

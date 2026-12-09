@@ -1,5 +1,6 @@
 import { COMBAT_CONFIG } from './combat-config';
 import { DamageType, EnemyArchetype, SquadRole } from '../models/combat-model';
+import type { ExhaustProfile, HullFinish } from '../models/visual-rig-model';
 
 /**
  * Centralized tunable configuration for the Wave 6 Three.js 3/4 Isometric Diorama,
@@ -123,6 +124,11 @@ export const ARENA_3D_CONFIG = {
     POWER_DOWN_PITCH_RAD: 0.42,
     ENEMY_DEFAULT_ELEVATION: 14,
     WRECK_ELEVATION: 2,
+    WRECK_PITCH_RAD: 0.45,
+    WRECK_ROLL_RAD: 0.55,
+    STUN_ROLL_JITTER_RAD: 0.12,
+    /** Gap kept between the lowest tilted chassis vertex and the floor in wreck/power-down poses. */
+    FLOOR_CLEARANCE_MARGIN: 0.5,
     WITHDRAWN_OPACITY: 0.28,
     CHAOS_FLICKER_HZ: 10,
     SHIELD_PULSE_SPEED: 4.5,
@@ -145,11 +151,42 @@ export const ARENA_3D_CONFIG = {
       EMP: 0x22d3ee
     } as Record<DamageType, number>,
 
-    HULL_TINTS: {
-      1: { hex: 0x64748b, metalness: 0.35, roughness: 0.65 },
-      2: { hex: 0x94a3b8, metalness: 0.65, roughness: 0.38 },
-      3: { hex: 0xe2e8f0, metalness: 0.85, roughness: 0.22 }
-    } as Record<number, { hex: number; metalness: number; roughness: number }>,
+    /**
+     * Player chassis material slots (docs/game_design.md §9.1 Drone Art Style).
+     * Faces stay dark gunmetal, beveled edges carry the Hull finish, and only small
+     * glow parts carry the Blade damage accent, so a squad never reads as one emissive blob.
+     */
+    CHASSIS: {
+      FACE_HEX: 0x2a313b,
+      FACE_METALNESS: 0.8,
+      FACE_ROUGHNESS: 0.45,
+      GRIP_HEX: 0x18181b,
+      GLOW_EMISSIVE_INTENSITY: 1.6,
+      /** Accent parts of plain (non-glowing) blades keep their color but barely emit. */
+      DIM_GLOW_EMISSIVE_INTENSITY: 0.15,
+      /** Strength of the procedural studio reflection map on player chassis metal. */
+      ENV_MAP_INTENSITY: 0.9,
+      /**
+       * Upper bound per whole player rig (chassis, core, and root overlays: shield dome,
+       * role/chaos/immunity rings, shadow) so 5 drones stay cheap on phones.
+       */
+      MAX_TRIANGLES: 3000,
+      /** Chassis material slots (face, edge, glow, grip); the role core is separate. */
+      MAX_MATERIAL_SLOTS: 4,
+      /**
+       * Max distance of any chassis vertex from the rig center, as a multiple of the visual
+       * radius. Stays inside the smallest overlay (Follower ring at 1.32x) and the shield dome.
+       */
+      MAX_EXTENT_RADIUS_MULT: 1.3
+    },
+
+    /** Chassis edge metal per Hull finish: progression from rusty scrap to near-black neutronium. */
+    HULL_FINISHES: {
+      scrap: { hex: 0x8a5a3c, metalness: 0.55, roughness: 0.72 },
+      carbon: { hex: 0x4b5563, metalness: 0.4, roughness: 0.5 },
+      durasteel: { hex: 0xb8c4d4, metalness: 0.9, roughness: 0.18 },
+      neutronium: { hex: 0x2e2a45, metalness: 1.0, roughness: 0.1 }
+    } as Record<HullFinish, { hex: number; metalness: number; roughness: number }>,
 
     ARCHETYPES: {
       SCYTHE_DRONE: { body: 0xbe123c, accent: 0xfb7185, core: 0xfda4af },
@@ -179,7 +216,18 @@ export const ARENA_3D_CONFIG = {
 
   /** Pooled VFX budgets, FPV strike trails, slash-arcs, and micro hit-stop tuning. */
   VFX: {
-    TRAIL_POINTS: 18,
+    /** Ribbon buffer size; the longest exhaust preset must fit inside it. */
+    TRAIL_POINTS: 26,
+    /**
+     * Per-engine exhaust presets (core_mechanics.md §8.2). lengthPoints caps the ribbon
+     * history, widthMult and opacityMult scale the speed-driven base width and opacity.
+     */
+    EXHAUST_PROFILES: {
+      standard: { lengthPoints: 18, widthMult: 1.0, opacityMult: 1.0 },
+      heavy: { lengthPoints: 10, widthMult: 1.45, opacityMult: 0.7 },
+      overdrive: { lengthPoints: 26, widthMult: 1.25, opacityMult: 1.25 },
+      baffled: { lengthPoints: 8, widthMult: 0.6, opacityMult: 0.35 }
+    } as Record<ExhaustProfile, { lengthPoints: number; widthMult: number; opacityMult: number }>,
     TRAIL_WIDTH_PLAYER: 7.0,
     TRAIL_WIDTH_ENEMY: 5.0,
     TRAIL_MIN_SPEED: 45,
@@ -224,4 +272,28 @@ export const ARENA_3D_CONFIG = {
     GAMBIT_POP_DURATION: 0.95,
     MAX_GAMBIT_POPS: 4
   }
+} as const;
+
+/**
+ * Maps catalog part ids to their visual identity (docs/game_design.md §9.1).
+ * Why a lookup instead of new fields on the parts: saves persist part objects, so ids are
+ * the stable key and old saves need no migration. Unknown ids fall back to the defaults.
+ */
+export const PART_VISUALS = {
+  HULL_FINISH_BY_PART_ID: {
+    'hull-scrap': 'scrap',
+    'hull-carbon': 'carbon',
+    'hull-durasteel': 'durasteel',
+    'hull-neutronium': 'neutronium'
+  } as Record<string, HullFinish>,
+  DEFAULT_HULL_FINISH: 'scrap' as HullFinish,
+  EXHAUST_BY_ENGINE_ID: {
+    'eng-drifter': 'standard',
+    'eng-hauler': 'heavy',
+    'eng-screamer': 'overdrive',
+    'eng-ghost': 'baffled'
+  } as Record<string, ExhaustProfile>,
+  DEFAULT_EXHAUST: 'standard' as ExhaustProfile,
+  /** Blades whose accent parts stay dim: the plain starter edge, so upgrades visibly light up. */
+  NON_GLOWING_BLADE_IDS: ['blade-edge'] as readonly string[]
 } as const;
