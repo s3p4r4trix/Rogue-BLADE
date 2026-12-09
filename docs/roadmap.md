@@ -30,13 +30,14 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ## Milestone 2.8: Drone Visual Identity (Sequential)
 
-Work the steps in order, one PR each. A step is done only when the owner approves Workshop turntable and live arena screenshots. Step 1 (shared foundation plus a first pass on all five forms) has shipped.
+Work the steps in order, one PR each. A step is done only when the owner approves live arena and Workshop turntable screenshots. The arena is the primary judge: a form must read well at arena scale first, turntable detail comes second. Step 1 (shared foundation plus a first pass on all five forms) has shipped.
 
 ### Locked M2.8 Decisions
 - **Procedural Now, glTF-Ready:** Drones stay procedural Three.js. Nobody is committed to authoring Blender art yet; the asset contract in `docs/game_design.md` §9.1 (axes, radius, material slots `face`/`edge`/`glow`/`grip`, `core` node, `UnitVisualRig` anchor names, triangle budget) is locked so any later source (owner in Blender, an artist, AI text-to-3D plus cleanup) can drop in without code changes. Why: at arena scale a drone is ~30 px on a phone, so hand-made detail mostly pays off in the Workshop turntable, and an AI scripting Blender would land close to procedural quality anyway.
 - **Only Visible Parts Change The Model:** Form = model, Hull = edge metal finish, Blade = glow color/strength, Engine = exhaust trail preset, role = core color. Cell, reactor, sensor, processor, shield generator, and AI module get no model change. Why: every extra visible slot multiplies variants across 5 forms, and most of it is invisible in the arena.
 - **Visuals Key On Part Id, Not Tier Or Damage Type:** Scrap-Metal and Carbon-Composite share tier 1 and Sharpened Edge and Vibro-Blade share Slashing, so tier/damage-type keys made those swaps invisible. `PART_VISUALS` maps ids; unknown ids fall back to defaults, so saves need no migration.
 - **One Shared Foundation, Then One Form Per Step:** Refining forms one at a time on the shared material slots keeps the squad in one style; building each form from scratch on its own would drift into five styles, the problem the concept art already has.
+- **Arena First, Turntable Second:** Drones must look good mainly in the arena, where a drone is ~30 px on a phone. Every refinement prioritizes silhouette, glow placement, and exhaust readability at arena scale over close-up detail.
 - **Mobile Budget:** At most `3000` triangles and 4 material slots per player rig, one model per form, no LOD levels (enforced by `unit-mesh-factory.service.spec.ts`).
 
 ### M2.8 Checklist
