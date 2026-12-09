@@ -59,6 +59,40 @@ describe('ShurikenStatsService & DamageMath', () => {
   });
 
   /**
+   * WHY: Several parts earn their slot through stats that live outside their own slot's main
+   * number (core_mechanics.md Sec 1 and 2.I). The Hauler adds hull HP and armor, passive sensors
+   * and hot reactors move stealth, cell dynamos add regen, and processors draw power. If the
+   * aggregation dropped any of these, the part would silently fall back to being dominated.
+   */
+  it('aggregates cross-slot bonuses from engine, sensor, reactor, cell, and processor', () => {
+    const find = <T extends { id: string }>(list: T[], id: string): T => list.find((part) => part.id === id)!;
+    const hauler = find(HARDWARE_INVENTORY.engines, 'eng-hauler');
+    const disc = find(HARDWARE_INVENTORY.formDesigns, 'form-disc');
+    const antimatter = find(HARDWARE_INVENTORY.reactors, 'react-antimatter');
+    const radar = find(HARDWARE_INVENTORY.sensors, 'sens-radar');
+    const voltiac = find(HARDWARE_INVENTORY.energyCells, 'cell-voltiac');
+    const omni = find(HARDWARE_INVENTORY.processors, 'proc-omni');
+
+    const starter = service.calculateStats(createShuriken());
+    // Scrap-Metal 130 HP; Drifter 10 + Proximity 20 + Atomic 0 stealth; Abacus is EMP-hardened.
+    expect(starter.maxHp).toBe(130);
+    expect(starter.stealthValue).toBe(30);
+    expect(starter.empHardened).toBe(true);
+
+    const tank = service.calculateStats(createShuriken({ engine: hauler, formDesign: disc }));
+    expect(tank.maxHp).toBe(190); // 130 + 60
+    expect(tank.armorValue).toBe(10); // (2 + 6) * 1.3 = 10.4 -> 10
+
+    const loud = service.calculateStats(
+      createShuriken({ reactor: antimatter, sensor: radar, energyCell: voltiac, processor: omni })
+    );
+    expect(loud.stealthValue).toBe(-15); // Drifter 10 + Radar 0 + Antimatter -25
+    expect(loud.energyRegen).toBe(18); // Antimatter 18 + Voltiac 0
+    expect(loud.energyDrain).toBe(7); // Drifter 3 + Omni 4
+    expect(loud.empHardened).toBe(false);
+  });
+
+  /**
    * WHY: Overweight builds (>= 1000 mass) reach zero acceleration in movement physics.
    * Validation must reject overweight builds before deployment to prevent immobile soft-locks.
    */
@@ -360,13 +394,14 @@ describe('ShurikenStatsService & DamageMath', () => {
   });
 
   /**
-   * WHY: Starter Atomic Reactor (4/s) must sustain Drifter flight (3/s) at +1 EU/s net,
+   * WHY: Starter Atomic Reactor (4/s) plus the Scrap Dynamo (3/s) must sustain Drifter flight (3/s) at +4 EU/s net,
    * while Vibro/Energy Blades move energy cost to per-hit strikes with a 0.5x unpowered fallback.
    */
   it('should sustain starter flight net-positively and apply per-hit blade cost with 0.5x unpowered fallback', () => {
     const starter = createShuriken();
     const starterStats = service.calculateStats(starter);
-    expect(starterStats.energyRegen).toBe(4);
+    // Atomic Reactor 4 + Scrap Dynamo 3 regen; Drifter 3 + Abacus 0 drain.
+    expect(starterStats.energyRegen).toBe(7);
     expect(starterStats.energyDrain).toBe(3);
     expect(starterStats.bladeEnergyCost).toBe(0);
 
@@ -378,13 +413,13 @@ describe('ShurikenStatsService & DamageMath', () => {
     const energyService = TestBed.inject(EnergyShieldService);
     const collisionResolver = TestBed.inject(CollisionResolverService);
 
-    // Moving starter drone gains net +1 EU/s
+    // Moving starter drone gains net +4 EU/s
     const flyingStarter = service.createPlayerCombatEntity(starter, [], { x: 400, y: 700 });
     const afterFlight = energyService.processEnergyAndTimers(
       { ...flyingStarter, velocity: { x: 200, y: 0 }, stats: { ...flyingStarter.stats, energy: 50 } },
       1.0
     );
-    expect(afterFlight.stats.energy).toBeCloseTo(51, 5);
+    expect(afterFlight.stats.energy).toBeCloseTo(54, 5);
 
     // Powered strike (energy 20 >= 15): full 100 damage and deducts 15 -> 5 EU
     vi.spyOn(Math, 'random').mockReturnValue(0.99);
@@ -513,7 +548,8 @@ describe('ShurikenStatsService & DamageMath', () => {
     const dagger = HARDWARE_INVENTORY.formDesigns.find((f) => f.id === 'form-dagger')!;
     const stats = service.calculateStats(createShuriken({ formDesign: dagger }));
     expect(stats.critArmorPenetration).toBe(0.5);
-    expect(stats.critChance).toBeCloseTo(0.1, 5);
+    // Sharpened Edge 0.08 crit x Dagger 2.0 critChanceMult.
+    expect(stats.critChance).toBeCloseTo(0.16, 5);
 
     const drone = service.createPlayerCombatEntity(createShuriken({ formDesign: dagger }), [], { x: 400, y: 400 });
     const armoredEnemy: CombatEntity = {

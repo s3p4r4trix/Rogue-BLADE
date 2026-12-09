@@ -5,6 +5,9 @@ import { PlayerStore } from './player.store';
 import { ScrapFilterService } from './scrap-filter.service';
 import { ShurikenStatsService } from './shuriken-stats.service';
 import { DEFAULT_SHURIKEN } from '../data/hardware-inventory.data';
+
+/** Starter hull HP, read from the catalog so balance changes do not break settlement math checks. */
+const STARTER_MAX_HP = DEFAULT_SHURIKEN.hull!.maxHp;
 import { StrikeRewardService } from './strike-reward.service';
 import { WorkshopStore } from './workshop.store';
 
@@ -83,7 +86,7 @@ describe('StrikeRewardService', () => {
     expect(mockPlayerStore.incrementSuccessfulRuns).toHaveBeenCalledTimes(1);
     expect(mockWorkshopStore.recordCombatStats).toHaveBeenCalledWith('s1', {
       enemiesKilled: 0,
-      lostHealth: 20,
+      lostHealth: STARTER_MAX_HP - 60,
       timeOnline: 18
     });
   });
@@ -140,7 +143,7 @@ describe('StrikeRewardService', () => {
     });
     expect(mockWorkshopStore.recordCombatStats).toHaveBeenNthCalledWith(2, 's2', {
       enemiesKilled: 0,
-      lostHealth: 80,
+      lostHealth: STARTER_MAX_HP,
       timeOnline: 42
     });
     expect(settlement.droneOutcomes?.[0]).toMatchObject({
@@ -209,7 +212,7 @@ describe('StrikeRewardService', () => {
     expect(settlement.scrapEarned).toBe(Math.floor(25 * 1.4));
     expect(settlement.creditsEarned).toBe(Math.floor(30 * 1.4));
     expect(settlement.hullRemaining).toBe(20);
-    expect(settlement.maxHull).toBe(160);
+    expect(settlement.maxHull).toBe(STARTER_MAX_HP * 2);
     expect(settlement.wavesCleared).toBe(2);
     expect(settlement.totalWaves).toBe(3);
     expect(mockWorkshopStore.recordCombatStats).toHaveBeenCalledTimes(2);
@@ -251,7 +254,7 @@ describe('StrikeRewardService', () => {
         name: 'Alpha',
         squadRole: 'MASTER',
         hp: 12,
-        maxHp: 80,
+        maxHp: STARTER_MAX_HP,
         status: 'WITHDRAWN',
         damageDealt: 0,
         kills: 0,
@@ -266,7 +269,7 @@ describe('StrikeRewardService', () => {
         name: 'Beta',
         squadRole: 'SLAVE',
         hp: 0,
-        maxHp: 80,
+        maxHp: STARTER_MAX_HP,
         status: 'DESTROYED',
         damageDealt: 0,
         kills: 0,

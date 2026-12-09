@@ -7,12 +7,15 @@ When a Shuriken is fully assembled, its components calculate these final attribu
 
 ### Survival & Defense
 
-*   **maxHp** (Integer): Total health points.    
+*   **maxHp** (Integer): Total health points.
+    *   **Formula:** maxHp = hull.maxHp + engine.maxHpBonus
 *   **shields** (Integer): Current energy shield points. Regenerates via Shield Generators.
 *   **maxShields** (Integer): Maximum capacity of the energy shield.
-*   **armorValue** (Integer): Flat damage reduction against physical attacks.    
+*   **armorValue** (Integer): Flat damage reduction against physical attacks.
+    *   **Formula:** armorValue = round((hull.armorValue + engine.armorBonus) \* formDesign.armorMult)
 *   **evasionRate** (Float 0.0 - 1.0): Percentage chance to completely dodge an attack.    
 *   **stealthValue** (Integer): Reduces enemy detection radius. Higher is better.
+    *   **Formula:** stealthValue = engine.stealthValue + sensor.stealthValue + reactor.stealthValue (passive sensors hide the drone; hot reactors give it away)
     
 
 ### Mobility
@@ -26,8 +29,10 @@ When a Shuriken is fully assembled, its components calculate these final attribu
 ### Energy & Compute
 
 *   **maxEnergy** (Integer): Maximum energy pool. Provided by the Energy Cell.    
-*   **energyRegen** (Integer): Energy recovered per second. Provided by the Reactor.    
-*   **energyDrain** (Integer): Passive energy consumed per second while flying/attacking.    
+*   **energyRegen** (Integer): Energy recovered per second.
+    *   **Formula:** energyRegen = reactor.energyRegen + energyCell.energyRegen
+*   **energyDrain** (Integer): Passive energy consumed per second while flying/attacking.
+    *   **Formula:** energyDrain = engine.energyDrain + processor.energyDrain
 *   **routineCapacity** (Integer): Total IF/THEN routines available.    
 *   **reactionTime** (Float): Milliseconds of delay between a Trigger (IF) happening and the Action (THEN) executing. Lower is better.
 
@@ -43,14 +48,16 @@ When a Shuriken is fully assembled, its components calculate these final attribu
 
 ### A. Anti-Grav Engines
 
+Unlisted `maxHpBonus` and `armorBonus` are `0`.
+
 *   **Drifter (Basic):** speed: +340, acceleration: +620, evasionRate: +0.05, energyDrain: 3, stealthValue: 10, weight: 10
-*   **Hauler (Tank):** speed: +260, acceleration: +360, evasionRate: +0.0, energyDrain: 5, stealthValue: 0, weight: 25
+*   **Hauler (Tank):** speed: +280, acceleration: +420, evasionRate: +0.0, energyDrain: 4, stealthValue: 0, weight: 25, maxHpBonus: 60, armorBonus: 6
 *   **Screamer (Speed):** speed: +580, acceleration: +920, evasionRate: +0.15, energyDrain: 10, stealthValue: -20, weight: 8
 *   **Ghost (Stealth):** speed: +420, acceleration: +660, evasionRate: +0.10, energyDrain: 5, stealthValue: 50, weight: 12
 
 ### B. Hull Materials
 
-*   **Scrap-Metal (Tier I):** hp: 80, armorValue: 2, weight: 25
+*   **Scrap-Metal (Tier I):** hp: 130, armorValue: 2, weight: 25
 *   **Carbon-Composite (Tier I):** hp: 100, armorValue: 5, weight: 15
 *   **Durasteel (Tier II):** hp: 300, armorValue: 25, weight: 60
 *   **Neutronium-Cast (Tier III):** hp: 1500, armorValue: 150, weight: 300
@@ -59,36 +66,48 @@ When a Shuriken is fully assembled, its components calculate these final attribu
 
 Blades have `0` passive flight drain; `energyDrain` is spent per impact (both full strikes and glancing blows). If `currentEnergy < bladeEnergyCost`, the strike deals `0.5x` (`UNPOWERED_BLADE_DAMAGE_MULT`) unpowered damage and spends `0 EU` so blade hits never trigger a surprise Emergency Reboot.
 
-*   **Sharpened Edge:** damage: 20, type: SLASHING, critChance: 0.05, energyDrain: 0/hit
-*   **Hammer Profile:** damage: 40, type: KINETIC, critChance: 0.02, energyDrain: 0/hit
-*   **Vibro-Blade:** damage: 50, type: SLASHING, critChance: 0.12, energyDrain: 5/hit
-*   **Energy Blade:** damage: 100, type: ENERGY, critChance: 0.15, energyDrain: 15/hit
+*   **Sharpened Edge:** damage: 30, type: SLASHING, critChance: 0.08, energyDrain: 0/hit, weight: 3
+*   **Hammer Profile:** damage: 40, type: KINETIC, critChance: 0.02, energyDrain: 0/hit, weight: 15
+*   **Vibro-Blade:** damage: 50, type: SLASHING, critChance: 0.12, energyDrain: 5/hit, weight: 8
+*   **Energy Blade:** damage: 100, type: ENERGY, critChance: 0.15, energyDrain: 15/hit, weight: 12
 
 ### D. Form Designs (Chassis Multipliers)
 
 Forms apply a global multiplier to the final stats.
 
 *   **Shuriken:** speedMult: 1.0, weightMult: 0.7, damageMult: 1.1, armorMult: 0.8
-*   **Disc:** speedMult: 1.0, weightMult: 1.1, damageMult: 1.0, armorMult: 1.0
+*   **Disc:** speedMult: 1.0, weightMult: 1.1, damageMult: 1.0, armorMult: 1.3
 *   **Dagger:** speedMult: 1.25, weightMult: 0.7, damageMult: 0.75, armorMult: 0.5, critChanceMult: 2.0, critArmorPenetration: 0.50
 *   **Sphere:** speedMult: 0.7, weightMult: 1.5, damageMult: 2.0, armorMult: 1.7, critChanceMult: 0.3
 *   **Ion-Edge:** speedMult: 1.1, weightMult: 0.9, damageMult: 0.9, armorMult: 0.9, critChanceMult: 1.2
 
 ### E. Processors & AI
 
-*   **Abacus Chip:** slots: 2, reactionTime: 0.5s, processorSpeed: 5, weight: 1
-*   **Cortex CPU:** slots: 3, reactionTime: 0.2s, processorSpeed: 15, weight: 1
-*   **Omni-Node Core:** slots: 5, reactionTime: 0.05s, processorSpeed: 40, weight: 2
+Processors draw passive power (`energyDrain`, EU/s), added to the engine drain.
+
+*   **Abacus Chip:** slots: 2, reactionTime: 0.5s, processorSpeed: 5, energyDrain: 0, weight: 1, **EMP-hardened** (an EMP pulse that reaches the hull never applies `STUNNED`; see Section 8.10)
+*   **Cortex CPU:** slots: 3, reactionTime: 0.2s, processorSpeed: 15, energyDrain: 1, weight: 1
+*   **Omni-Node Core:** slots: 5, reactionTime: 0.05s, processorSpeed: 40, energyDrain: 4, weight: 2
 
 ### F. Energy Systems
 
 *   **Energy Cells (Capacity):**
-    *   Scrap Dynamo: maxEnergy: 100, weight: 15
-    *   Voltiac Cell: maxEnergy: 300, weight: 10
-*   **Reactors (Regeneration):**
-    *   Atomic Reactor: energyRegen: 4, weight: 5
-    *   Fusion Reactor: energyRegen: 9, weight: 8
-    *   Antimatter Reactor: energyRegen: 18, weight: 15
+    *   Scrap Dynamo: maxEnergy: 100, energyRegen: 3, weight: 15 (a small built-in dynamo that recharges the cell)
+    *   Voltiac Cell: maxEnergy: 300, energyRegen: 0, weight: 10
+*   **Reactors (Regeneration):** `stealthValue` is the reactor's heat signature.
+    *   Atomic Reactor: energyRegen: 4, stealthValue: 0, weight: 5
+    *   Fusion Reactor: energyRegen: 9, stealthValue: -10, weight: 8
+    *   Antimatter Reactor: energyRegen: 18, stealthValue: -25, weight: 15
+
+### F2. Sensors
+
+`stealthValue` adds to the drone's stealth (Section 1). Only the passive Proximity Array has one.
+
+*   **Proximity Array:** range: 300, stealthValue: 20, weight: 1
+*   **EM Scanner:** range: 450, unlocks Enemy Shielded and Enemy Charging, weight: 2
+*   **Thermal/Lidar Matrix:** range: 500, unlocks Incoming Fire and Enemy Vulnerable, weight: 3
+*   **Terahertz Array:** range: 350, LOS bypass, unlocks Flank Exposed, weight: 4
+*   **Radar Array:** range: 800, unlocks Ally Critical, weight: 5
 
 ### G. Shield Generators
 
@@ -107,6 +126,38 @@ Every Shuriken is assigned a `SquadRole`: `SOLO`, `MASTER`, or `SLAVE`. These en
     *   If `u > master.semiAI.iffAccuracy`: the `SLAVE` enters `iffGlitchTimer = 0.5s` (`IFF_GLITCH_DURATION = 0.5`), holding current velocity to hesitate on target lock before falling back to the nearest valid enemy.
 *   **Operational Risk (`5.0s` Chaos Mode):** Triggered **only** when a `MASTER` is **destroyed** (`hp <= 0`). Linked `SLAVE` drones enter `chaosTimer = 5.0s` (`CHAOS_MODE_DURATION = 5.0`): erratic movement, Base AI attacks only, and both Gambits and Master buffs suspended. After `5.0s`, surviving Slaves revert to `SOLO` base stats. If a `MASTER` instead extracts via `WITHDRAWN`, linked Slaves cleanly revert to `SOLO` base stats without triggering Chaos Mode.
 
+
+### I. Build Identity (No Dominated Parts)
+
+**Rule:** Within a slot, no part may be *dominated*. Part B dominates part A when, on the same build, B is at least as good as A on every stat the Workshop previews (Section 1 plus acceleration and crit multiplier) and strictly better on one, and B also keeps every trait A has (damage type, unlocked triggers and actions, LOS bypass, EMP hardening, armor class, chassis armor penetration). A dominated part is a trap: no build wants it. `part-balance.spec.ts` enforces this rule against the live catalog.
+
+Each part's reason to exist:
+
+| Slot | Part | Advantage |
+| :--- | :--- | :--- |
+| Engine | Drifter | Lowest passive drain (3 EU/s) |
+| Engine | Hauler | Only engine that adds hull (+60 HP, +6 armor); heaviest engine for Kinetic momentum |
+| Engine | Screamer | Highest speed, acceleration, evasion |
+| Engine | Ghost | Highest stealth |
+| Hull | Scrap-Metal | Most HP in Tier I; heavy for Kinetic momentum |
+| Hull | Carbon-Composite | Lightest hull, most Tier I armor |
+| Hull | Durasteel | Tier II armor and shields at moderate weight |
+| Hull | Neutronium-Cast | Maximum HP, armor, shields |
+| Energy Cell | Scrap Dynamo | Adds 3 EU/s regeneration |
+| Energy Cell | Voltiac Cell | 3x energy pool, lighter |
+| Reactor | Atomic | Lightest, no heat signature |
+| Reactor | Fusion | Balanced regen against heat and weight |
+| Reactor | Antimatter | Highest regen |
+| Sensor | Proximity Array | Passive: +20 stealth, lightest |
+| Sensor | EM / Thermal / Terahertz / Radar | Unique Gambit triggers (and range or LOS bypass) |
+| Blade | Sharpened Edge | Free hits (0 EU) and lightest; out-damages an unpowered Vibro-Blade (30 vs 25) |
+| Blade | Hammer Profile | Kinetic momentum scaling |
+| Blade | Vibro-Blade | High Slashing damage and crit |
+| Blade | Energy Blade | Energy damage (2.0x vs shields) |
+| Form | Shuriken / Disc / Dagger / Sphere / Ion-Edge | Distinct multiplier profiles; Disc is the armored all-rounder (1.3x armor at 1.0x speed and damage) |
+| Processor | Abacus Chip | EMP-hardened, zero power draw |
+| Processor | Cortex CPU | 3 slots at 1 EU/s |
+| Processor | Omni-Node Core | 5 slots, fastest reaction |
 
 3\. Deployment Constraints
 --------------------------
@@ -159,7 +210,7 @@ To prevent the "Death Spiral" of doing zero damage and moving slowly until death
 
 ### 4.4 STUNNED Status Effect
 
-Triggered by specialized AoE attacks (e.g., EMP Pulse) when a drone has no active shields.
+Triggered by specialized AoE attacks (e.g., EMP Pulse) when a drone has no active shields. Drones with an EMP-hardened processor (Abacus Chip) are never stunned.
 *   **Behavior**: The drone enters a state of total paralysis.
 *   **Duration**: 1.5 seconds.
 *   **Mechanics**:
@@ -563,7 +614,7 @@ Specialized units like the EMP Warden utilize non-projectile Area-of-Effect atta
 2.  **Radius**: AoE Pulse covers a 150-unit radius from the source.
 3.  **Immunity**: Drones with `damageImmunityTimer > 0` (`act_shield_flare`) ignore shield collapse and stun.
 4.  **Shield Strip**: Any non-immune drone caught in the pulse with `shields > 0` suffers immediate **Shield Collapse** (shields set to 0).
-5.  **Stun**: Any non-immune drone caught in the pulse with `shields == 0` enters the `STUNNED` state for `1.5` seconds (unless `empGroundingTimer > 0`).
+5.  **Stun**: Any non-immune drone caught in the pulse with `shields == 0` enters the `STUNNED` state for `1.5` seconds (unless `empGroundingTimer > 0` or its processor is EMP-hardened, which logs `EMP_HARDENED. Stun resisted.`).
 6.  **Visuals**: Indicated by an expanding cyan ring and a 300ms hit flash on affected units.
 
 ### 8.15 Stuck Detection and Space-Aware Escape Behavior

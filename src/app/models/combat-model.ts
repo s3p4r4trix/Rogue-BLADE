@@ -172,6 +172,8 @@ export interface CombatEntity {
     critArmorPenetration?: number;
     sensorRange: number;
     canBypassObstacleLOS?: boolean;
+    /** EMP-hardened processor: EMP pulses never apply STUNNED (core_mechanics.md Sec 2.E). */
+    empHardened?: boolean;
     effectiveReactionTime?: number;
     baseEffectiveReactionTime?: number;
     aoeRadius?: number;

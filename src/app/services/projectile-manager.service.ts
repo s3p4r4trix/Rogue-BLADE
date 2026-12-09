@@ -211,6 +211,15 @@ export class ProjectileManagerService {
         );
       }
 
+      // Abacus Chip analog logic cannot be scrambled (core_mechanics.md Sec 2.E).
+      if (target.stats.empHardened) {
+        this.store.addLog(`[COMBAT] ${target.name} EMP_HARDENED. Stun resisted.`);
+        return {
+          ...target,
+          hitFlash: 0.3
+        };
+      }
+
       if (!target.empGroundingTimer) {
         this.store.addLog(`[COMBAT] ${target.name} STUNNED by EMP pulse.`);
         return {
