@@ -510,6 +510,14 @@ export class BaseAIService {
   }
 
   /**
+   * Arc Lash cadence follows the tier fire rate shared by every Zenith ranged unit (core_mechanics
+   * 6.3), so a Tier I Warden stays beatable for a starter kit while Tier IV lashes four times as often.
+   */
+  public getArcLashCooldownSeconds(entity: CombatEntity): number {
+    return entity.stats.fireCooldownSeconds ?? COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
+  }
+
+  /**
    * Picks the EMP Warden's Arc Lash target once the lash cooldown has elapsed (core_mechanics 8.14.1).
    * The lash only marks the target here; damage resolves in the engine's Phase 2 after AoE pulses,
    * so a pulse and a lash on the same tick hit a freshly stunned drone. When no drone is in range
@@ -520,7 +528,7 @@ export class BaseAIService {
     context: BehaviorContext
   ): Pick<CombatEntity, 'arcLashTimer' | 'arcLashTargetId'> | null {
     const cfg = COMBAT_CONFIG.ARCHETYPE_AI.EMP_WARDEN;
-    if ((entity.arcLashTimer ?? 0) < cfg.arcLashCooldownSeconds) {
+    if ((entity.arcLashTimer ?? 0) < this.getArcLashCooldownSeconds(entity)) {
       return null;
     }
 

@@ -487,7 +487,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
 
   /**
    * WHY: The Arc Lash is only worth having if the engine resolves it after the EMP pulse. A pulse and
-   * a lash on the same tick must stun the drone first, so the lash lands at 2x (20 damage), and a
+   * a lash on the same tick must stun the drone first, so the lash lands at 2x (8 damage), and a
    * lone Warden must keep dealing hull damage on later lashes instead of becoming a punching bag.
    */
   it('should resolve a same-tick EMP pulse then Arc Lash at 2x, then keep lashing a nearby drone', () => {
@@ -501,19 +501,19 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
       state: 'SHOOTING',
       targetId: 'p1',
       retaliationTimer: 4.0,
-      arcLashTimer: 1.0,
+      arcLashTimer: 2.0,
       stats: { ...warden.stats, evasionRate: 0 }
     });
 
     engine.updateTick(0.016);
     const stunned = store.entities().find((e) => e.id === 'p1')!;
     expect(stunned.state).toBe('STUNNED');
-    expect(stunned.stats.hp).toBe(80);
+    expect(stunned.stats.hp).toBe(92);
     expect(store.logs().some((line) => line.includes('Arc Lash hit') && line.includes('[STUNNED x2]'))).toBe(true);
 
-    for (let tick = 0; tick < 70; tick++) {
+    for (let tick = 0; tick < 100; tick++) {
       engine.updateTick(0.016);
     }
-    expect(store.entities().find((e) => e.id === 'p1')!.stats.hp).toBeLessThan(80);
+    expect(store.entities().find((e) => e.id === 'p1')!.stats.hp).toBeLessThan(92);
   });
 });

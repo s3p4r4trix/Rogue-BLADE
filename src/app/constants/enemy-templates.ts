@@ -143,7 +143,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       critMultiplier: 1.5,
       aoeRadius: 150,
       pulseCooldownSeconds: 4.0,
-      arcLashDamage: 10
+      arcLashDamage: 4
     }
   }
 };

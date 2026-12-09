@@ -731,6 +731,7 @@ describe('BaseAIService', () => {
   });
   describe('EMP Warden Arc Lash targeting', () => {
     const lashCfg = COMBAT_CONFIG.ARCHETYPE_AI.EMP_WARDEN;
+    const LASH_COOLDOWN = 1.3; // Tier II fire rate
 
     const createWarden = (overrides: Partial<CombatEntity> = {}): CombatEntity =>
       createMockEntity({
@@ -740,12 +741,13 @@ describe('BaseAIService', () => {
         state: 'SHOOTING',
         position: { x: 400, y: 400 },
         retaliationTimer: 0,
-        arcLashTimer: lashCfg.arcLashCooldownSeconds,
+        arcLashTimer: LASH_COOLDOWN,
         stats: {
           ...createMockEntity().stats,
           aoeRadius: 150,
           pulseCooldownSeconds: 4.0,
-          arcLashDamage: 10
+          arcLashDamage: 10,
+          fireCooldownSeconds: LASH_COOLDOWN
         },
         ...overrides
       });
@@ -776,14 +778,14 @@ describe('BaseAIService', () => {
     });
 
     /**
-     * WHY: The cooldown is what keeps the lash at about 10 damage per second. Firing one tick early
-     * would let frame-rate jitter inflate its DPS.
+     * WHY: The tier fire rate is the lash cooldown, which sets its DPS per tier. Firing one tick
+     * early would let frame-rate jitter inflate that DPS.
      */
     it('should not mark a target before the cooldown has elapsed', () => {
-      const warden = createWarden({ arcLashTimer: lashCfg.arcLashCooldownSeconds - 1e-6 });
+      const warden = createWarden({ arcLashTimer: LASH_COOLDOWN - 1e-6 });
       const result = runWarden(warden, [createDrone('p-near', 480, 400)]);
       expect(result.arcLashTargetId).toBeUndefined();
-      expect(result.arcLashTimer).toBe(lashCfg.arcLashCooldownSeconds - 1e-6);
+      expect(result.arcLashTimer).toBe(LASH_COOLDOWN - 1e-6);
     });
 
     /**
@@ -798,7 +800,7 @@ describe('BaseAIService', () => {
         createDrone('p-out', 400 + lashCfg.arcLashRange + 0.01, 400)
       ]);
       expect(outside.arcLashTargetId).toBeUndefined();
-      expect(outside.arcLashTimer).toBe(lashCfg.arcLashCooldownSeconds);
+      expect(outside.arcLashTimer).toBe(LASH_COOLDOWN);
     });
 
     /**
@@ -838,6 +840,26 @@ describe('BaseAIService', () => {
       const result = runWarden(warden, [createDrone('p-near', 480, 400)]);
       expect(result.pulseTriggered).toBe(true);
       expect(result.arcLashTargetId).toBe('p-near');
+    });
+
+    /**
+     * WHY: Tier scaling is what keeps a Tier I Warden beatable for a starter kit. The lash cooldown
+     * must be the entity's tier fire rate (2.0s Tier I .. 0.5s Tier IV), falling back to the base
+     * FIRE_RATE for entities built without tier stats.
+     */
+    it('should use the tier fire rate as the lash cooldown with a FIRE_RATE fallback', () => {
+      const tierOne = createWarden({ arcLashTimer: 1.9 });
+      tierOne.stats = { ...tierOne.stats, fireCooldownSeconds: 2.0 };
+      expect(runWarden(tierOne, [createDrone('p-near', 480, 400)]).arcLashTargetId).toBeUndefined();
+
+      const tierFour = createWarden({ arcLashTimer: 0.5 });
+      tierFour.stats = { ...tierFour.stats, fireCooldownSeconds: 0.5 };
+      expect(runWarden(tierFour, [createDrone('p-near', 480, 400)]).arcLashTargetId).toBe('p-near');
+
+      const untiered = createWarden({ arcLashTimer: COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE });
+      untiered.stats = { ...untiered.stats, fireCooldownSeconds: undefined };
+      expect(service.getArcLashCooldownSeconds(untiered)).toBe(COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE);
+      expect(runWarden(untiered, [createDrone('p-near', 480, 400)]).arcLashTargetId).toBe('p-near');
     });
 
     /**

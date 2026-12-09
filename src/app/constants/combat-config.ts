@@ -173,8 +173,6 @@ export const COMBAT_CONFIG = {
       defaultAoeRadius: 150,
       /** Arc Lash reach; matches the pulse dive band so the Warden lashes while closing to pulse. */
       arcLashRange: 130,
-      /** Seconds between Arc Lashes, independent of the pulse cooldown and tier fire rate. */
-      arcLashCooldownSeconds: 1.0,
       /** Gross damage multiplier against STUNNED drones, turning the pulse stun into a damage window. */
       arcLashStunnedDamageMult: 2.0
     }
