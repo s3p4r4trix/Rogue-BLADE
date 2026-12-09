@@ -474,7 +474,9 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
         }
         if (sc.label === 'Bay5 Tier4 Neutronium Sphere vs Phalanx') {
           expect(store.success()).toBe(true);
-          expect(store.timeElapsed()).toBeLessThan(45);
+          // WHY 60: Sphere damage dropped from 2.0x to 1.2x (core_mechanics.md Section 2.D), so this
+          // squad needs more hits per Phalanx and one measured clear took 51 s. The check guards against a stall.
+          expect(store.timeElapsed()).toBeLessThan(60);
           expect(survivors).toBeGreaterThan(0);
         }
       }

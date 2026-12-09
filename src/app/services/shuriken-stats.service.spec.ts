@@ -45,11 +45,11 @@ describe('ShurikenStatsService & DamageMath', () => {
 
     const stats = service.calculateStats(shuriken);
 
-    // Sphere: speedMult 0.7, weightMult 1.5, damageMult 1.3, armorMult 1.7, critChanceMult 0.3
+    // Sphere: speedMult 0.7, weightMult 1.5, damageMult 1.2, armorMult 1.7, critChanceMult 0.3
     // Drifter speed 340 * 0.7 = 238; Durasteel armor 25 * 1.7 = 42.5 -> 43
     expect(stats.topSpeed).toBe(238);
     expect(stats.armorValue).toBe(43);
-    expect(stats.baseDamage).toBe(52); // Hammer 40 * 1.3
+    expect(stats.baseDamage).toBe(48); // Hammer 40 * 1.2
     expect(stats.critMultiplier).toBe(2.0);
     expect(stats.maxShields).toBe(50); // Scrap-Capacitor only; hulls grant no shields
     expect(stats.isDeployable).toBe(true);
