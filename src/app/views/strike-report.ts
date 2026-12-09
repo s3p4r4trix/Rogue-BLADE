@@ -33,7 +33,7 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
           <div class="flex items-start gap-3 min-w-0">
             <a routerLink="/hub"
                data-testid="strike-leave-base"
-               class="sx-btn inline-flex items-center justify-center min-h-[40px] px-3 text-xs font-semibold border border-white/20 bg-black/55 text-slate-200 hover:border-rose-400/70 hover:text-white shrink-0">
+               class="sx-btn inline-flex items-center justify-center min-h-[44px] px-3 text-xs font-semibold border border-white/20 bg-black/55 text-slate-200 hover:border-rose-400/70 hover:text-white shrink-0">
               ← Base
             </a>
             <div class="min-w-0">
@@ -65,7 +65,7 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
             <button type="button"
                     (click)="togglePause()"
                     [disabled]="combatStore.isFinished()"
-                    class="sx-btn min-h-[40px] px-3 text-xs font-semibold border disabled:opacity-40 disabled:cursor-not-allowed"
+                    class="sx-btn min-h-[44px] px-3 text-xs font-semibold border disabled:opacity-40 disabled:cursor-not-allowed"
                     [ngClass]="combatStore.isPaused()
                       ? 'border-emerald-400/80 bg-emerald-950/55 text-emerald-200 hover:bg-emerald-900/50'
                       : 'border-cyan-500/60 bg-black/55 text-cyan-200 hover:bg-cyan-950/50 hover:border-cyan-400'">
@@ -74,7 +74,7 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
             <button type="button"
                     (click)="toggleSpeed()"
                     [disabled]="combatStore.isFinished()"
-                    class="sx-btn min-h-[40px] px-3 text-xs font-semibold border disabled:opacity-40 disabled:cursor-not-allowed"
+                    class="sx-btn min-h-[44px] px-3 text-xs font-semibold border disabled:opacity-40 disabled:cursor-not-allowed"
                     [ngClass]="combatStore.simulationSpeed() === 2
                       ? 'border-cyan-400/80 bg-cyan-950/60 text-cyan-100'
                       : 'border-white/20 bg-black/55 text-slate-200 hover:border-cyan-400/70 hover:text-cyan-200'">
@@ -82,7 +82,7 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
             </button>
             <button type="button"
                     (click)="toggleOverlays()"
-                    class="sx-btn min-h-[40px] px-3 text-xs font-semibold border"
+                    class="sx-btn min-h-[44px] px-3 text-xs font-semibold border"
                     [ngClass]="showOverlays()
                       ? 'border-teal-400/80 bg-teal-950/60 text-teal-100'
                       : 'border-white/20 bg-black/55 text-slate-200 hover:border-teal-400/70 hover:text-teal-200'">
@@ -91,14 +91,14 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
             <button type="button"
                     (click)="toggleCameraMode()"
                     data-testid="camera-mode-toggle"
-                    class="sx-btn min-h-[40px] px-3 text-xs font-semibold border border-amber-500/60 bg-black/55 text-amber-200 hover:bg-amber-950/40 hover:border-amber-400">
+                    class="sx-btn min-h-[44px] px-3 text-xs font-semibold border border-amber-500/60 bg-black/55 text-amber-200 hover:bg-amber-950/40 hover:border-amber-400">
               Camera {{ cameraMode() === 'ISO' ? 'iso' : 'top' }}
             </button>
             @if (!combatStore.isFinished()) {
               <button type="button"
                       (click)="abandon()"
                       data-testid="strike-retreat"
-                      class="sx-btn min-h-[40px] px-3 text-xs font-semibold border border-rose-500/70 bg-rose-950/55 text-rose-200 hover:bg-rose-900/60 hover:border-rose-400">
+                      class="sx-btn min-h-[44px] px-3 text-xs font-semibold border border-rose-500/70 bg-rose-950/55 text-rose-200 hover:bg-rose-900/60 hover:border-rose-400">
                 Retreat
               </button>
             }
@@ -184,7 +184,7 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
               @if (result.convertedPolymerToScrap > 0) {
                 <div data-testid="auto-scrap-notice"
                      class="sx-well border-cyan-500/40 bg-cyan-950/20 px-3 py-2 text-xs sm:text-sm text-cyan-200 flex flex-wrap items-center gap-2">
-                  <span class="sx-chip border-cyan-400/60 bg-black/50 text-cyan-300 shrink-0">Auto-Scrap</span>
+                  <span class="sx-chip border-cyan-400/60 bg-black/50 text-cyan-300 shrink-0">Auto-scrap</span>
                   <span>Converted <span class="sx-readout text-white">{{ result.convertedPolymerToScrap }}</span> Polymer into Scrap.</span>
                 </div>
               }

@@ -31,6 +31,10 @@ interface CostLine {
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <h3 class="font-semibold text-white">{{ project().name }}</h3>
+          @if (slotLabel(); as slot) {
+            <span data-testid="blueprint-slot-tag"
+                  class="sx-chip border-cyan-500/45 bg-cyan-950/40 text-cyan-200">{{ slot }}</span>
+          }
           <span class="sx-chip" [ngClass]="badgeClasses()">{{ presentation().label }}</span>
         </div>
         <p class="mt-0.5 text-sm text-slate-300 line-clamp-2">{{ project().description }}</p>
@@ -97,6 +101,7 @@ export class ResearchProjectCard {
   prereqLabels = input.required<string>();
   resources = input.required<PlayerResources>();
   statLine = input<string | null>(null);
+  slotLabel = input<string | null>(null);
 
   decode = output<string>();
 

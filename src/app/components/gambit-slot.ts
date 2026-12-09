@@ -10,19 +10,19 @@ import { WorkshopStore } from '../services/workshop.store';
   imports: [CommonModule],
   template: `
     <div class="sx-well p-3 grid grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-3 gap-y-3"
-         [ngClass]="isInvalid() ? 'border-rose-500/80 bg-rose-950/20' : 'border-emerald-700/50 hover:border-emerald-500/70'">
+         [ngClass]="isInvalid() ? 'border-rose-500/80 bg-rose-950/20' : isOverCapacity() ? 'border-amber-500/60 opacity-80' : isFocusFireNonFollower() ? 'border-amber-500/60' : 'border-emerald-700/50 hover:border-emerald-500/70'">
 
       <!-- Priority: number plus move buttons -->
       <div class="row-span-2 sm:row-span-1 flex flex-col items-center gap-1">
         <button type="button" (click)="moveUp()" [disabled]="index() === 0"
                 [attr.aria-label]="'Move rule ' + routine().priority + ' up'"
-                class="sx-btn w-9 h-8 border border-emerald-800/60 bg-black/50 text-emerald-200 hover:border-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed">
+                class="sx-btn w-11 h-11 border border-emerald-800/60 bg-black/50 text-emerald-200 hover:border-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed">
           <svg viewBox="0 0 24 24" aria-hidden="true" class="w-4 h-4 mx-auto fill-none stroke-current" stroke-width="2"><path d="m6 15 6-6 6 6" /></svg>
         </button>
         <span class="sx-readout text-lg text-white" [attr.aria-label]="'Priority ' + routine().priority">{{ routine().priority }}</span>
         <button type="button" (click)="moveDown()" [disabled]="isLast()"
                 [attr.aria-label]="'Move rule ' + routine().priority + ' down'"
-                class="sx-btn w-9 h-8 border border-emerald-800/60 bg-black/50 text-emerald-200 hover:border-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed">
+                class="sx-btn w-11 h-11 border border-emerald-800/60 bg-black/50 text-emerald-200 hover:border-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed">
           <svg viewBox="0 0 24 24" aria-hidden="true" class="w-4 h-4 mx-auto fill-none stroke-current" stroke-width="2"><path d="m6 9 6 6 6-6" /></svg>
         </button>
       </div>
@@ -73,19 +73,29 @@ import { WorkshopStore } from '../services/workshop.store';
       <div class="col-span-2 sm:col-span-1 flex sm:flex-col justify-end gap-2">
         <button type="button" (click)="clearSlot()"
                 [attr.aria-label]="'Clear rule ' + routine().priority"
-                class="sx-btn min-h-[36px] px-3 border border-emerald-800/70 bg-black/50 text-slate-200 hover:border-amber-500/70 hover:text-amber-200 text-sm">
+                class="sx-btn min-h-[44px] px-3 border border-emerald-800/70 bg-black/50 text-slate-200 hover:border-amber-500/70 hover:text-amber-200 text-sm">
           Clear
         </button>
         <button type="button" (click)="removeSlot()"
                 [attr.aria-label]="'Remove rule ' + routine().priority"
-                class="sx-btn min-h-[36px] px-3 border border-emerald-800/70 bg-black/50 text-slate-200 hover:border-rose-500/70 hover:text-rose-200 text-sm">
+                class="sx-btn min-h-[44px] px-3 border border-emerald-800/70 bg-black/50 text-slate-200 hover:border-rose-500/70 hover:text-rose-200 text-sm">
           Remove
         </button>
       </div>
 
       @if (isInvalid()) {
-        <p class="col-span-full text-sm text-rose-200 border-l-2 border-rose-500 pl-2">
+        <p role="status" class="col-span-full text-sm text-rose-200 border-l-2 border-rose-500 pl-2">
           Needs the {{ routine().trigger?.requiredSensor }} sensor. Equip it in the Workshop or this rule is skipped.
+        </p>
+      }
+      @if (isOverCapacity()) {
+        <p data-testid="gambit-capacity-warning" role="status" class="col-span-full text-sm text-amber-200 border-l-2 border-amber-500 pl-2">
+          Inactive: exceeds this processor's {{ processorCapacity() }}-slot limit. Equip a larger processor or remove a rule above.
+        </p>
+      }
+      @if (isFocusFireNonFollower()) {
+        <p data-testid="gambit-role-warning" role="status" class="col-span-full text-sm text-amber-200 border-l-2 border-amber-500 pl-2">
+          Focus Fire only runs when this drone is set to Follower in the Workshop; otherwise this rule is skipped.
         </p>
       }
     </div>
@@ -99,6 +109,15 @@ export class GambitSlot {
   readonly workshopStore = inject(WorkshopStore);
 
   readonly isInvalid = computed(() => !this.workshopStore.isRoutineValid(this.routine()));
+  readonly processorCapacity = computed(
+    () => this.workshopStore.activeShuriken()?.processor?.routineCapacity ?? 2
+  );
+  readonly isOverCapacity = computed(() => this.index() >= this.processorCapacity());
+  readonly isFocusFireNonFollower = computed(
+    () =>
+      this.routine().action?.id === 'act_focus_master_target' &&
+      this.workshopStore.activeShuriken()?.coordinationMode !== 'SLAVE'
+  );
   readonly isLast = computed(() => this.index() === this.workshopStore.routines().length - 1);
 
   readonly triggerOptions = computed(() => {
@@ -108,11 +127,22 @@ export class GambitSlot {
       .map((r) => r.trigger?.id)
       .filter((id): id is NonNullable<typeof id> => !!id);
 
-    return this.workshopStore.unlockedTriggers().map((t) => ({
+    const options = this.workshopStore.unlockedTriggers().map((t) => ({
       value: t.value,
       label: t.name,
       disabled: t.disabled || usedTriggerIds.includes(t.id)
     }));
+
+    const current = this.routine().trigger;
+    if (current && !options.some((opt) => opt.value === current.value)) {
+      options.push({
+        value: current.value,
+        label: current.requiredSensor ? `${current.name} (needs ${current.requiredSensor})` : current.name,
+        disabled: false
+      });
+    }
+
+    return options;
   });
 
   readonly actionOptions = computed<CyberOption[]>(() =>

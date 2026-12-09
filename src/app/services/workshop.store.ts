@@ -113,6 +113,28 @@ export const WorkshopStore = signalStore(
       );
     }),
 
+    /** True when any slotted routine on the active drone requires a sensor that is not equipped. */
+    hasMissingSensorRoutine: computed(() => {
+      const shurikens = store.availableShurikens();
+      const activeShuriken =
+        shurikens.find((s) => s.id === store.activeShurikenId()) || shurikens[0];
+      const activeRoutines = activeShuriken ? store.routinesMap()[activeShuriken.id] || [] : [];
+      return activeRoutines.some(
+        (routine) =>
+          !!routine.trigger?.requiredSensor &&
+          activeShuriken?.sensor?.name !== routine.trigger.requiredSensor
+      );
+    }),
+
+    /** True when any routine slot on the active drone is missing its IF trigger or THEN action. */
+    hasIncompleteRoutine: computed(() => {
+      const shurikens = store.availableShurikens();
+      const activeShuriken =
+        shurikens.find((s) => s.id === store.activeShurikenId()) || shurikens[0];
+      const activeRoutines = activeShuriken ? store.routinesMap()[activeShuriken.id] || [] : [];
+      return activeRoutines.some((routine) => !routine.trigger || !routine.action);
+    }),
+
     /** Number of unlocked Drone Bays (1–5). */
     unlockedBayCount: computed(() => store.availableShurikens().length),
 

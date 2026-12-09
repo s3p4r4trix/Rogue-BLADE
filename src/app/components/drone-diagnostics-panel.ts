@@ -40,7 +40,7 @@ interface StatGroup {
       </div>
 
       @if (!stats().isDeployable) {
-        <ul class="border-l-2 border-rose-500 pl-3 text-sm text-rose-200 space-y-1">
+        <ul role="alert" class="border-l-2 border-rose-500 pl-3 text-sm text-rose-200 space-y-1">
           @for (err of stats().validationErrors; track err) {
             <li>{{ err }}</li>
           }

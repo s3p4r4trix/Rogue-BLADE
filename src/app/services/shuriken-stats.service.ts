@@ -212,19 +212,21 @@ export class ShurikenStatsService {
   }
 
   /**
-   * Filters a shuriken's routine list to complete, sensor-valid Gambits sorted by priority.
+   * Filters a shuriken's routine list to complete, sensor-valid Gambits within processor capacity, sorted by priority.
    */
   public filterValidRoutines(shuriken: Shuriken, routines: GambitRoutine[]): GambitRoutine[] {
     const equippedSensorName = shuriken.sensor?.name;
-    return routines
+    const capacity = shuriken.processor?.routineCapacity ?? 2;
+    return [...routines]
+      .sort((a, b) => a.priority - b.priority)
+      .slice(0, capacity)
       .filter((routine) => {
         if (!routine.trigger || !routine.action) return false;
         if (routine.trigger.requiredSensor && routine.trigger.requiredSensor !== equippedSensorName) {
           return false;
         }
         return true;
-      })
-      .sort((a, b) => a.priority - b.priority);
+      });
   }
 
   /**

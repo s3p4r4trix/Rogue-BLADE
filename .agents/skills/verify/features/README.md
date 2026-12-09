@@ -35,7 +35,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Liberation Strike & Combat Arena](./liberation-strike-combat.md) covers the Missions room (contract radio cards, squad readiness with reasons, the phone deploy bar), the live Three.js 3D Isometric Arena (`Wave X/Y`, `Squad x/y`, `Camera iso / top`, leave-mid-fight confirmation), compact `Squad Vitals`, `Squad Outcome` salvage, and TopBar resource updates.
+- [Liberation Strike & Combat Arena](./liberation-strike-combat.md) covers the Missions room (contract radio cards, squad readiness with reasons, the phone deploy bar), the live Three.js 3D Isometric Arena (`Wave X/Y`, `Squad x/y`, `Camera iso / top`, leave-mid-fight confirmation), compact `Squad vitals`, `Squad outcome` salvage, and TopBar resource updates.
 - [Hardware Workshop](./hardware-workshop.md) covers Drone Bay 1–5 switching, AI module and `Solo`/`Leader`/`Follower` roles, drone renaming, chassis and part swapping, the live `Stats` panel, and reload persistence.
 - [Routine Compiler (Gambits)](./routine-compiler.md) covers drone switching, If/Then rule editing, reordering, capacity limits, sensor warnings, and the collapsible phone reference.
 - [Genesis Chamber (Research)](./genesis-chamber.md) covers `Available` / `Locked` / `Done` filters, Drone Bays 2–5 & AI modules, blueprint research, prerequisite gating, live progress, and Workshop sync.

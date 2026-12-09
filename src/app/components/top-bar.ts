@@ -14,9 +14,9 @@ import { PlayerStore } from '../services/player.store';
   standalone: true,
   imports: [DecimalPipe, RouterLink, RouterLinkActive],
   template: `
-    <header class="sticky top-0 z-50 w-full bg-[#040a0e]/92 backdrop-blur-sm px-3 sm:px-6 shadow-[0_8px_24px_rgba(0,0,0,0.55)] border-b border-emerald-800/60">
-      <div class="max-w-7xl mx-auto flex items-center justify-between gap-3 h-14">
-        <a routerLink="/hub" class="font-mono font-black tracking-wide text-emerald-400 hover:text-emerald-300 whitespace-nowrap">
+    <header class="sticky top-0 z-50 w-full bg-[#040a0e]/92 backdrop-blur-sm px-2.5 sm:px-6 shadow-[0_8px_24px_rgba(0,0,0,0.55)] border-b border-emerald-800/60">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3 h-14 min-w-0">
+        <a routerLink="/hub" class="font-mono font-black text-xs sm:text-base tracking-normal sm:tracking-wide text-emerald-400 hover:text-emerald-300 whitespace-nowrap shrink-0">
           ROGUE:BLADE
         </a>
 
@@ -33,10 +33,10 @@ import { PlayerStore } from '../services/player.store';
           }
         </nav>
 
-        <div class="flex items-center gap-3 sm:gap-4">
-          <dl class="flex items-center gap-3 sm:gap-4 text-sm">
+        <div class="flex items-center gap-2 sm:gap-4 min-w-0">
+          <dl class="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm min-w-0">
             @for (resource of resourceReadouts(); track resource.name) {
-              <div class="flex items-baseline gap-1" [title]="resource.name">
+              <div class="flex items-baseline gap-0.5 sm:gap-1 whitespace-nowrap" [title]="resource.name">
                 <dt class="text-emerald-100/60">
                   <span class="lg:hidden" aria-hidden="true">{{ resource.shortName }}</span>
                   <span class="hidden lg:inline">{{ resource.name }}</span>
@@ -49,9 +49,11 @@ import { PlayerStore } from '../services/player.store';
 
           <a routerLink="/settings"
              routerLinkActive="text-cyan-200 border-cyan-400"
+             #settingsLink="routerLinkActive"
+             [attr.aria-current]="settingsLink.isActive ? 'page' : null"
              aria-label="Settings"
              title="Settings"
-             class="inline-flex items-center justify-center w-9 h-9 border border-emerald-800/70 text-emerald-100/70 hover:text-cyan-100 hover:border-cyan-400 transition-colors">
+             class="sx-btn shrink-0 inline-flex items-center justify-center w-11 h-11 border border-emerald-800/70 text-emerald-100/70 hover:text-cyan-100 hover:border-cyan-400 transition-colors">
             <svg viewBox="0 0 24 24" aria-hidden="true" class="w-5 h-5 fill-none stroke-current" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
               <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />

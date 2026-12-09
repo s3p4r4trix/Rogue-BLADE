@@ -29,8 +29,8 @@ This document tracks **only unfinished** development milestones and the locked c
   - Project live illuminated sensor pools per drone (visibly clipped by cover and shrunk inside EMP Jammer Zones).
   - Render `Terahertz Array` detections behind solid cover as wireframe silhouettes.
   - Display a `3.0s` pulsing ghost blip at `lastSeenPos` when a drone loses LOS and enters `SEARCHING`.
-- [ ] **Combat HUD Substrata Alignment (`CombatArenaComponent` & `CombatTelemetryPanel`):** Replace legacy rounded gray/green-on-black wrappers, pills, and progress bars with `substrata-panel`, `sx-well`, `sx-title`, `sx-chip`, and `sx-meter` so the live arena frame and telemetry match `/strike-report` and the menu rooms.
 - [ ] **Arena Floor & Lighting Atmosphere Polish:** Refine arena perimeter geometry, sector floor grid/markings, and rim/ambient lighting so the 3D diorama matches the visual polish of the Substrata rooms.
+- [ ] **After-Action Per-Drone Combat Telemetry (`Observe & Learn`):** Track per-drone battle accumulators (`damageDealt`, `kills`, `damageTaken`, `hitsEvaded`, `gambitsTriggered` + top action, `emergencyReboots`) into `StrikeSettlement.droneOutcomes`, replace placeholder `enemiesKilled` in `StrikeRewardService` with real per-drone kills, and show a compact 3-stat summary (`Damage dealt + share %`, `Kills`, `Gambits triggered`) per `Squad outcome` row on `/strike-report` with an expandable breakdown (`Damage taken`, `Hits evaded`, `Top gambit`, `Reboots`).
 
 ---
 
@@ -57,6 +57,7 @@ This document tracks **only unfinished** development milestones and the locked c
 - [ ] **Optional `.glb` 3D Chassis Pipeline:** Add lazy Draco-compressed `.glb` mesh swap-in through `UnitMeshFactoryService` (`UnitVisualRig` anchors) with dynamic Hull Tier, Blade damage, and future cosmetic skin material hooks.
 - [ ] **UI Audio & Ambient Polish:** Expand procedural WebAudio with subtle UI feedback and ambient workshop/arena layers.
 - [ ] **Onboarding & Late-Game Balance:** Concise first-run Gambit/Workshop walkthrough and full campaign economy/difficulty tuning across M3 Sectors.
+- [ ] **Bounded Recent Strikes History (Build Tuning):** Persist the last 5–10 `StrikeSettlement` snapshots (contract tier, outcome, and per-drone combat telemetry), accessible from `/liberation` or `/hub`, so players can compare build and gambit iterations across runs.
 - [ ] **Mobile PWA & Ergonomics:** Installable PWA manifest, refined mobile touch targets, and save export/import in Settings.
 - [ ] **Endgame — Endless Simulation Matrix:** Limit-testing endless wave mode unlocked after defeating the final Zenith Monolith.
 

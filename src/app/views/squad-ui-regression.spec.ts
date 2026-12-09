@@ -216,7 +216,7 @@ describe('Milestone 2.6 Substrata UI regressions', () => {
     const monolith = fixture.nativeElement.querySelector('[data-testid="monolith-decoder-stage"]') as HTMLElement;
     const canisters = fixture.nativeElement.querySelector('[data-testid="containment-canister-strip"]') as HTMLElement;
     expect(monolith).not.toBeNull();
-    expect(monolith.textContent).toContain('MONOLITH STANDBY');
+    expect(monolith.textContent).toContain('Monolith standby');
     expect(canisters).not.toBeNull();
     expect(canisters.querySelectorAll('.grid > div').length).toBe(4);
   });

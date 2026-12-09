@@ -54,15 +54,15 @@ import { WorkshopStore } from '../services/workshop.store';
           @if (config) {
             <div class="grid grid-cols-3 gap-2 text-xs pt-1">
               <div class="sx-well p-2 border-orange-900/50 text-center">
-                <div class="sx-label text-gray-400">Energy</div>
+                <div class="sx-label text-slate-400">Energy</div>
                 <div class="sx-readout text-orange-300">{{ config.energyCost }} EU</div>
               </div>
               <div class="sx-well p-2 border-orange-900/50 text-center">
-                <div class="sx-label text-gray-400">Duration</div>
+                <div class="sx-label text-slate-400">Duration</div>
                 <div class="sx-readout text-orange-300">{{ config.duration }}s</div>
               </div>
               <div class="sx-well p-2 border-orange-900/50 text-center">
-                <div class="sx-label text-gray-400">Cooldown</div>
+                <div class="sx-label text-slate-400">Cooldown</div>
                 <div class="sx-readout text-orange-300">{{ config.cooldown }}s</div>
               </div>
             </div>

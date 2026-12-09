@@ -33,7 +33,10 @@ import { WorkshopStore } from '../services/workshop.store';
                 Rules for {{ activeShuriken().name }}
               </h2>
               <span class="text-sm text-slate-300">
-                <span class="sx-readout text-white">{{ routines().length }}</span> of {{ processorCapacity() }} slots used
+                <span class="sx-readout text-white">{{ activeSlotCount() }}</span> of {{ processorCapacity() }} slots used
+                @if (overCapacityCount() > 0) {
+                  <span data-testid="over-capacity-note" class="text-amber-300">({{ overCapacityCount() }} inactive over limit)</span>
+                }
               </span>
             </div>
 
@@ -71,10 +74,13 @@ import { WorkshopStore } from '../services/workshop.store';
 
             <p class="pt-3 border-t border-white/10 text-sm text-slate-300">
               Rules save automatically.
-              @if (workshopStore.isSystemValid()) {
+              @if (workshopStore.hasMissingSensorRoutine()) {
+                <span role="status" class="text-rose-300">Some rules need a sensor this drone doesn't have and will be skipped.</span>
+              } @else if (workshopStore.hasIncompleteRoutine()) {
+                <span role="status" class="text-amber-200">Incomplete rules are ignored until both If and Then are chosen.</span>
                 Ready? <a routerLink="/liberation" class="text-rose-300 underline hover:text-rose-200">Choose a mission</a>.
               } @else {
-                <span class="text-rose-300">Some rules need a sensor this drone doesn't have and will be skipped.</span>
+                Ready? <a routerLink="/liberation" class="text-rose-300 underline hover:text-rose-200">Choose a mission</a>.
               }
             </p>
           </section>
@@ -112,6 +118,14 @@ export class RoutineCompiler {
 
   readonly processorCapacity = computed(
     () => this.activeShuriken().processor?.routineCapacity || 2
+  );
+
+  readonly activeSlotCount = computed(() =>
+    Math.min(this.routines().length, this.processorCapacity())
+  );
+
+  readonly overCapacityCount = computed(() =>
+    Math.max(0, this.routines().length - this.processorCapacity())
   );
 
   readonly capacityReached = computed(

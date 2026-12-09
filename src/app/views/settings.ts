@@ -13,7 +13,7 @@ import { clearAllSavedData } from '../utils/storage.utils';
   standalone: true,
   imports: [CommonModule, PageHeader],
   template: `
-    <div class="min-h-screen sx-accent-emerald p-4 sm:p-6 text-emerald-100">
+    <div class="substrata-room-stage sx-accent-emerald p-4 sm:p-6 text-emerald-100">
       <div class="max-w-5xl mx-auto space-y-6">
         <app-page-header title="Settings"
                          eyebrow="System"
@@ -105,7 +105,9 @@ import { clearAllSavedData } from '../utils/storage.utils';
                 <button type="button"
                         role="radio"
                         [attr.aria-checked]="playerStore.autoScrapTier() === option.tier"
+                        [attr.tabindex]="playerStore.autoScrapTier() === option.tier ? 0 : -1"
                         (click)="setAutoScrap(option.tier)"
+                        (keydown)="onAutoScrapKeydown($event, $index)"
                         [ngClass]="playerStore.autoScrapTier() === option.tier
                           ? 'bg-emerald-500 text-black border-emerald-300'
                           : 'bg-black/60 text-emerald-100 border-emerald-900/60 hover:border-emerald-500'"
@@ -141,7 +143,7 @@ import { clearAllSavedData } from '../utils/storage.utils';
             }
 
             @if (resetCompleteMessage()) {
-              <p class="text-sm text-emerald-300 font-medium">{{ resetCompleteMessage() }}</p>
+              <p role="status" aria-live="polite" class="text-sm text-emerald-300 font-medium">{{ resetCompleteMessage() }}</p>
             }
           </section>
         </div>
@@ -195,6 +197,27 @@ export class Settings {
 
   setAutoScrap(tier: number): void {
     this.playerStore.setAutoScrapTier(tier);
+  }
+
+  /** Supports WAI-ARIA arrow/Home/End keyboard navigation across auto-scrap radio options. */
+  onAutoScrapKeydown(event: KeyboardEvent, currentIndex: number): void {
+    const count = this.autoScrapOptions.length;
+    let targetIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      targetIndex = (currentIndex + 1) % count;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      targetIndex = (currentIndex - 1 + count) % count;
+    } else if (event.key === 'Home') {
+      targetIndex = 0;
+    } else if (event.key === 'End') {
+      targetIndex = count - 1;
+    }
+    if (targetIndex === null) return;
+
+    event.preventDefault();
+    this.setAutoScrap(this.autoScrapOptions[targetIndex].tier);
+    const radios = (event.currentTarget as HTMLElement | null)?.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[targetIndex]?.focus();
   }
 
   performReset(): void {

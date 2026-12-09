@@ -59,7 +59,7 @@ export interface PartPickerOption {
                     [attr.tabindex]="option.isEquipped || (!hasEquipped() && $first) ? 0 : -1"
                     [attr.data-testid]="'part-option-' + slotId() + '-' + (option.id || 'none')"
                     (click)="chosen.emit(option.id)"
-                    class="w-full min-h-[44px] px-3 py-2 text-left flex flex-col gap-1.5 hover:bg-cyan-950/40 focus-visible:bg-cyan-950/60 focus-visible:outline-none"
+                    class="w-full min-h-[44px] px-3 py-2 text-left flex flex-col gap-1.5 hover:bg-cyan-950/40 focus-visible:bg-cyan-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300"
                     [ngClass]="{ 'bg-cyan-950/50': option.isEquipped }">
               <span class="flex items-center justify-between gap-2">
                 <span class="text-sm font-semibold text-white">{{ option.name }}</span>

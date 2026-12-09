@@ -112,8 +112,10 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
                             role="radio"
                             [attr.data-testid]="'chassis-card-' + card.form.shape"
                             [attr.aria-checked]="card.isEquipped"
+                            [attr.tabindex]="card.isEquipped ? 0 : -1"
                             [disabled]="!card.isUnlocked"
                             (click)="selectFormDesign(shuriken.id, card.form)"
+                            (keydown)="onChassisKeydown($event, shuriken.id, $index)"
                             class="group sx-well sx-btn relative p-2.5 text-left flex flex-col justify-between gap-1.5 min-h-[96px] min-w-0 disabled:opacity-45 disabled:cursor-not-allowed"
                             [ngClass]="card.isEquipped
                               ? 'border-cyan-300 bg-cyan-950/60 shadow-[inset_0_0_22px_rgba(34,211,238,0.28)] text-white'
@@ -200,10 +202,13 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
             </div>
 
             <p class="pt-4 border-t border-white/10 text-sm text-slate-300">
-              @if (isDeployable()) {
+              @if (isActiveShurikenDeployable()) {
                 Build looks good. Next,
                 <a routerLink="/routine" class="text-emerald-300 underline hover:text-emerald-200">program its gambits</a>
                 or
+                <a routerLink="/liberation" class="text-rose-300 underline hover:text-rose-200">choose a mission</a>.
+              } @else if (isDeployable()) {
+                This drone cannot deploy yet. Fix the problems listed under Stats. Other bays can still
                 <a routerLink="/liberation" class="text-rose-300 underline hover:text-rose-200">choose a mission</a>.
               } @else {
                 No drone can deploy yet. Fix the problems listed under Stats.
@@ -250,6 +255,11 @@ export class HardwareWorkshop {
         })
       : null;
   });
+
+  /** Whether the currently inspected bay's drone is valid for deployment. */
+  readonly isActiveShurikenDeployable = computed(
+    () => this.activeShurikenStats()?.isDeployable ?? false
+  );
 
   /** Fleet-level deployability invariant to which bay tab is currently inspected. */
   readonly isDeployable = computed(() => {
@@ -347,6 +357,33 @@ export class HardwareWorkshop {
   /** Equips a canonical Chassis Form Design from the visual 5-chassis card strip. */
   selectFormDesign(shurikenId: string, form: FormDesign): void {
     this.workshopStore.equipComponent(shurikenId, 'formDesign', form);
+  }
+
+  /** Supports WAI-ARIA arrow/Home/End navigation across unlocked chassis radio cards. */
+  onChassisKeydown(event: KeyboardEvent, shurikenId: string, currentIndex: number): void {
+    const cards = this.chassisCards();
+    const unlockedIndices = cards
+      .map((card, index) => (card.isUnlocked ? index : -1))
+      .filter((index) => index >= 0);
+    if (unlockedIndices.length === 0) return;
+
+    const currentPos = unlockedIndices.indexOf(currentIndex);
+    let targetIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      targetIndex = unlockedIndices[(currentPos + 1) % unlockedIndices.length];
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      targetIndex = unlockedIndices[(currentPos - 1 + unlockedIndices.length) % unlockedIndices.length];
+    } else if (event.key === 'Home') {
+      targetIndex = unlockedIndices[0];
+    } else if (event.key === 'End') {
+      targetIndex = unlockedIndices[unlockedIndices.length - 1];
+    }
+    if (targetIndex === null) return;
+
+    event.preventDefault();
+    this.selectFormDesign(shurikenId, cards[targetIndex].form);
+    const radios = (event.currentTarget as HTMLElement | null)?.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[targetIndex]?.focus();
   }
 
   rename(id: string, newName: string): void {

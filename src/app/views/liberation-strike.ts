@@ -19,7 +19,7 @@ import { PageHeader } from '../components/page-header';
   imports: [CommonModule, RouterLink, PageHeader],
   template: `
     <div class="substrata-room-stage sx-accent-rose text-rose-100 p-4 sm:p-6"
-         [class.max-lg:pb-28]="!!selectedContract()">
+         [class.max-lg:pb-40]="!!selectedContract()">
       <div class="substrata-room-backdrop"
            style="background-image: url('/assets/rooms/liberation.webp')"></div>
       <div class="substrata-room-scrim"></div>
@@ -35,7 +35,7 @@ import { PageHeader } from '../components/page-header';
             <div class="flex flex-wrap justify-between items-center gap-2">
               <h2 id="contracts-heading" class="sx-title text-sm sm:text-base text-rose-300">1 · Choose a contract</h2>
               <button type="button" (click)="refreshContracts()"
-                      class="sx-btn bg-black/55 text-rose-200 border border-rose-800 hover:bg-rose-900/40 hover:border-rose-500 px-4 text-sm min-h-[40px]">
+                      class="sx-btn bg-black/55 text-rose-200 border border-rose-800 hover:bg-rose-900/40 hover:border-rose-500 px-4 text-sm min-h-[44px]">
                 New contracts
               </button>
             </div>
@@ -48,8 +48,10 @@ import { PageHeader } from '../components/page-header';
                 <button type="button"
                         role="radio"
                         [attr.aria-checked]="isSelected"
+                        [attr.tabindex]="isSelected || (!selectedContract() && $index === 0) ? 0 : -1"
                         [attr.data-selected]="isSelected"
                         (click)="selectContract(contract)"
+                        (keydown)="onContractKeydown($event, $index)"
                         class="substrata-panel text-left border-2 p-4 flex flex-col gap-3 transition-[border-color,background-color] duration-200"
                         [ngClass]="isSelected
                           ? 'border-rose-300 bg-rose-950/50'
@@ -57,9 +59,9 @@ import { PageHeader } from '../components/page-header';
                   <div class="flex items-start justify-between gap-2">
                     <h3 class="font-semibold text-white text-base leading-snug">{{ contract.targetName }}</h3>
                     <span aria-hidden="true"
-                          class="shrink-0 w-5 h-5 mt-0.5 rounded-full border-2 grid place-items-center"
+                          class="shrink-0 w-5 h-5 mt-0.5 border-2 grid place-items-center"
                           [ngClass]="isSelected ? 'border-rose-300 bg-rose-400' : 'border-rose-800'">
-                      @if (isSelected) { <span class="w-2 h-2 rounded-full bg-black"></span> }
+                      @if (isSelected) { <span class="w-2 h-2 bg-black"></span> }
                     </span>
                   </div>
 
@@ -127,8 +129,8 @@ import { PageHeader } from '../components/page-header';
                     </p>
                   }
                   <div class="flex gap-3 text-sm">
-                    <button type="button" (click)="configureShuriken(status.shuriken.id)" class="text-emerald-300 underline hover:text-emerald-200">Edit gambits</button>
-                    <a routerLink="/hardware" (click)="configureHardware(status.shuriken.id)" class="text-cyan-300 underline hover:text-cyan-200">Edit parts</a>
+                    <button type="button" (click)="configureShuriken(status.shuriken.id)" class="inline-flex items-center min-h-[44px] px-1 text-emerald-300 underline hover:text-emerald-200">Edit gambits</button>
+                    <a routerLink="/hardware" (click)="configureHardware(status.shuriken.id)" class="inline-flex items-center min-h-[44px] px-1 text-cyan-300 underline hover:text-cyan-200">Edit parts</a>
                   </div>
                 </li>
               }
@@ -144,7 +146,7 @@ import { PageHeader } from '../components/page-header';
 
       <!-- Phones: once a contract is picked, keep the deploy button in reach above the tab bar -->
       @if (selectedContract()) {
-        <div class="lg:hidden fixed inset-x-0 z-40 bottom-[calc(var(--sx-tab-bar-height)+env(safe-area-inset-bottom))] bg-[#05090c]/95 border-t border-rose-800/60 px-4 py-3">
+        <div class="lg:hidden fixed inset-x-0 z-40 bottom-[calc(var(--sx-tab-bar-height)+env(safe-area-inset-bottom))] md:bottom-0 bg-[#05090c]/95 border-t border-rose-800/60 px-4 py-3">
           <ng-container *ngTemplateOutlet="deployButton" />
         </div>
       }
@@ -160,7 +162,7 @@ import { PageHeader } from '../components/page-header';
                      disabled:bg-transparent disabled:text-slate-500 disabled:border-slate-700 disabled:cursor-not-allowed">
         {{ selectedContract() ? 'Deploy to ' + selectedContract()!.targetName : 'Deploy' }}
       </button>
-      <p class="mt-1.5 text-sm text-center" [ngClass]="deployHint().isProblem ? 'text-rose-200' : 'text-slate-400'">{{ deployHint().text }}</p>
+      <p role="status" aria-live="polite" class="mt-1.5 text-sm text-center" [ngClass]="deployHint().isProblem ? 'text-rose-200' : 'text-slate-400'">{{ deployHint().text }}</p>
     </ng-template>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -240,6 +242,29 @@ export class LiberationStrike {
 
   selectContract(contract: MissionContract): void {
     this.selectedContract.set(contract);
+  }
+
+  /** Supports WAI-ARIA arrow/Home/End keyboard navigation across contract radio cards. */
+  onContractKeydown(event: KeyboardEvent, currentIndex: number): void {
+    const contracts = this.availableContracts();
+    if (contracts.length === 0) return;
+
+    let targetIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      targetIndex = (currentIndex + 1) % contracts.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      targetIndex = (currentIndex - 1 + contracts.length) % contracts.length;
+    } else if (event.key === 'Home') {
+      targetIndex = 0;
+    } else if (event.key === 'End') {
+      targetIndex = contracts.length - 1;
+    }
+    if (targetIndex === null) return;
+
+    event.preventDefault();
+    this.selectContract(contracts[targetIndex]);
+    const radios = (event.currentTarget as HTMLElement | null)?.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[targetIndex]?.focus();
   }
 
   refreshContracts(): void {

@@ -41,26 +41,26 @@ interface GambitPop {
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="w-full max-w-[640px] mx-auto bg-gray-900/95 p-3 sm:p-4 rounded-xl border border-gray-700 shadow-2xl">
+    <div class="substrata-panel w-full max-w-[640px] mx-auto border border-rose-500/35 p-3 sm:p-4">
       <div class="flex justify-between items-center gap-2 mb-3">
         <div class="min-w-0">
-          <h2 class="text-cyan-400 font-bold text-sm sm:text-base tracking-wide uppercase truncate">
+          <h2 class="sx-title text-sm sm:text-base text-cyan-300 truncate">
             {{ mission()?.targetName || 'Tactical Arena' }}
           </h2>
-          <p class="text-xs text-cyan-600">
+          <p class="text-xs text-slate-400">
             {{ cameraMode() === 'ISO' ? 'Isometric view' : 'Top-down view' }}
           </p>
         </div>
-        <div class="px-2.5 py-1 bg-cyan-900/30 border border-cyan-500/50 rounded-full flex items-center gap-2 shrink-0">
-          <span class="w-2 h-2 bg-cyan-400 rounded-full animate-pulse"></span>
-          <span class="text-cyan-300 text-xs">
+        <div class="sx-chip border-cyan-500/60 bg-black/60 text-cyan-200 shrink-0">
+          <span class="sx-led animate-pulse" aria-hidden="true"></span>
+          <span>
             {{ store.isPaused() ? 'Paused' : 'Live · ' + store.simulationSpeed() + 'x' }}
           </span>
         </div>
       </div>
 
       <div #viewportContainer
-           class="relative w-full aspect-square bg-[#050711] rounded-lg overflow-hidden border border-white/10">
+           class="sx-well relative w-full aspect-square bg-[#050711] overflow-hidden border-white/15">
         <canvas #combatCanvas
                 data-testid="arena-3d-canvas"
                 width="800"
@@ -68,11 +68,11 @@ interface GambitPop {
                 class="block w-full h-full"></canvas>
 
         <div data-testid="arena-wave-counter"
-             class="pointer-events-none absolute top-2 left-2 text-xs bg-black/75 border border-red-500/50 text-red-300 px-2 py-0.5">
+             class="sx-chip pointer-events-none absolute top-2 left-2 bg-black/80 border-rose-500/60 text-rose-200">
           Wave <span class="sx-readout">{{ store.currentWave() }}/{{ store.totalWaves() }}</span>{{ store.waveTransitionTimer() > 0 ? ' · Cleared' : '' }}
         </div>
         <div data-testid="arena-squad-counter"
-             class="pointer-events-none absolute top-2 right-2 text-xs bg-black/75 border border-cyan-500/50 text-cyan-300 px-2 py-0.5">
+             class="sx-chip pointer-events-none absolute top-2 right-2 bg-black/80 border-cyan-500/60 text-cyan-200">
           Squad <span class="sx-readout">{{ store.activePlayerEntities().length }}/{{ totalPlayerCount() }}</span>
         </div>
 

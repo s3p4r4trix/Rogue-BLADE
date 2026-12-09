@@ -110,7 +110,7 @@ interface CanisterMetric {
 
                 <div class="relative z-10 text-xs font-bold uppercase tracking-wide mt-1"
                      [ngClass]="activeProject() ? 'text-cyan-300' : 'text-teal-600'">
-                  {{ activeProject() ? 'MONOLITH LINK LOCKED' : 'MONOLITH STANDBY' }}
+                  {{ activeProject() ? 'Monolith link locked' : 'Monolith standby' }}
                 </div>
               </div>
 
@@ -134,7 +134,7 @@ interface CanisterMetric {
                 </div>
               } @else {
                 <div class="py-3 text-center text-teal-400/85 space-y-1.5">
-                  <p class="text-sm">Nothing is being researched. Pick an available project and press <span class="text-emerald-300 font-semibold">Start research</span>.</p>
+                  <p class="text-sm">Nothing is being researched. Pick an available project and press <span class="text-emerald-300 font-semibold">Start</span>.</p>
                 </div>
               }
             </section>
@@ -153,13 +153,9 @@ interface CanisterMetric {
                   <div class="sx-well min-w-0 p-2 flex flex-col items-center gap-0">
                     <div data-sx-decor aria-hidden="true" class="w-9 h-1.5 bg-gradient-to-b from-slate-400/70 to-slate-700/80 border border-slate-500/50"></div>
                     <div class="relative w-7 h-16 border-x border-cyan-600/60 bg-black/80 overflow-hidden flex items-end shadow-[inset_3px_0_4px_rgba(255,255,255,0.06),inset_-3px_0_6px_rgba(0,0,0,0.6)]">
-                      <div class="w-full transition-all duration-300"
-                           [ngClass]="{
-                             'bg-gradient-to-t from-cyan-500 to-emerald-300': canister.tone === 'cyan',
-                             'bg-gradient-to-t from-emerald-500 to-teal-300': canister.tone === 'emerald',
-                             'bg-gradient-to-t from-amber-500 to-yellow-300': canister.tone === 'amber',
-                             'bg-gradient-to-t from-teal-500 to-cyan-300': canister.tone === 'teal'
-                           }"
+                      <div data-testid="canister-fill"
+                           class="w-full bg-gradient-to-t transition-all duration-300"
+                           [ngClass]="canisterFillClasses[canister.tone]"
                            [style.height.%]="canister.fillPercent"></div>
                       <span aria-hidden="true"
                             class="pointer-events-none absolute inset-0 border-x border-white/10"></span>
@@ -182,8 +178,12 @@ interface CanisterMetric {
             <div role="tablist" aria-label="Filter projects" class="grid grid-cols-3 gap-2" data-testid="research-filter-tabs">
               @for (filter of filterTabs(); track filter.id) {
                 <button type="button" role="tab"
+                        [id]="'research-tab-' + filter.id"
+                        aria-controls="research-tabpanel"
                         [attr.aria-selected]="activeFilter() === filter.id"
+                        [attr.tabindex]="activeFilter() === filter.id ? 0 : -1"
                         (click)="activeFilter.set(filter.id)"
+                        (keydown)="onFilterKeydown($event, $index)"
                         class="sx-btn min-h-[44px] px-2 text-sm font-semibold border whitespace-nowrap"
                         [ngClass]="activeFilter() === filter.id
                           ? 'bg-teal-400 text-black border-teal-300'
@@ -193,31 +193,37 @@ interface CanisterMetric {
               }
             </div>
 
-            @for (group of visibleGroups(); track group.id) {
-              <section [attr.data-testid]="group.id" class="substrata-panel border border-teal-500/40 p-5 space-y-4">
-                <div class="sx-divider">
-                  <h2 class="sx-title text-sm sm:text-base text-teal-300">{{ group.title }}</h2>
-                  <p class="mt-1 text-sm text-slate-400">{{ group.hint }}</p>
-                </div>
-                <div>
-                  @for (project of group.projects; track project.id) {
-                    <app-research-project-card
-                      [project]="project"
-                      [prereqsMet]="research.arePrerequisitesMet(project)"
-                      [canAfford]="canAfford(project)"
-                      [decoderBusy]="!!activeProjectId()"
-                      [prereqLabels]="getPrereqLabels(project)"
-                      [resources]="playerStore.resources()"
-                      [statLine]="getSquadStatLine(project)"
-                      (decode)="startResearch($event)" />
-                  }
-                </div>
-              </section>
-            } @empty {
-              <p class="substrata-panel border border-teal-500/40 p-5 text-sm text-slate-300">
-                {{ emptyMessage() }}
-              </p>
-            }
+            <div id="research-tabpanel"
+                 role="tabpanel"
+                 [attr.aria-labelledby]="'research-tab-' + activeFilter()"
+                 class="space-y-6">
+              @for (group of visibleGroups(); track group.id) {
+                <section [attr.data-testid]="group.id" class="substrata-panel border border-teal-500/40 p-5 space-y-4">
+                  <div class="sx-divider">
+                    <h2 class="sx-title text-sm sm:text-base text-teal-300">{{ group.title }}</h2>
+                    <p class="mt-1 text-sm text-slate-400">{{ group.hint }}</p>
+                  </div>
+                  <div>
+                    @for (project of group.projects; track project.id) {
+                      <app-research-project-card
+                        [project]="project"
+                        [prereqsMet]="research.arePrerequisitesMet(project)"
+                        [canAfford]="canAfford(project)"
+                        [decoderBusy]="!!activeProjectId()"
+                        [prereqLabels]="getPrereqLabels(project)"
+                        [resources]="playerStore.resources()"
+                        [statLine]="getSquadStatLine(project)"
+                        [slotLabel]="getBlueprintSlotLabel(project)"
+                        (decode)="startResearch($event)" />
+                    }
+                  </div>
+                </section>
+              } @empty {
+                <p class="substrata-panel border border-teal-500/40 p-5 text-sm text-slate-300">
+                  {{ emptyMessage() }}
+                </p>
+              }
+            </div>
           </div>
         </div>
       </div>
@@ -232,6 +238,14 @@ export class GenesisChamber {
 
   readonly projects = this.research.projects;
   readonly activeProjectId = this.research.activeProjectId;
+
+  /** Gradient stops per canister tone; kept separate from `bg-gradient-to-t` so NgClass never strips it. */
+  protected readonly canisterFillClasses: Record<CanisterMetric['tone'], string> = {
+    cyan: 'from-cyan-500 to-emerald-300',
+    emerald: 'from-emerald-500 to-teal-300',
+    amber: 'from-amber-500 to-yellow-300',
+    teal: 'from-teal-500 to-cyan-300'
+  };
 
   readonly activeProject = computed(() =>
     this.projects().find((project) => project.id === this.activeProjectId())
@@ -301,6 +315,12 @@ export class GenesisChamber {
   });
 
   readonly emptyMessage = computed(() => {
+    const tabs = this.filterTabs();
+    const availableCount = tabs.find((tab) => tab.id === 'available')?.count ?? 0;
+    const lockedCount = tabs.find((tab) => tab.id === 'locked')?.count ?? 0;
+    if ((this.activeFilter() === 'available' || this.activeFilter() === 'locked') && availableCount === 0 && lockedCount === 0) {
+      return 'All research projects are complete.';
+    }
     switch (this.activeFilter()) {
       case 'available':
         return 'Nothing to research right now. Finish the prerequisites shown under Locked.';
@@ -310,6 +330,27 @@ export class GenesisChamber {
         return 'No research finished yet.';
     }
   });
+
+  /** Supports WAI-ARIA arrow/Home/End keyboard navigation across research filter tabs. */
+  onFilterKeydown(event: KeyboardEvent, currentIndex: number): void {
+    const tabs = this.filterTabs();
+    let targetIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      targetIndex = (currentIndex + 1) % tabs.length;
+    } else if (event.key === 'ArrowLeft') {
+      targetIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    } else if (event.key === 'Home') {
+      targetIndex = 0;
+    } else if (event.key === 'End') {
+      targetIndex = tabs.length - 1;
+    }
+    if (targetIndex === null) return;
+
+    event.preventDefault();
+    this.activeFilter.set(tabs[targetIndex].id);
+    const tabEls = (event.currentTarget as HTMLElement | null)?.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabEls?.[targetIndex]?.focus();
+  }
 
   readonly canisters = computed<CanisterMetric[]>(() => {
     const all = this.projects();
@@ -368,6 +409,24 @@ export class GenesisChamber {
       )
     ];
   });
+
+  /** Maps a Part blueprint's unlockedComponentId prefix to its Workshop slot label; returns null for bays/AI. */
+  getBlueprintSlotLabel(project: ResearchProject): string | null {
+    const id = project.unlockedComponentId;
+    if (!id) return null;
+    const prefixMap: [string, string][] = [
+      ['form-', 'Chassis'],
+      ['eng-', 'Engine'],
+      ['hull-', 'Hull'],
+      ['blade-', 'Blade'],
+      ['cell-', 'Energy Cell'],
+      ['react-', 'Reactor'],
+      ['proc-', 'Processor'],
+      ['sens-', 'Sensor'],
+      ['shield-', 'Shield'],
+    ];
+    return prefixMap.find(([prefix]) => id.startsWith(prefix))?.[1] ?? null;
+  }
 
   /** Formats Semi-AI stat highlights so players can compare IFF and reaction scaling before decoding. */
   getSquadStatLine(project: ResearchProject): string | null {

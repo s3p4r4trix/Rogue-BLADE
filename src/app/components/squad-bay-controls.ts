@@ -27,7 +27,7 @@ interface BaySlotView {
   template: `
     <section data-testid="squad-bay-controls"
              aria-label="Choose a drone"
-             class="substrata-panel border border-cyan-500/35 p-3 sm:p-4 space-y-3">
+             class="substrata-panel border border-[rgb(var(--sx-accent)/0.35)] p-3 sm:p-4 space-y-3">
       <!-- Drone picker: one tab per bay -->
       <div class="flex gap-1.5 overflow-x-auto -mx-1 px-1 pb-1 sm:grid sm:grid-cols-5 sm:overflow-visible sm:mx-0 sm:px-0 sm:pb-0">
         @for (bay of bays(); track bay.bayNumber) {
@@ -40,8 +40,8 @@ interface BaySlotView {
                   class="sx-btn min-h-[52px] min-w-[7.5rem] sm:min-w-0 shrink-0 sm:shrink px-1.5 py-1.5 border flex flex-col items-center justify-center gap-0.5 disabled:cursor-not-allowed"
                   [ngClass]="bay.shuriken
                     ? bay.isActive
-                      ? 'bg-cyan-950/70 border-cyan-400 text-white shadow-[inset_0_-2px_0_rgb(34,211,238)]'
-                      : 'bg-black/60 border-cyan-900/60 text-cyan-100 hover:border-cyan-500'
+                      ? 'bg-[rgb(var(--sx-accent)/0.22)] border-[rgb(var(--sx-accent))] text-white shadow-[inset_0_-2px_0_rgb(var(--sx-accent))]'
+                      : 'bg-black/60 border-[rgb(var(--sx-accent)/0.35)] text-slate-100 hover:border-[rgb(var(--sx-accent)/0.85)]'
                     : 'bg-black/30 border-slate-800 text-slate-500'">
             <span class="text-xs text-slate-400">Bay {{ bay.bayNumber }}</span>
             @if (bay.shuriken; as drone) {
@@ -133,7 +133,7 @@ interface BaySlotView {
                 </select>
               }
 
-              <p data-testid="link-status" class="text-xs text-slate-400">{{ linkStatusText() }}</p>
+              <p data-testid="link-status" role="status" aria-live="polite" class="text-xs text-slate-400">{{ linkStatusText() }}</p>
             </div>
           </div>
         }
