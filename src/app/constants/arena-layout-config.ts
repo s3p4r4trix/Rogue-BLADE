@@ -43,9 +43,9 @@ export const ARENA_LAYOUT_CONFIG = {
 
   SYMMETRY_WEIGHTS: { MIRROR_X: 0.4, ROTATIONAL: 0.3, NONE: 0.3 } as Record<ArenaSymmetry, number>,
   DENSITY_BOX_BUDGETS: {
-    SPARSE: [5, 7],
-    MEDIUM: [8, 10],
-    DENSE: [11, 14]
+    SPARSE: [3, 5],
+    MEDIUM: [5, 7],
+    DENSE: [8, 10]
   } as Record<ArenaDensity, NumericRange>,
 
   SKELETON_POSITION_JITTER: 24,
@@ -54,13 +54,13 @@ export const ARENA_LAYOUT_CONFIG = {
   MAX_SCATTER_ATTEMPTS: 80,
 
   SHAPE_WEIGHTS: {
-    SINGLE: 0.4,
-    L_WALL: 0.15,
-    T_WALL: 0.1,
-    CLUSTER: 0.2,
-    STAIR: 0.15
+    SINGLE: 0.45,
+    L_WALL: 0.2,
+    T_WALL: 0.15,
+    CLUSTER: 0.1,
+    STAIR: 0.1
   } as Record<ArenaPieceShape, number>,
-  SINGLE_ROLE_WEIGHTS: { WALL: 0.35, BLOCK: 0.4, COLUMN: 0.25 } as Record<ArenaPropRole, number>,
+  SINGLE_ROLE_WEIGHTS: { WALL: 0.45, BLOCK: 0.45, COLUMN: 0.1 } as Record<ArenaPropRole, number>,
   ROLE_SIZES: {
     WALL: { long: [90, 170], short: [34, 48] },
     BLOCK: { long: [50, 90], short: [40, 80] },

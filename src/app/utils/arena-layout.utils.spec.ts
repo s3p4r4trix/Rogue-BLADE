@@ -118,8 +118,8 @@ describe('arena-layout.utils', () => {
     expect(pieceSizes).toEqual(new Set(['1', '2', '3']));
 
     const boxCounts = layouts.map((layout) => layout.obstacles.length);
-    expect(Math.min(...boxCounts)).toBeLessThanOrEqual(6);
-    expect(Math.max(...boxCounts)).toBeGreaterThanOrEqual(12);
+    expect(Math.min(...boxCounts)).toBeLessThanOrEqual(4);
+    expect(Math.max(...boxCounts)).toBeGreaterThanOrEqual(9);
   });
 
   /**
@@ -130,7 +130,9 @@ describe('arena-layout.utils', () => {
     const totals: Record<string, { boxes: number; layouts: number }> = {};
     for (const layout of sweepLayouts()) {
       const [, maxBoxes] = ARENA_LAYOUT_CONFIG.DENSITY_BOX_BUDGETS[layout.density];
-      expect(layout.obstacles.length).toBeLessThanOrEqual(maxBoxes);
+      // Skeleton boxes are always attempted, so a skeleton may exceed a sparse budget on its own.
+      const skeletonBoxes = ARENA_SKELETONS[layout.templateId].length;
+      expect(layout.obstacles.length).toBeLessThanOrEqual(Math.max(maxBoxes, skeletonBoxes));
       const bucket = (totals[layout.density] ??= { boxes: 0, layouts: 0 });
       bucket.boxes += layout.obstacles.length;
       bucket.layouts++;
@@ -138,6 +140,20 @@ describe('arena-layout.utils', () => {
     const average = (density: string): number => totals[density].boxes / totals[density].layouts;
     expect(average('SPARSE')).toBeLessThan(average('MEDIUM'));
     expect(average('MEDIUM')).toBeLessThan(average('DENSE'));
+  });
+
+  /**
+   * WHY: Playtests found 8.5 boxes per arena too cluttered, so budgets and shape weights were cut
+   * (core_mechanics.md Section 8.16 items 3 and 6). This pins the outcome so a later tweak cannot
+   * silently push arenas back toward clutter.
+   */
+  it('keeps the average layout at or below 6.5 boxes and dense rolls at or below 10', () => {
+    const layouts = sweepLayouts();
+    const averageBoxes = layouts.reduce((total, layout) => total + layout.obstacles.length, 0) / layouts.length;
+    expect(averageBoxes).toBeLessThanOrEqual(6.5);
+    for (const layout of layouts) {
+      expect(layout.obstacles.length).toBeLessThanOrEqual(10);
+    }
   });
 
   /**
