@@ -220,10 +220,10 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 Determines the overall physical shape and combat specialization of the Shuriken.
 
 # 7. Enemy Design: The Zenith Collective & Sensor Counters
-The Zenith Collective and their assimilated troops demand specific programming. Every archetype gets one signature behavior with a visible tell that the Base AI handles badly and a Gambit answers (`docs/roadmap.md` M2.9):
+The Zenith Collective and their assimilated troops demand specific programming. Every archetype has one signature behavior with a visible tell that the Base AI handles badly and a Gambit answers. The Warden's pulse and Arc Lash are the model; the other three get theirs in `docs/roadmap.md` M2.9:
 
 *   **Zenith EMP-Wardens**: Utilize specialized AoE pulses that strip shields and stun drones, backed by a short-range Arc Lash that zaps the nearest drone and hits stunned drones twice as hard.
-*   **Phalanx Drones (Shield Bearers)**: Require specific shield-breaker routines or high-volume fire to neutralize.
+*   **Phalanx Tanks**: Heavily armored frontline screen that moves ahead of its allies. Its planned signature behavior (projecting a shield over nearby allies) depends on the target-priority decision in `docs/roadmap.md` M2.9.
 
 ## 7.1 Enemy AI Behavior & Combat Protocols
 Zenith forces utilize advanced tactical protocols:
