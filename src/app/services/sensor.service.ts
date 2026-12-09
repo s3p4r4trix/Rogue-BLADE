@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { CombatEntity, AABB, Vector2D } from '../models/combat-model';
 import { VectorMath } from '../utils/vector-math.utils';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import { resolveSensorRange } from '../utils/arena-hazard.utils';
 
 @Injectable({ providedIn: 'root' })
 export class SensorService {
@@ -59,7 +60,8 @@ export class SensorService {
       return [];
     }
 
-    const baseSensorRange = entity.stats.sensorRange || COMBAT_CONFIG.RANGES.RADAR_RANGE;
+    // Jammer Zones shrink the base range before stealth applies (core_mechanics.md Section 8.17)
+    const baseSensorRange = resolveSensorRange(entity);
 
     const detected = allEntities
       .map((candidate) => {

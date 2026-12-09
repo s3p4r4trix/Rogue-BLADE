@@ -496,7 +496,7 @@ describe('ShurikenStatsService & DamageMath', () => {
       potentialLoot: { polymerMin: 10, polymerMax: 10, scrapMin: 10, scrapMax: 10, creditsBonus: 10 }
     };
     const drone = service.createPlayerCombatEntity(createShuriken(), [], { x: 400, y: 700 });
-    combatEngine.initializeEncounter([drone], mission, 0, [], [['SCYTHE_DRONE']]);
+    combatEngine.initializeEncounter([drone], mission, 0, { obstacles: [], hazards: [] }, [['SCYTHE_DRONE']]);
 
     expect(combatStore.isOverdriveActive()).toBe(false);
     expect(combatStore.overdriveDamageMult()).toBe(1);

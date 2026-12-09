@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import {
-  AABB,
+  ArenaTerrain,
   BehaviorContext,
   CombatEntity,
   Projectile,
@@ -9,6 +9,7 @@ import {
 } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
 import { createEmptyDroneTelemetry } from '../utils/combat-telemetry.utils';
+import { getHazardKindsAt } from '../utils/arena-hazard.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { BaseAIService } from './base-ai.service';
 import { CollisionResolverService } from './collision-resolver.service';
@@ -53,13 +54,14 @@ export class CombatEngineService {
     playerEntities: CombatEntity[],
     mission: MissionContract,
     successfulRuns: number,
-    obstacles: AABB[],
+    terrain: ArenaTerrain,
     customWavePlan?: string[][]
   ): void {
     this.store.reset();
     this.lastOverdriveStep = 0;
     this.store.setOverdriveStartSeconds(mission.durationSeconds || 60);
-    this.store.setObstacles(obstacles);
+    this.store.setObstacles(terrain.obstacles);
+    this.store.setHazards(terrain.hazards);
 
     this.activeMission = mission;
     this.activeSuccessfulRuns = successfulRuns;
@@ -111,6 +113,7 @@ export class CombatEngineService {
 
     const entities = this.store.entities();
     const obstacles = this.store.obstacles();
+    const hazards = this.store.hazards();
     const initialProjectiles = this.store.projectiles();
     const newlySpawnedProjectiles: Projectile[] = [];
 
@@ -134,6 +137,7 @@ export class CombatEngineService {
       const context: BehaviorContext = {
         entities,
         obstacles,
+        hazards,
         projectiles: initialProjectiles,
         pulses: this.store.pulses(),
         combatEvents: this.store.combatEvents(),
@@ -154,8 +158,14 @@ export class CombatEngineService {
         currentTarget
       };
 
-      // Step A: Energy regen/drain, shield regen, reboot cycle, cooldowns, and swarm timers
-      let processedEntity = this.energyShieldService.processEnergyAndTimers(entity, deltaTime);
+      // Step A: Hazard membership first so energy, sensors, Gambits, steering, and the speed cap
+      // all read the same zones this tick (core_mechanics.md Section 8.17), then energy regen/drain,
+      // shield regen, reboot cycle, cooldowns, and swarm timers
+      const hazardAwareEntity: CombatEntity = {
+        ...entity,
+        activeHazards: getHazardKindsAt(entity.position, hazards)
+      };
+      let processedEntity = this.energyShieldService.processEnergyAndTimers(hazardAwareEntity, deltaTime);
       processedEntity = this.swarmCoordinator.processSwarmTimers(processedEntity, deltaTime);
 
       // Step B: Stuck tracking and 8-direction space-aware escape sweep
@@ -204,7 +214,8 @@ export class CombatEngineService {
               processedEntity,
               desiredVelocity,
               obstacles,
-              entities
+              entities,
+              hazards
             );
 
       // Step E: Kinematic integration, top-speed clamping, AABB obstacle collisions, and arena bounds

@@ -4,6 +4,7 @@ import { BehaviorContext, CombatEntity, GambitTickResult } from '../models/comba
 import { GambitActionId, GambitTriggerId } from '../models/gambit-model';
 import { accumulateDroneTelemetry } from '../utils/combat-telemetry.utils';
 import { clampToArena, findBestCoverPoint, findCornerWaypoint } from '../utils/navigation.utils';
+import { resolveSensorRange } from '../utils/arena-hazard.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
 import { SensorService } from './sensor.service';
@@ -189,7 +190,7 @@ export class RoutineService {
 
       case 'trig_incoming_fire': {
         if (!projectiles || projectiles.length === 0) return false;
-        const sensorRange = entity.stats.sensorRange || COMBAT_CONFIG.RANGES.RADAR_RANGE;
+        const sensorRange = resolveSensorRange(entity);
 
         return projectiles.some((projectile) => {
           const source = entities.find((candidate) => candidate.id === projectile.sourceId);

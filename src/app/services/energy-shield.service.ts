@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity } from '../models/combat-model';
+import { isInsideHazard } from '../utils/arena-hazard.utils';
 import { accumulateDroneTelemetry } from '../utils/combat-telemetry.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
@@ -66,7 +67,11 @@ export class EnergyShieldService {
           rebootSurgeTimer = Math.max(0, rebootSurgeTimer - deltaTime);
         }
 
-        const regenerationValue = entity.stats.energyRegen * surgeMultiplier * deltaTime;
+        // Jammer Zones starve the reactor while the drone stands inside (core_mechanics.md Section 8.17)
+        const jammerMultiplier = isInsideHazard(entity, 'EMP_JAMMER')
+          ? COMBAT_CONFIG.HAZARDS.JAMMER_ENERGY_REGEN_MULT
+          : 1.0;
+        const regenerationValue = entity.stats.energyRegen * surgeMultiplier * jammerMultiplier * deltaTime;
         const isMoving = VectorMath.length(entity.velocity) > 5;
         const drainValue = isMoving ? entity.stats.energyDrain * deltaTime : 0;
 

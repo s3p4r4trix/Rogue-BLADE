@@ -1,5 +1,6 @@
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, Vector2D } from '../models/combat-model';
+import { isInsideHazard } from './arena-hazard.utils';
 import { VectorMath } from './vector-math.utils';
 
 /**
@@ -16,19 +17,22 @@ export function clampToArena(point: Vector2D, padding: number): Vector2D {
  * Resolves the effective terminal speed cap for an entity (core_mechanics.md Section 4.1).
  * Shared by SteeringService and MovementPhysicsService so emergency FLEEING (1.20x) and active
  * Gambit speed multipliers (e.g. 1.25x Hit & Run, 1.35x Kinetic Ram) are never clamped to 1.0x.
+ * A Gravity Well then cuts whichever cap applies by 40% (Section 8.17), so even a Gambit burst
+ * visibly bogs down inside one.
  */
 export function resolveEntitySpeedCap(entity: CombatEntity): number {
+  const wellMult = isInsideHazard(entity, 'GRAVITY_WELL') ? COMBAT_CONFIG.HAZARDS.GRAVITY_WELL_SPEED_MULT : 1.0;
   if (entity.state === 'FLEEING') {
-    return entity.stats.maxSpeed * COMBAT_CONFIG.SWARM.FLEE_SPEED_MULT;
+    return entity.stats.maxSpeed * COMBAT_CONFIG.SWARM.FLEE_SPEED_MULT * wellMult;
   }
 
   const activeActionId = entity.activeGambit?.actionId;
   if (activeActionId && (entity.activeGambit?.remainingDuration ?? 0) > 0) {
     const gambitSpeedMult = COMBAT_CONFIG.GAMBIT_ACTIONS[activeActionId]?.speedMult ?? 1.0;
-    return entity.stats.maxSpeed * Math.max(1.0, gambitSpeedMult);
+    return entity.stats.maxSpeed * Math.max(1.0, gambitSpeedMult) * wellMult;
   }
 
-  return entity.stats.maxSpeed;
+  return entity.stats.maxSpeed * wellMult;
 }
 
 /** Earliest swept contact between a moving circle and solid cover (core_mechanics.md Section 8.4). */

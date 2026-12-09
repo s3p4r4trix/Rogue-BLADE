@@ -1,14 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   ARENA_DENSITY_ORDER,
+  ARENA_HAZARD_CONFIG,
   ARENA_LAYOUT_CONFIG,
   ARENA_SKELETONS,
   ARENA_TEMPLATE_ORDER
 } from '../constants/arena-layout-config';
-import { AABB, ArenaLayout, ArenaSymmetry } from '../models/combat-model';
+import { AABB, ArenaHazardZone, ArenaLayout, ArenaSymmetry } from '../models/combat-model';
 import {
   createSeededRandom,
   deriveArenaSeed,
+  findHazardViolations,
   findLayoutViolations,
   generateArenaLayout,
   getBoxSeparation,
@@ -29,10 +31,18 @@ function intersectionArea(first: AABB, second: AABB): number {
   return Math.max(0, overlapX) * Math.max(0, overlapY);
 }
 
+let cachedSweep: ArenaLayout[] | null = null;
+
+/** Generated once and shared: layouts are pure per seed, and regenerating per test wastes seconds. */
 const sweepLayouts = (): ArenaLayout[] =>
-  Array.from({ length: SEED_SWEEP }, (_, index) => generateArenaLayout(index * 7919 + 13));
+  (cachedSweep ??= Array.from({ length: SEED_SWEEP }, (_, index) => generateArenaLayout(index * 7919 + 13)));
 
 describe('arena-layout.utils', () => {
+  // Building 600 layouts takes a few seconds, so it happens once here instead of inside one test's budget.
+  beforeAll(() => {
+    sweepLayouts();
+  }, 30_000);
+
   /**
    * WHY: Symmetric rolls generate only the source half of a skeleton and rebuild the rest from
    * twins. That only reproduces the skeleton if each recipe list is itself mirror- and
@@ -266,5 +276,101 @@ describe('arena-layout.utils', () => {
     const onWall: AABB = { id: 'wall', x: 10, y: 300, width: 40, height: 40, zHeight: 50 };
     expect(findLayoutViolations([[inEnemyBand]]).some((reason) => reason.includes('spawn band'))).toBe(true);
     expect(findLayoutViolations([[onWall]]).some((reason) => reason.includes('side wall'))).toBe(true);
+  });
+
+  describe('hazard zones (Section 8.17)', () => {
+    const zone = (overrides: Partial<ArenaHazardZone>): ArenaHazardZone => ({
+      id: 'zone',
+      kind: 'GRAVITY_WELL',
+      center: { x: 250, y: 400 },
+      radius: 60,
+      ...overrides
+    });
+
+    /**
+     * WHY: Hazards ship on every contract, so every real roll must keep zones on open floor, apart,
+     * out of the spawn bands, and leave each spawn a hazard-free route to the center. The sweep also
+     * proves zone counts and radii stay inside their rolled ranges.
+     */
+    it('produces valid hazard zones for every seed in a wide sweep', () => {
+      for (const layout of sweepLayouts()) {
+        expect(findHazardViolations(layout.hazards, layout.obstacles), `seed ${layout.seed}`).toEqual([]);
+        expect(layout.hazards.length).toBeLessThanOrEqual(ARENA_HAZARD_CONFIG.ZONE_BUDGET[1]);
+        for (const hazard of layout.hazards) {
+          const [minRadius, maxRadius] = ARENA_HAZARD_CONFIG.RADIUS[hazard.kind];
+          expect(hazard.radius).toBeGreaterThanOrEqual(minRadius);
+          expect(hazard.radius).toBeLessThanOrEqual(maxRadius);
+        }
+        expect(new Set(layout.hazards.map((hazard) => hazard.id)).size).toBe(layout.hazards.length);
+      }
+    });
+
+    /**
+     * WHY: An arena whose hazards silently fail to place would look identical to the old arenas.
+     * Both kinds must appear across seeds and nearly every layout must reach the minimum budget.
+     */
+    it('places both hazard kinds and reaches the minimum zone budget on nearly every seed', () => {
+      const layouts = sweepLayouts();
+      const kinds = new Set(layouts.flatMap((layout) => layout.hazards.map((hazard) => hazard.kind)));
+      expect(kinds).toEqual(new Set(['EMP_JAMMER', 'GRAVITY_WELL']));
+      const reachedMinimum = layouts.filter((layout) => layout.hazards.length >= ARENA_HAZARD_CONFIG.ZONE_BUDGET[0]);
+      expect(reachedMinimum.length / layouts.length).toBeGreaterThan(0.95);
+    });
+
+    /**
+     * WHY: Symmetry is a fairness promise. A mirrored roll must give both flanks the same hazards
+     * and a rotational roll must give both spawn sides the same hazards, kind and radius included.
+     */
+    it('twins every hazard under symmetric modes', () => {
+      const key = (hazard: Pick<ArenaHazardZone, 'kind' | 'center' | 'radius'>): string =>
+        `${hazard.kind}@${hazard.center.x},${hazard.center.y}r${hazard.radius}`;
+      for (const layout of sweepLayouts()) {
+        if (layout.symmetry === 'NONE') continue;
+        const keys = new Set(layout.hazards.map(key));
+        for (const hazard of layout.hazards) {
+          const twinCenter = {
+            x: 800 - hazard.center.x,
+            y: layout.symmetry === 'ROTATIONAL' ? 800 - hazard.center.y : hazard.center.y
+          };
+          expect(keys.has(key({ ...hazard, center: twinCenter })), `seed ${layout.seed}`).toBe(true);
+        }
+      }
+    });
+
+    /**
+     * WHY: Each rule protects a different promise: no zone hidden under cover, a full-unit lane
+     * between zones, clean spawn bands, and a hazard-free route to the contested center. The
+     * checker must catch each failure on its own, or the generator could drift without notice.
+     */
+    it('flags zones under cover, zones too close, zones in a spawn band, and zones blocking the center', () => {
+      const cover: AABB = { id: 'cover', x: 220, y: 370, width: 60, height: 60, zHeight: 50 };
+      expect(findHazardViolations([zone({})], [cover]).some((reason) => reason.includes('under cover'))).toBe(true);
+
+      // Both zones sit at y = 300 so neither covers the arena center and only the gap rule is in play.
+      const first = zone({ id: 'a', center: { x: 250, y: 300 } });
+      const tooClose = [first, zone({ id: 'b', center: { x: 250 + 120 + 51, y: 300 } })];
+      expect(findHazardViolations(tooClose, []).some((reason) => reason.includes('zone gap'))).toBe(true);
+      const justFar = [first, zone({ id: 'b', center: { x: 250 + 120 + 52, y: 300 } })];
+      expect(findHazardViolations(justFar, [])).toEqual([]);
+
+      const inSpawnBand = zone({ center: { x: 400, y: 180 } });
+      expect(findHazardViolations([inSpawnBand], []).some((reason) => reason.includes('hazard field'))).toBe(true);
+
+      const onCenter = zone({ center: { x: 400, y: 400 } });
+      expect(findHazardViolations([onCenter], []).filter((reason) => reason.includes('hazard-free path'))).toHaveLength(6);
+    });
+
+    /**
+     * WHY: A zone may cut off one lane, but if hazards and cover together wall off every lane, a
+     * spawn could only reach the center by crossing a hazard. That breaks the "hazards cost time,
+     * never access" rule even though no single zone sits on the center.
+     */
+    it('flags hazards that close the last hazard-free lane left by cover', () => {
+      const leftWall: AABB = { id: 'left', x: 0, y: 380, width: 312, height: 40, zHeight: 50 };
+      const rightWall: AABB = { id: 'right', x: 488, y: 380, width: 312, height: 40, zHeight: 50 };
+      expect(getUnreachableProbes([leftWall, rightWall])).toEqual([]);
+      const plug = zone({ center: { x: 400, y: 300 }, radius: 70 });
+      expect(getUnreachableProbes([leftWall, rightWall], [plug]).length).toBeGreaterThan(0);
+    });
   });
 });

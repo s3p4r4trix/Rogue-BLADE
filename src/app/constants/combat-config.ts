@@ -91,6 +91,14 @@ export const COMBAT_CONFIG = {
     OVERDRIVE_DAMAGE_STEP: 0.25
   },
 
+  /** Environmental hazard zone effects (core_mechanics.md Section 8.17). */
+  HAZARDS: {
+    JAMMER_ENERGY_REGEN_MULT: 0.5,
+    JAMMER_SENSOR_RANGE_MULT: 0.6,
+    GRAVITY_WELL_SPEED_MULT: 0.6,
+    GRAVITY_WELL_DANGER_WEIGHT: 0.35
+  },
+
   /** 16-Direction Context Steering parameters (core_mechanics.md Section 8.4). */
   CONTEXT_STEERING: {
     DIRECTIONS: 16,

@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import {
   AABB,
+  ArenaHazardZone,
   CombatEntity,
   CombatEvent,
   DamageType,
@@ -64,6 +65,7 @@ export interface UnitVisualRig {
 export interface ArenaRenderFrame {
   entities: CombatEntity[];
   obstacles: AABB[];
+  hazards: ArenaHazardZone[];
   projectiles: Projectile[];
   pulses: PulseEffect[];
   combatEvents?: CombatEvent[];

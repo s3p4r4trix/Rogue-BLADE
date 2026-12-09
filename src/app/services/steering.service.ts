@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { AABB, CombatEntity, ContextSteeringMap, Vector2D } from '../models/combat-model';
+import { AABB, ArenaHazardZone, CombatEntity, ContextSteeringMap, Vector2D } from '../models/combat-model';
 import { getEntityHandedness, resolveEntitySpeedCap } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 
@@ -25,7 +25,8 @@ export class SteeringService {
     entity: CombatEntity,
     desiredVelocity: Vector2D,
     obstacles: AABB[],
-    allEntities: CombatEntity[] = []
+    allEntities: CombatEntity[] = [],
+    hazards: ArenaHazardZone[] = []
   ): Vector2D {
     const desiredSpeed = VectorMath.length(desiredVelocity);
     if (
@@ -40,7 +41,7 @@ export class SteeringService {
 
     const speedCap = resolveEntitySpeedCap(entity);
 
-    const map = this.evaluateContextMap(entity, desiredVelocity, obstacles, allEntities);
+    const map = this.evaluateContextMap(entity, desiredVelocity, obstacles, allEntities, hazards);
     return VectorMath.mul(map.selectedDirection, Math.min(desiredSpeed, speedCap));
   }
 
@@ -52,7 +53,8 @@ export class SteeringService {
     entity: CombatEntity,
     desiredVelocity: Vector2D,
     obstacles: AABB[],
-    allEntities: CombatEntity[] = []
+    allEntities: CombatEntity[] = [],
+    hazards: ArenaHazardZone[] = []
   ): ContextSteeringMap {
     const cfg = COMBAT_CONFIG.CONTEXT_STEERING;
     const slotCount = CONTEXT_DIRECTIONS.length;
@@ -81,6 +83,7 @@ export class SteeringService {
     }
 
     this.applyObstacleDanger(entity, obstacles, lookahead, handedness, danger);
+    this.applyGravityWellDanger(entity, hazards, lookahead, danger);
 
     if (entity.state !== 'FLEEING') {
       this.applyWallDanger(entity, danger);
@@ -231,6 +234,32 @@ export class SteeringService {
     }
   }
 
+  /**
+   * Soft Gravity Well danger (core_mechanics.md Section 8.17). The weight stays low enough that a
+   * slot pointing straight at the goal still scores above zero, so units bend around a well when a
+   * side lane exists yet still dive in when their target sits inside. Units already inside get no
+   * well danger, so a well can never trap them.
+   */
+  private applyGravityWellDanger(
+    entity: CombatEntity,
+    hazards: ArenaHazardZone[],
+    lookahead: number,
+    danger: number[]
+  ): void {
+    const weight = COMBAT_CONFIG.HAZARDS.GRAVITY_WELL_DANGER_WEIGHT;
+    for (const zone of hazards) {
+      if (zone.kind !== 'GRAVITY_WELL') continue;
+      if (VectorMath.dist(entity.position, zone.center) <= zone.radius) continue;
+
+      for (let k = 0; k < CONTEXT_DIRECTIONS.length; k++) {
+        const hitDistance = intersectRayCircle(entity.position, CONTEXT_DIRECTIONS[k], zone.center, zone.radius);
+        if (hitDistance === null || hitDistance > lookahead) continue;
+        const proximity = 1 - hitDistance / lookahead;
+        danger[k] = Math.max(danger[k], proximity * proximity * weight);
+      }
+    }
+  }
+
   private applyWallDanger(entity: CombatEntity, danger: number[]): void {
     const cfg = COMBAT_CONFIG.CONTEXT_STEERING;
     const margin = entity.radius + cfg.WALL_DANGER_MARGIN;
@@ -294,4 +323,18 @@ export class SteeringService {
       }
     }
   }
+}
+
+/**
+ * Distance along a unit ray from an outside origin to the first point of a circle, or null when the
+ * ray misses or points away. Origins inside the circle are filtered out by the caller.
+ */
+function intersectRayCircle(origin: Vector2D, direction: Vector2D, center: Vector2D, radius: number): number | null {
+  const toCenter = VectorMath.sub(center, origin);
+  const along = VectorMath.dot(toCenter, direction);
+  if (along < 0) return null;
+  const perpendicularSq = VectorMath.lengthSq(toCenter) - along * along;
+  const radiusSq = radius * radius;
+  if (perpendicularSq > radiusSq) return null;
+  return along - Math.sqrt(radiusSq - perpendicularSq);
 }

@@ -180,6 +180,7 @@ Part B *dominates* part A when, on the same build, B is at least as good as A on
     *   If `state === 'FLEEING'`: `speedCap = maxSpeed * FLEE_SPEED_MULT` (`1.20x`).
     *   Else if `activeGambit` has `remainingDuration > 0`: `speedCap = maxSpeed * max(1.0, GAMBIT_ACTIONS[activeGambit.actionId].speedMult)` (`1.50x` Piercing Dash, `1.25x` Hit & Run, `1.35x` Kinetic Ram, `1.15x` Flank / Evasive Orbit / Intercept / Focus Fire, `1.10x` Take Cover).
     *   Otherwise: `speedCap = maxSpeed`.
+    *   Inside a Gravity Well, the chosen cap is multiplied by `GRAVITY_WELL_SPEED_MULT = 0.6` (Section 8.17).
     *   While an enemy has an active hit-recoil window (`recoilTimer > 0`, `ENEMY_HIT_RECOIL_DURATION = 0.18s`), `MovementPhysicsService` allows temporary overspeed up to `max(speedCap, ||v||)` so weight-scaled knockback impulses visibly displace moving/kiting targets as inertia decelerates them.
     *   Final velocity is limited to the effective speed cap: $\mathbf{v}_{\text{clamped}} = \text{limit}(\mathbf{v}_{\text{next}}, \text{effectiveSpeedCap})$.
 
@@ -473,7 +474,7 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
     *   Momentum continuity: $I_{\text{mom}}[k] = \max(0, \hat{\mathbf{d}}_k \cdot \hat{\mathbf{v}}_{\text{prev}}) \times 0.15$ (`MOMENTUM_CONTINUITY_WEIGHT = 0.15`).
     *   Ally fan-out interest: For each other living, non-`WITHDRAWN` same-team entity within $R_{\text{sep}} = r_{\text{self}} + r_{\text{other}} + 56$ (`ALLY_SEPARATION_PADDING = 56`), with proximity ratio $p = 1 - \text{dist} / R_{\text{sep}}$ and unit vector $\hat{\mathbf{a}}$ toward the ally, add $I_{\text{sep}}[k] = \max(0, \hat{\mathbf{d}}_k \cdot (-\hat{\mathbf{a}})) \times p \times 0.45$ (`ALLY_SEPARATION_INTEREST_WEIGHT = 0.45`). `interest[k]` is not clamped at `1.0` so nearby allies tip the peak slot outward into distinct flanking lanes.
     *   Deterministic symmetry tie-break: When forward danger $> 0$, add $I_{\text{tie}}[k] = \max(0, \hat{\mathbf{d}}_k \cdot \hat{\mathbf{t}}_{\text{bias}}) \times 0.03$ (`SYMMETRY_TIEBREAK_WEIGHT = 0.03`), where $\hat{\mathbf{t}}_{\text{bias}}$ is $\hat{\mathbf{u}}$ rotated by $\text{handedness} \times \pi/2$.
-*   **Danger Map ($D[k] = \min(1, \max(D_{\text{obs}}[k], D_{\text{wall}}[k], D_{\text{ally}}[k]))$):**
+*   **Danger Map ($D[k] = \min(1, \max(D_{\text{obs}}[k], D_{\text{wall}}[k], D_{\text{ally}}[k], D_{\text{well}}[k]))$):** ($D_{\text{well}}$ is the soft Gravity Well danger, Section 8.17.)
     *   **Obstacle AABB Danger (`OBSTACLE_DANGER_WEIGHT = 1.0`, `OBSTACLE_CLEARANCE_MARGIN = 2`, `NEIGHBOR_DANGER_BLEED = 0.45`):** Each obstacle is expanded by `entity.radius + 2` so narrow passable corridors remain unsealed. If the entity is outside the expanded AABB, raycasts along $\hat{\mathbf{d}}_k$ up to $L_{\text{look}}$ record quadratic proximity falloff $(1 - d_{\text{hit}} / L_{\text{look}})^2 \times 1.0$ on slot $k$ and $0.45 \times$ that value on adjacent slots $(k \pm 1) \bmod 16$, keeping forward charges on-target until close to cover while carving decisively near impact. If the entity is already inside an expanded AABB, danger uses $\max(0, -\hat{\mathbf{d}}_k \cdot \hat{\mathbf{n}}_{\text{out}}) \times 1.0$ from the closest surface normal so entities pressed against cover steer cleanly away.
     *   **Arena Wall Danger (`WALL_DANGER_MARGIN = 48`, `WALL_DANGER_WEIGHT = 0.95`):** Within `entity.radius + 48` of any arena edge, slots pointing toward that edge receive $(1 - \text{wallClearance} / \text{margin}) \times (\hat{\mathbf{d}}_k \cdot \hat{\mathbf{n}}_{\text{intoWall}}) \times 0.95$. **Suppressed when `entity.state === 'FLEEING'`** so withdrawing drones reach the `<= 30` unit extraction edge.
     *   **Ally Separation Danger (`ALLY_SEPARATION_DANGER_WEIGHT = 0.90`):** Living, non-`WITHDRAWN` same-team allies within $R_{\text{sep}}$ add $\max(0, \hat{\mathbf{d}}_k \cdot \hat{\mathbf{a}}) \times p \times 0.90$ (using deterministic lexicographical ID tie-break `{ x: entity.id < other.id ? 1 : -1, y: 0 }` if `dist === 0` so overlapping allies always separate in opposite directions).
@@ -486,7 +487,7 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
 ### 8.5 Sensors & Detection
 
 **Radius Checks (AoE):** Simple Euclidean distance check between entities on the 2D ground plane.
-*   **Stealth-Adjusted Sensor Range:** `effectiveRange = max(80, entity.stats.sensorRange - (target.stats.stealthValue * 3))`. Returns true if `dist(entity, target) <= effectiveRange`.
+*   **Stealth-Adjusted Sensor Range:** `effectiveRange = max(80, entity.stats.sensorRange - (target.stats.stealthValue * 3))`. Returns true if `dist(entity, target) <= effectiveRange`. Inside an EMP Jammer Zone, `sensorRange` is first multiplied by `0.6` (Section 8.17).
 *   **Melee Range:** `meleeRange = entity.radius + target.radius + 15`.
 
 **Initial Detection (No Omniscience):** Drones start a mission with `lastSeenPos = null` and begin in `PATROLLING`. They have no information about enemy coordinates until they achieve a Sensor Lock (`dist <= effectiveRange` AND clear LOS, or Terahertz bypass).
@@ -635,7 +636,7 @@ To prevent player-owned drones from becoming permanently blocked or hovering in 
 
 Every Liberation Strike builds its cover from a seeded **skeleton** (the lane structure) plus seeded **scatter** (filler cover). Symmetry, density, piece shapes, and prop types are all rolled per seed. The same seed always yields the same layout, so a contract replays identically and tests can pin exact geometry.
 
-1.  **Seed:** `arenaSeed = FNV-1a 32-bit hash of mission.id` (offset basis `2166136261`, prime `16777619`). All later draws come from one `mulberry32` stream seeded with `arenaSeed`, in this order: symmetry, density, box budget, skeleton, then skeleton and scatter pieces.
+1.  **Seed:** `arenaSeed = FNV-1a 32-bit hash of mission.id` (offset basis `2166136261`, prime `16777619`). All later draws come from one `mulberry32` stream seeded with `arenaSeed`, in this order: symmetry, density, box budget, skeleton, then skeleton and scatter pieces, then hazard zones (Section 8.17). Hazards draw last so adding them left every seed's cover unchanged.
 2.  **Symmetry Roll** (weights `MIRROR_X 0.4`, `ROTATIONAL 0.3`, `NONE 0.3`):
     *   **`MIRROR_X`:** Pieces are generated in the left half (`centerX < 400`) and reflected across the vertical midline: `x' = 800 - x - width`. Both flanks are equal.
     *   **`ROTATIONAL`:** Pieces are generated in the top half (`centerY < 400`, or `centerY = 400` with `centerX < 400`) and rotated 180° about the arena center: `x' = 800 - x - width`, `y' = 800 - y - height`. Player and enemy sides are equal, and the flanks differ.
@@ -666,3 +667,28 @@ Every Liberation Strike builds its cover from a seeded **skeleton** (the lane st
     *   **Spawn-to-Center Pathing:** On a `10`-unit grid (`PATH_GRID_CELL = 10`), a cell center is walkable when it lies at least `MAX_ENTITY_RADIUS` from every box and from the arena edges. A 4-connected flood fill from `(400, 400)` must reach every probe `{160, 400, 640} × {90, 720}`.
 8.  **Prop Heights (`zHeight`):** `SERVER_RACK = 64`, `ZENITH_PYLON = 72`, `RUINED_PILLAR = 58`, `INDUSTRIAL_CRATE = 44`, `BARRIER_FENCE = 40`, `WRECKED_VEHICLE = 36`. All exceed the `25`-unit player hover height, so every prop blocks movement and LOS.
 9.  **Visual Footprint Parity:** The compound beveled Three.js props (pylon emitter strips, stacked crate modules, broken pillar tops, vehicle chassis and cabin, server rack LED rows, fence posts and rails) are built only inside each box's AABB footprint and below its `zHeight`, so rendered cover always matches physical cover. The barrier fence renders as a solid panel between posts, because it blocks LOS.
+
+### 8.17 Environmental Hazard Zones (Jammer Zones & Gravity Wells)
+
+Hazard zones are circular floor areas rolled with the layout (Section 8.16). They never block movement or LOS. They change what a unit can do while its center stands inside, which gives Gambits and hardware real terrain to play around.
+
+1.  **Data Shape:** `ArenaHazardZone = { id, kind, center: {x, y}, radius }` with `kind ∈ { EMP_JAMMER, GRAVITY_WELL }`. `ArenaLayout.hazards` holds every zone.
+2.  **Membership:** A unit is inside a zone when `dist(entity.position, zone.center) <= zone.radius`. The engine records the kinds a unit stands in as `entity.activeHazards` at the start of every tick, before energy, Gambits, and steering read it. Zones never overlap (rule 6), so effects never stack.
+3.  **EMP Jammer Zone (`EMP_JAMMER`):** Static interference that starves reactors and blinds sensors.
+    *   **Energy Regen:** A player drone inside regenerates at `energyRegen * JAMMER_ENERGY_REGEN_MULT` (`0.5`). Drain and the post-reboot surge multiplier apply unchanged (Section 4.3). Enemies have no energy pool, so only drones feel this part.
+    *   **Sensor Range:** Any unit inside sees with `jammedSensorRange = sensorRange * JAMMER_SENSOR_RANGE_MULT` (`0.6`). This replaces `sensorRange` in the stealth-adjusted lock (Section 8.5, `effectiveRange = max(80, jammedSensorRange - stealthValue * 3)`), in the `trig_incoming_fire` scan, and in the radar overlay ring. A Terahertz Array still sees through cover but not further.
+    *   **Radius:** `[60, 85]`.
+4.  **Gravity Well (`GRAVITY_WELL`):** A viscous field that drags anything flying through it.
+    *   **Speed Cap:** A unit inside has its speed cap (Section 4.1, `resolveEntitySpeedCap`) multiplied by `GRAVITY_WELL_SPEED_MULT` (`0.6`), a 40% cut. The cut applies after Flee and Gambit multipliers, so a `1.50x` Piercing Dash becomes `0.90x` inside. Because the cap clamps velocity, a fast unit entering the well slows on the next tick. The cap stays above `MIN_STRIKE_SPEED = 0.4`, so a unit inside can still strike. The enemy hit-recoil overspeed window (Section 8.6) is unchanged.
+    *   **Steering Avoidance:** In Context Steering (Section 8.4) each unit outside a well casts slot $k$ against the well circle. A hit at distance $d_{\text{hit}} \le L_{\text{look}}$ adds $D_{\text{well}}[k] = (1 - d_{\text{hit}} / L_{\text{look}})^2 \times 0.35$ (`GRAVITY_WELL_DANGER_WEIGHT = 0.35`), merged by `max` with the other danger sources. The weight is soft on purpose. With $S = I(1 - D) - D$, a slot still scores above zero while $I > D / (1 - D) \approx 0.54$, so units bend around a well when a side lane is open, yet still dive straight in when their target sits inside it. A unit already inside gets no well danger, so it is never trapped.
+    *   **Radius:** `[55, 80]`.
+5.  **Seeded Roll** (drawn after all cover, from the same `mulberry32` stream):
+    *   **Zone Budget:** uniform integer in `[2, 4]` (`HAZARD_ZONE_BUDGET`). Twins count toward it, and a zone whose twin would overshoot the budget is skipped.
+    *   **Per Attempt:** kind (`EMP_JAMMER 0.5`, `GRAVITY_WELL 0.5`), radius from the kind's range, then a uniform center inside the hazard bounds (rule 6) restricted to the source half of the symmetry mode (Section 8.16). The twin is the center reflected (`x' = 800 - x`) or rotated (`x' = 800 - x`, `y' = 800 - y`) with the same kind and radius. Under `NONE` there is no twin.
+    *   Generation stops at the budget or after `MAX_HAZARD_ATTEMPTS = 40` attempts. Ids are `hazard-<index>`.
+6.  **Hazard Validity Rules** (checked against every accepted zone, cover included):
+    *   **Inside the Field:** The whole circle lies in `x ∈ [52, 748]` and `y ∈ [150, 650]`, so spawn bands stay hazard-free and no zone hugs a side wall.
+    *   **Open Floor:** The center keeps at least `MAX_ENTITY_RADIUS` (`25`) from every cover box, so a zone never sits under solid cover.
+    *   **Zone Gap:** Two zones keep `dist(centers) >= radiusA + radiusB + MIN_OBSTACLE_GAP` (`52`). A twin pair that would overlap across the symmetry axis is rejected.
+    *   **Hazard-Free Route:** The Section 8.16 flood fill runs again with every grid cell whose center lies within `zone.radius + MAX_ENTITY_RADIUS` of a zone center marked unwalkable. Every spawn probe must still reach `(400, 400)`. So the arena center is never inside a hazard, and every spawn always has a clean route to it. Hazards cost time, never access.
+

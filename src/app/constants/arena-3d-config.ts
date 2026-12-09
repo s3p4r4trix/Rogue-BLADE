@@ -23,6 +23,26 @@ export const ARENA_3D_CONFIG = {
     MAX_DEVICE_PIXEL_RATIO: 2
   },
 
+  /**
+   * Floor decals for hazard zones (core_mechanics.md Section 8.17). Each zone is a translucent disc
+   * with a bright rim at its exact physics radius, so the edge the player sees is the edge that
+   * counts. Animation is presentation-only and freezes with the simulation clock.
+   */
+  HAZARDS: {
+    FLOOR_HEIGHT: 0.3,
+    RIM_WIDTH: 2.5,
+    DISC_OPACITY: 0.13,
+    RIM_OPACITY: 0.75,
+    COLOR_HEX: { EMP_JAMMER: 0xe879f9, GRAVITY_WELL: 0x6366f1 },
+    /** Jammer static: thin inner rings whose opacity flickers at this rate (Hz). */
+    JAMMER_STATIC_RINGS: 3,
+    JAMMER_FLICKER_HZ: 7,
+    /** Gravity well: rings that shrink from the rim to the core, one full cycle per period. */
+    WELL_INFLOW_RINGS: 3,
+    WELL_INFLOW_PERIOD_SECONDS: 2.4,
+    INNER_RING_OPACITY: 0.4
+  },
+
   /** Compound beveled cover props for procedural arena layouts (core_mechanics.md Section 8.16). */
   PROPS: {
     BEVEL_SIZE: 2.5,

@@ -94,6 +94,8 @@ describe('CombatEngineService Integration', () => {
       setOverdriveStartSeconds: vi.fn(),
       setEntities: vi.fn(),
       setObstacles: vi.fn(),
+      setHazards: vi.fn(),
+      hazards: vi.fn(() => []),
       setProjectiles: vi.fn(),
       setPulses: vi.fn(),
       combatEvents: vi.fn(() => []),
@@ -532,7 +534,7 @@ describe('CombatEngineService Integration', () => {
       potentialLoot: { polymerMin: 10, polymerMax: 10, scrapMin: 10, scrapMax: 10, creditsBonus: 10 }
     };
 
-    service.initializeEncounter([veteran], mission, 0, []);
+    service.initializeEncounter([veteran], mission, 0, { obstacles: [], hazards: [] });
 
     const initialized: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
     const player = initialized.find((e) => e.id === 'p1')!;

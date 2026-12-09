@@ -3,6 +3,7 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import {
   AABB,
+  ArenaHazardZone,
   CombatEntity,
   CombatEvent,
   CombatEventPayload,
@@ -16,6 +17,7 @@ const MAX_COMBAT_EVENTS = 48;
 const initialState: CombatState = {
   entities: [],
   obstacles: [],
+  hazards: [],
   projectiles: [],
   pulses: [],
   combatEvents: [],
@@ -121,6 +123,11 @@ export const CombatStore = signalStore(
     /** Replaces the entire entities list. */
     setEntities(entities: CombatEntity[]): void {
       patchState(store, { entities });
+    },
+
+    /** Sets the arena hazard zones (core_mechanics.md Section 8.17). */
+    setHazards(hazards: ArenaHazardZone[]): void {
+      patchState(store, { hazards });
     },
 
     /** Sets the arena obstacles. */

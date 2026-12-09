@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ARENA_DENSITY_LABELS, ARENA_TEMPLATE_LABELS } from '../constants/arena-layout-config';
+import { describeHazardCounts } from '../utils/arena-hazard.utils';
 import { DEFAULT_SHURIKEN } from '../data/hardware-inventory.data';
 import { CombatEntity } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
@@ -408,10 +409,14 @@ describe('CombatArenaComponent (Hit-Stop, Pause & Glancing Blow Lifecycle)', () 
     fixture.detectChanges();
 
     expect(initializeSpy).toHaveBeenCalledTimes(1);
-    expect(initializeSpy.mock.calls[0][3]).toEqual(expectedLayout.obstacles);
+    expect(initializeSpy.mock.calls[0][3]).toEqual(expectedLayout);
     const label = fixture.nativeElement.querySelector('[data-testid="arena-layout-label"]') as HTMLElement;
     expect(label.textContent?.trim()).toBe(
-      `· ${ARENA_TEMPLATE_LABELS[expectedLayout.templateId]} layout, ${ARENA_DENSITY_LABELS[expectedLayout.density]}`
+      `· ${[
+        `${ARENA_TEMPLATE_LABELS[expectedLayout.templateId]} layout`,
+        ARENA_DENSITY_LABELS[expectedLayout.density],
+        ...describeHazardCounts(expectedLayout.hazards)
+      ].join(', ')}`
     );
 
     // Dev re-roll restarts the encounter on a different, still valid seeded layout.
@@ -421,7 +426,7 @@ describe('CombatArenaComponent (Hit-Stop, Pause & Glancing Blow Lifecycle)', () 
     fixture.detectChanges();
     const rerolledSeed = Math.floor(0.123456 * 2 ** 32) >>> 0;
     expect(initializeSpy).toHaveBeenCalledTimes(2);
-    expect(initializeSpy.mock.calls[1][3]).toEqual(generateArenaLayout(rerolledSeed).obstacles);
+    expect(initializeSpy.mock.calls[1][3]).toEqual(generateArenaLayout(rerolledSeed));
     expect(rerollButton.title).toBe(`Dev only. Seed ${rerolledSeed}`);
   });
 });
