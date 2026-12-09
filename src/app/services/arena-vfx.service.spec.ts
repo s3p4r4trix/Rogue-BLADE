@@ -1,3 +1,4 @@
+import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CombatEntity, CombatEvent } from '../models/combat-model';
@@ -59,7 +60,7 @@ describe('ArenaVfxService', () => {
     const rig = factory.createUnitRig(THREE, {
       entityType: 'PLAYER',
       formShape: 'shuriken',
-      hullTier: 1,
+      hullFinish: 'scrap',
       damageType: 'KINETIC',
       squadRole: 'MASTER',
       hasShieldCap: true,
@@ -154,7 +155,7 @@ describe('ArenaVfxService', () => {
     const rig = factory.createUnitRig(THREE, {
       entityType: 'PLAYER',
       formShape: 'shuriken',
-      hullTier: 1,
+      hullFinish: 'scrap',
       damageType: 'KINETIC',
       squadRole: 'SOLO',
       hasShieldCap: true,
@@ -228,6 +229,52 @@ describe('ArenaVfxService', () => {
    * Warden is zapping. It must appear on the event, stay unique per event (monotonic cursor), and
    * be disposed after its 0.15s lifetime so repeated lashes never leak WebGL geometry.
    */
+  /**
+   * WHY: The engine is the only non-modeled part that shows in the arena, through its exhaust.
+   * A Ghost (stealth) engine must leave a short, faint ribbon and a Screamer a long, bright one,
+   * otherwise the visual contradicts the stealth stat the player paid for.
+   */
+  it('shapes the ribbon by engine exhaust preset: baffled is short and faint, overdrive long and bright', () => {
+    const sampleTrail = (exhaust: 'baffled' | 'overdrive') => {
+      const vfx = new ArenaVfxService();
+      const factory = new UnitMeshFactoryService();
+      const group = new THREE.Group();
+      vfx.attach(THREE, group);
+      const visual = {
+        entityType: 'PLAYER' as const,
+        formShape: 'shuriken' as const,
+        damageType: 'SLASHING' as const,
+        hasShieldCap: false,
+        radius: 12,
+        baseColor: '#06b6d4',
+        exhaust
+      };
+      const rig = factory.createUnitRig(THREE, visual);
+      const rigs = new Map<string, UnitVisualRig>([['drone', rig]]);
+      for (let frame = 0; frame < 40; frame++) {
+        const drone = { ...makeEntity('drone', 100 + frame * 5, 400, 230, 0), visual };
+        factory.animateUnitRig(rig, drone, 0.016, frame * 0.016);
+        vfx.update([drone], rigs, [], 0.016, frame * 0.016);
+      }
+      const trail = group.children.find(
+        (child) => child instanceof THREE.Mesh && child.name === 'vfx-trail'
+      ) as THREE.Mesh;
+      const result = {
+        segments: trail.geometry.drawRange.count / 6,
+        opacity: (trail.material as THREE.MeshBasicMaterial).opacity
+      };
+      vfx.dispose();
+      rig.dispose();
+      return result;
+    };
+
+    const baffled = sampleTrail('baffled');
+    const overdrive = sampleTrail('overdrive');
+    expect(baffled.segments).toBe(ARENA_3D_CONFIG.VFX.EXHAUST_PROFILES.baffled.lengthPoints - 1);
+    expect(overdrive.segments).toBe(ARENA_3D_CONFIG.VFX.EXHAUST_PROFILES.overdrive.lengthPoints - 1);
+    expect(baffled.opacity).toBeLessThan(overdrive.opacity);
+  });
+
   it('spawns one Arc Lash bolt per event and disposes it after its lifetime', () => {
     const vfx = new ArenaVfxService();
     const group = new THREE.Group();

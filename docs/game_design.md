@@ -236,6 +236,18 @@ Zenith forces utilize advanced tactical protocols:
 # 9. Setting & Art Direction
 *   **Visual Style**: A stark contrast. The underground human resistance base is dirty.    
 *   **Readability (Visual Noise Reduction)**: Floating damage numbers are hidden.
+
+## 9.1 Drone Art Style & Visual Identity
+*   **Reference, not spec:** `docs/references/mockup-hardware-workshop.jpg` is AI concept art. It sets the mood (dark machined metal, bright beveled edges, small cold glow). Its five objects do not share one design language, so these rules win over the picture.
+*   **Silhouette first:** In the arena a drone is about 30 px tall on a phone. Each form must read by outline alone: Shuriken is a flat 4-point swept star, Disc a heavy round saucer with crescent rim blades, Dagger a single curved blade with grip and ring pommel, Sphere an armored orb with glowing seams, Ion-Edge a thin polished disc inside a plasma ring.
+*   **Restrained glow:** Faces stay dark gunmetal, edges carry the metal finish, and only small accent parts glow. A drone must never read as one emissive blob.
+*   **What changes the look (locked):**
+    *   **Form** picks the model.
+    *   **Hull** picks the edge metal finish, keyed per part (not per tier): Scrap-Metal rusty, Carbon-Composite matte dark, Durasteel polished steel, Neutronium-Cast near-black mirror.
+    *   **Blade** picks the glow color by damage type (Slashing sky blue, Kinetic amber, Energy red, EMP cyan). The plain starter edge does not glow, so any blade upgrade visibly lights up.
+    *   **Engine** shows only through its exhaust trail: Drifter plain, Hauler short and thick, Screamer long and bright, Ghost barely visible. The trail matches the engine's speed and stealth stats.
+    *   **Squad role** keeps its core color and ring. All other slots (cell, reactor, sensor, processor, shield generator, AI module) have no model change; shields already show as the shield dome.
+*   **Asset contract (procedural now, glTF later):** Models are procedural Three.js today. A future `.glb` chassis must follow the same contract so it can replace a procedural form without code changes elsewhere: +X is the nose, +Y is up, every vertex stays within 1.3x the unit visual radius (inside the role rings and shield dome), materials are named `face`, `edge`, `glow`, `grip`, the role core is a node named `core`, the rig anchors keep their `UnitVisualRig` names (`trailAnchor` for exhaust), and the whole rig stays within the triangle budget in `core_mechanics.md` §8.2.
     
 
 # 10. Monetization (Fair & Cosmetic)

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import { PART_VISUALS } from '../constants/arena-3d-config';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { CombatEntity, DamageType, EnemyArchetype, SquadRole, Vector2D } from '../models/combat-model';
 import { GambitRoutine } from '../models/gambit-model';
@@ -28,8 +29,14 @@ export function buildShurikenVisualProfile(
   return {
     entityType: 'PLAYER',
     formShape: shuriken.formDesign?.shape ?? 'shuriken',
-    hullTier: shuriken.hull?.tier ?? 1,
+    hullFinish: shuriken.hull
+      ? (PART_VISUALS.HULL_FINISH_BY_PART_ID[shuriken.hull.id] ?? PART_VISUALS.DEFAULT_HULL_FINISH)
+      : PART_VISUALS.DEFAULT_HULL_FINISH,
     damageType: shuriken.blade?.damageType ?? 'SLASHING',
+    bladeGlow: shuriken.blade ? !PART_VISUALS.NON_GLOWING_BLADE_IDS.includes(shuriken.blade.id) : false,
+    exhaust: shuriken.engine
+      ? (PART_VISUALS.EXHAUST_BY_ENGINE_ID[shuriken.engine.id] ?? PART_VISUALS.DEFAULT_EXHAUST)
+      : PART_VISUALS.DEFAULT_EXHAUST,
     squadRole: effectiveRole,
     hasShieldCap: (shuriken.shield?.shieldCapacity ?? 0) > 0,
     radius: 12,
