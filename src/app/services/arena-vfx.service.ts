@@ -37,6 +37,24 @@ interface ShieldShatterEffect {
   baseRadius: number;
 }
 
+interface CoverDebrisChunk {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  spinX: number;
+  spinZ: number;
+  halfSize: number;
+}
+
+interface CoverDebrisEffect {
+  group: THREE.Group;
+  bodyMaterial: THREE.MeshStandardMaterial;
+  chunks: CoverDebrisChunk[];
+  age: number;
+  duration: number;
+}
+
 interface SlashArcEffect {
   group: THREE.Group;
   outerMat: THREE.MeshBasicMaterial;
@@ -78,6 +96,7 @@ export class ArenaVfxService {
   private sparkColors: Float32Array | null = null;
   private readonly shatters: ShieldShatterEffect[] = [];
   private readonly slashArcs: SlashArcEffect[] = [];
+  private readonly coverDebris: CoverDebrisEffect[] = [];
   private readonly lightningBolts: LightningBoltEffect[] = [];
 
   private lastProcessedSeq = 0;
@@ -163,6 +182,7 @@ export class ArenaVfxService {
     this.slashArcs.length = 0;
 
     this.clearLightningBolts();
+    this.clearCoverDebris();
   }
 
   /**
@@ -212,6 +232,7 @@ export class ArenaVfxService {
       this.updateShieldShatters(dt);
       this.updateSlashArcs(dt);
       this.updateLightningBolts(dt);
+      this.updateCoverDebris(dt);
     }
 
     // Exponentially decay camera micro-screenshake
@@ -236,6 +257,7 @@ export class ArenaVfxService {
     activeShatters: number;
     activeSlashArcs: number;
     activeLightningBolts: number;
+    activeCoverDebris: number;
     activeTrails: number;
     shakeIntensity: number;
   } {
@@ -244,6 +266,7 @@ export class ArenaVfxService {
       activeShatters: this.shatters.length,
       activeSlashArcs: this.slashArcs.length,
       activeLightningBolts: this.lightningBolts.length,
+      activeCoverDebris: this.coverDebris.length,
       activeTrails: this.trails.size,
       shakeIntensity: this.shakeIntensity
     };
@@ -275,6 +298,7 @@ export class ArenaVfxService {
     this.slashArcs.length = 0;
 
     this.clearLightningBolts();
+    this.clearCoverDebris();
 
     if (this.sparkLines) {
       this.vfxGroup?.remove(this.sparkLines);
@@ -368,6 +392,24 @@ export class ArenaVfxService {
 
       case 'EMP_PULSE': {
         this.shakeIntensity = Math.max(this.shakeIntensity, vfx.SHAKE_EMP_IMPULSE);
+        break;
+      }
+
+      case 'COVER_DESTROYED': {
+        const paletteKey = event.propKind ?? 'DEFAULT';
+        const accentHex = ARENA_3D_CONFIG.PROPS.ACCENT_HEX[paletteKey];
+        this.spawnCoverDebris(event, ARENA_3D_CONFIG.PROPS.BODY_HEX[paletteKey], accentHex);
+        this.spawnSparkBurst(
+          event.x + event.width / 2 - half,
+          event.zHeight * 0.5,
+          event.y + event.height / 2 - half,
+          0,
+          0,
+          vfx.COVER_SPARK_COUNT,
+          accentHex,
+          1.5
+        );
+        this.shakeIntensity = Math.max(this.shakeIntensity, vfx.SHAKE_COVER_IMPULSE);
         break;
       }
 
@@ -715,6 +757,127 @@ export class ArenaVfxService {
 
     (this.sparkLines.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (this.sparkLines.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+  }
+
+  /**
+   * Shatters a broken cover box into tumbling debris (core_mechanics.md Section 8.16.10).
+   *
+   * WHY: The prop meshes vanish the same frame the box leaves the simulation, so the break needs a
+   * visible beat. Chunks start inside the box's own footprint and height and fly outward from its
+   * center under gravity, so the debris reads as that prop coming apart. Body color with a faint
+   * accent glow keeps dark props visible against the dark floor. Chunk count scales with footprint
+   * area. Presentation-only randomness: the simulation never reads it.
+   */
+  private spawnCoverDebris(
+    event: Extract<CombatEvent, { type: 'COVER_DESTROYED' }>,
+    bodyHex: number,
+    accentHex: number
+  ): void {
+    if (!this.THREE || !this.vfxGroup) return;
+    const THREE = this.THREE;
+    const vfx = ARENA_3D_CONFIG.VFX;
+    const half = ARENA_3D_CONFIG.WORLD_HALF_SIZE;
+    const randomBetween = (min: number, max: number): number => min + Math.random() * (max - min);
+
+    const centerX = event.x + event.width / 2 - half;
+    const centerZ = event.y + event.height / 2 - half;
+    const chunkCount = Math.round(
+      Math.min(
+        vfx.COVER_DEBRIS_MAX_CHUNKS,
+        Math.max(vfx.COVER_DEBRIS_MIN_CHUNKS, (event.width * event.height) / vfx.COVER_DEBRIS_AREA_PER_CHUNK)
+      )
+    );
+
+    const group = new THREE.Group();
+    const chunkGeometry = new THREE.BoxGeometry(1, 1, 1);
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+      color: bodyHex,
+      emissive: accentHex,
+      emissiveIntensity: vfx.COVER_DEBRIS_EMISSIVE_INTENSITY,
+      metalness: 0.5,
+      roughness: 0.5,
+      flatShading: true,
+      transparent: true,
+      opacity: 1
+    });
+
+    const chunks: CoverDebrisChunk[] = [];
+    for (let index = 0; index < chunkCount; index++) {
+      const size = randomBetween(vfx.COVER_DEBRIS_MIN_SIZE, vfx.COVER_DEBRIS_MAX_SIZE);
+      const mesh = new THREE.Mesh(chunkGeometry, bodyMaterial);
+      mesh.scale.set(size, size * randomBetween(0.6, 1.2), size * randomBetween(0.7, 1.3));
+      mesh.position.set(
+        event.x + Math.random() * event.width - half,
+        randomBetween(size / 2, Math.max(size / 2, event.zHeight - size / 2)),
+        event.y + Math.random() * event.height - half
+      );
+
+      const outwardX = mesh.position.x - centerX;
+      const outwardZ = mesh.position.z - centerZ;
+      const outwardLength = Math.hypot(outwardX, outwardZ);
+      const angle = outwardLength > 0.001 ? Math.atan2(outwardZ, outwardX) : Math.random() * Math.PI * 2;
+      const outwardSpeed = randomBetween(vfx.COVER_DEBRIS_OUTWARD_SPEED[0], vfx.COVER_DEBRIS_OUTWARD_SPEED[1]);
+
+      group.add(mesh);
+      chunks.push({
+        mesh,
+        vx: Math.cos(angle) * outwardSpeed,
+        vy: randomBetween(vfx.COVER_DEBRIS_UPWARD_SPEED[0], vfx.COVER_DEBRIS_UPWARD_SPEED[1]),
+        vz: Math.sin(angle) * outwardSpeed,
+        spinX: randomBetween(-vfx.COVER_DEBRIS_SPIN, vfx.COVER_DEBRIS_SPIN),
+        spinZ: randomBetween(-vfx.COVER_DEBRIS_SPIN, vfx.COVER_DEBRIS_SPIN),
+        halfSize: size / 2
+      });
+    }
+
+    this.vfxGroup.add(group);
+    this.coverDebris.push({ group, bodyMaterial, chunks, age: 0, duration: vfx.COVER_DEBRIS_DURATION });
+  }
+
+  /**
+   * Integrates debris under gravity with a damped floor bounce, then fades and disposes the effect.
+   */
+  private updateCoverDebris(dt: number): void {
+    const vfx = ARENA_3D_CONFIG.VFX;
+    for (let effectIndex = this.coverDebris.length - 1; effectIndex >= 0; effectIndex--) {
+      const effect = this.coverDebris[effectIndex];
+      effect.age += dt;
+      const progress = Math.min(1, effect.age / effect.duration);
+
+      if (progress >= 1) {
+        this.vfxGroup?.remove(effect.group);
+        disposeObject3D(effect.group);
+        this.coverDebris.splice(effectIndex, 1);
+        continue;
+      }
+
+      for (const chunk of effect.chunks) {
+        chunk.vy -= vfx.COVER_DEBRIS_GRAVITY * dt;
+        chunk.mesh.position.x += chunk.vx * dt;
+        chunk.mesh.position.y += chunk.vy * dt;
+        chunk.mesh.position.z += chunk.vz * dt;
+        if (chunk.mesh.position.y < chunk.halfSize) {
+          chunk.mesh.position.y = chunk.halfSize;
+          chunk.vy = Math.abs(chunk.vy) * vfx.COVER_DEBRIS_FLOOR_BOUNCE;
+          chunk.vx *= 0.6;
+          chunk.vz *= 0.6;
+        }
+        chunk.mesh.rotation.x += chunk.spinX * dt;
+        chunk.mesh.rotation.z += chunk.spinZ * dt;
+      }
+
+      const fadeStart = vfx.COVER_DEBRIS_FADE_START;
+      effect.bodyMaterial.opacity =
+        progress <= fadeStart ? 1 : 1 - (progress - fadeStart) / (1 - fadeStart);
+    }
+  }
+
+  private clearCoverDebris(): void {
+    for (const effect of this.coverDebris) {
+      this.vfxGroup?.remove(effect.group);
+      disposeObject3D(effect.group);
+    }
+    this.coverDebris.length = 0;
   }
 
   private updateShieldShatters(dt: number): void {
