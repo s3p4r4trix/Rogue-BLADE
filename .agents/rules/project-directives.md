@@ -34,9 +34,13 @@ The file `core_mechanics.md` is the living blueprint of the system.
 
 ### B. Angular & Styling
 *   **Signal-Based APIs**: Exclusively use `input()`, `output()`, `viewChild()`, `computed()`, and `effect()`. Avoid legacy decorators.
-*   **State Management**: Use RxJS `signalStore` for state management.
 *   **Tailwind CSS**: Use standard Tailwind utility classes; avoid custom CSS unless absolutely necessary for specific visual effects.
 *   **Templates/Styles**: Use inline templates and styles for components under 50 lines of code.
+
+## 3b. Pre-Review Gate
+*   **Self-interrogate before ready**: Run the `interrogate` skill on your own PR and fix verified findings before taking it out of draft. Reviews found real defects in 6 of 6 PRs on 2026-12-09 that the authors had missed.
+*   **Numbers need a protocol**: Any win-rate or survival figure written into docs states its setup (fights run to settlement, fresh-run state, run count, enemy mix from the mission generator) and its uncertainty.
+*   **Look before PR**: Visual or feel changes (arena layout, models, density) attach a multi-seed contact sheet to the first PR, not after a "looks boring" round trip.
 
 ## 4. Documentation & Communication
 *   **JSDoc**: Every method and complex logic block must have JSDoc comments explaining the **WHY**, not just the **WHAT**.
