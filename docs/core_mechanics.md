@@ -464,7 +464,7 @@ Actions override Base AI steering or grant defensive status effects upon activat
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | `act_hit_and_run` | Execute: Hit & Run | 8 | 1.5s | 2.5s | Pursues target at `1.25x` maxSpeed and enables extended post-hit whip-turn (`155u` / `0.65s`). |
 | `act_kinetic_ram` | Execute: Kinetic Ram | 30 | 1.8s | 4.0s | Charges directly at target at `1.35x` maxSpeed and enters `STRIKING` when in melee range. |
-| `act_piercing_dash` | Execute: Piercing Dash | 35 | 1.0s | 5.0s | Charges through target at `1.50x` maxSpeed without post-hit deflection, gaining `+100%` crit chance and `100%` flat armor ignore on the pass-through strike. |
+| `act_piercing_dash` | Execute: Piercing Dash | 35 | 1.0s | 5.0s | Charges through target at `1.50x` maxSpeed without post-hit deflection, gaining `+100%` crit chance and `100%` armor ignore on the pass-through strike. |
 | `act_flank_maneuver` | Execute: Flank Maneuver | 15 | 1.5s | 3.5s | Steers at `1.15x` maxSpeed to a point `100u` behind target's facing vector (clamped to arena). |
 | `act_take_cover` | Execute: Take Cover | 10 | 2.0s | 4.0s | Finds nearest AABB obstacle and moves at `1.10x` maxSpeed to an offset corner breaking target LOS; holds position (`desiredVelocity = {0, 0}`) once within `COVER_ARRIVAL_RADIUS = 12` to prevent overshoot oscillation. |
 | `act_evasive_orbit` | Execute: Evasive Orbit | 8 | 1.8s | 3.0s | Orbits target at `1.15x` maxSpeed and `~130u` radius with sinusoidal weave and grants `+0.25` evasion bonus (max `0.75`). |

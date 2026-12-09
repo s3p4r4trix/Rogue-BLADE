@@ -553,7 +553,7 @@ describe('ShurikenStatsService & DamageMath', () => {
 
   /**
    * WHY: Dagger chassis owns high-speed crit + 50% crit armor pierce, while Piercing Dash
-   * must pass cleanly through targets without bouncing, guarantee a crit, and ignore 100% flat armor.
+   * must pass cleanly through targets without bouncing, guarantee a crit, and ignore 100% of armor.
    */
   it('applies Dagger crit armor pierce and Piercing Dash pass-through', () => {
     const collisionResolver = TestBed.inject(CollisionResolverService);
