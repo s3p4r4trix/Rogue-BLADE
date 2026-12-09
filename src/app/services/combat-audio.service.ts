@@ -1,5 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { CombatEvent } from '../models/combat-model';
+import { playFilteredNoise, playSweep, playTone } from '../utils/procedural-synth';
+import { AudioContextService } from './audio-context.service';
 import { PlayerStore } from './player.store';
 
 export type CombatSfxId =
@@ -59,9 +61,8 @@ export function mapCombatEventToSfx(event: CombatEvent): CombatSfxId | null {
 @Injectable({ providedIn: 'root' })
 export class CombatAudioService {
   private readonly playerStore = inject(PlayerStore);
+  private readonly audioContexts = inject(AudioContextService);
 
-  private audioCtx: AudioContext | null = null;
-  private noiseBuffer: AudioBuffer | null = null;
   private lastProcessedSeq = 0;
   private readonly lastPlayedAtMs = new Map<CombatSfxId, number>();
 
@@ -69,10 +70,7 @@ export class CombatAudioService {
    * Unlocks or creates the WebAudio context on user interaction (satisfying browser autoplay policy).
    */
   public unlock(): void {
-    const ctx = this.ensureContext();
-    if (ctx && ctx.state === 'suspended') {
-      void ctx.resume().catch(() => undefined);
-    }
+    this.audioContexts.unlock();
   }
 
   /**
@@ -128,7 +126,7 @@ export class CombatAudioService {
     }
     this.lastPlayedAtMs.set(sfx, nowMs);
 
-    const ctx = this.ensureContext();
+    const ctx = this.audioContexts.context();
     if (!ctx) {
       return true;
     }
@@ -141,149 +139,52 @@ export class CombatAudioService {
     return true;
   }
 
-  private ensureContext(): AudioContext | null {
-    if (this.audioCtx) return this.audioCtx;
-    if (typeof window === 'undefined') return null;
-    const AudioCtor =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtor) return null;
-
-    try {
-      this.audioCtx = new AudioCtor();
-      return this.audioCtx;
-    } catch {
-      return null;
-    }
-  }
-
-  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
-    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
-      return this.noiseBuffer;
-    }
-    const length = Math.floor(ctx.sampleRate * 0.35);
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-    this.noiseBuffer = buffer;
-    return buffer;
-  }
-
   private synthesize(ctx: AudioContext, sfx: CombatSfxId, masterGain: number): void {
     const t = ctx.currentTime;
 
     switch (sfx) {
       case 'slash': {
-        this.playSweep(ctx, 'sawtooth', 1950, 420, 0.085, masterGain * 0.65, t);
-        this.playFilteredNoise(ctx, 2600, 0.075, masterGain * 0.55, t);
+        playSweep(ctx, ctx.destination, 'sawtooth', 1950, 420, 0.085, masterGain * 0.65, t);
+        playFilteredNoise(ctx, ctx.destination, this.audioContexts.noise(ctx), 2600, 0.075, masterGain * 0.55, t);
         break;
       }
 
       case 'kineticThud': {
-        this.playSweep(ctx, 'sine', 165, 38, 0.14, masterGain * 1.15, t);
-        this.playSweep(ctx, 'triangle', 320, 75, 0.07, masterGain * 0.65, t);
+        playSweep(ctx, ctx.destination, 'sine', 165, 38, 0.14, masterGain * 1.15, t);
+        playSweep(ctx, ctx.destination, 'triangle', 320, 75, 0.07, masterGain * 0.65, t);
         break;
       }
 
       case 'laserShot': {
-        this.playSweep(ctx, 'square', 1120, 290, 0.085, masterGain * 0.42, t);
+        playSweep(ctx, ctx.destination, 'square', 1120, 290, 0.085, masterGain * 0.42, t);
         break;
       }
 
       case 'shieldDeflect': {
-        this.playTone(ctx, 'sine', 980, 0.11, masterGain * 0.55, t);
-        this.playTone(ctx, 'triangle', 1470, 0.09, masterGain * 0.35, t + 0.01);
+        playTone(ctx, ctx.destination, 'sine', 980, 0.11, masterGain * 0.55, t);
+        playTone(ctx, ctx.destination, 'triangle', 1470, 0.09, masterGain * 0.35, t + 0.01);
         break;
       }
 
       case 'shieldBreak': {
-        this.playSweep(ctx, 'sawtooth', 1500, 210, 0.24, masterGain * 0.75, t);
-        this.playFilteredNoise(ctx, 1800, 0.22, masterGain * 0.7, t);
+        playSweep(ctx, ctx.destination, 'sawtooth', 1500, 210, 0.24, masterGain * 0.75, t);
+        playFilteredNoise(ctx, ctx.destination, this.audioContexts.noise(ctx), 1800, 0.22, masterGain * 0.7, t);
         break;
       }
 
       case 'empPulse': {
-        this.playSweep(ctx, 'sine', 120, 28, 0.32, masterGain * 1.2, t);
-        this.playSweep(ctx, 'sawtooth', 940, 110, 0.28, masterGain * 0.45, t);
+        playSweep(ctx, ctx.destination, 'sine', 120, 28, 0.32, masterGain * 1.2, t);
+        playSweep(ctx, ctx.destination, 'sawtooth', 940, 110, 0.28, masterGain * 0.45, t);
         break;
       }
 
       case 'waveClear': {
         const notes = [523.25, 659.25, 783.99];
         notes.forEach((freq, idx) => {
-          this.playTone(ctx, 'triangle', freq, 0.14, masterGain * 0.7, t + idx * 0.08);
+          playTone(ctx, ctx.destination, 'triangle', freq, 0.14, masterGain * 0.7, t + idx * 0.08);
         });
         break;
       }
     }
-  }
-
-  private playTone(
-    ctx: AudioContext,
-    type: OscillatorType,
-    freq: number,
-    duration: number,
-    volume: number,
-    startTime: number
-  ): void {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, startTime);
-    gain.gain.setValueAtTime(Math.max(0.0001, volume), startTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(startTime);
-    osc.stop(startTime + duration + 0.01);
-  }
-
-  private playSweep(
-    ctx: AudioContext,
-    type: OscillatorType,
-    startFreq: number,
-    endFreq: number,
-    duration: number,
-    volume: number,
-    startTime: number
-  ): void {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(startFreq, startTime);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), startTime + duration);
-    gain.gain.setValueAtTime(Math.max(0.0001, volume), startTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(startTime);
-    osc.stop(startTime + duration + 0.01);
-  }
-
-  private playFilteredNoise(
-    ctx: AudioContext,
-    centerFreq: number,
-    duration: number,
-    volume: number,
-    startTime: number
-  ): void {
-    const source = ctx.createBufferSource();
-    source.buffer = this.getNoiseBuffer(ctx);
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(centerFreq, startTime);
-    filter.Q.setValueAtTime(1.8, startTime);
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(Math.max(0.0001, volume), startTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    source.start(startTime);
-    source.stop(startTime + duration + 0.01);
   }
 }
