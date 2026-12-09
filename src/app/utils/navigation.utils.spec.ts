@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { COMBAT_CONFIG } from '../constants/combat-config';
-import { AABB, Vector2D } from '../models/combat-model';
-import { resolveCircleObstacles, sweepCircleAgainstObstacles } from './navigation.utils';
+import { AABB, CombatEntity, Vector2D } from '../models/combat-model';
+import {
+  getEntityHandedness,
+  getHeadingClearance,
+  resolveCircleObstacles,
+  resolveCorneredBreakout,
+  sweepCircleAgainstObstacles
+} from './navigation.utils';
 
 /** Thin 60-unit monolith matching the arena's `wall-1` footprint. */
 const THIN_WALL: AABB = { id: 'wall-1', x: 300, y: 300, width: 200, height: 60, zHeight: 50 };
@@ -300,6 +306,237 @@ describe('resolveCircleObstacles (swept + discrete resolution)', () => {
     }
 
     expect(violations).toBe(0);
+  });
+});
+
+describe('resolveCircleObstacles arena border response (Sec 8.4)', () => {
+  const ARENA_SIZE = COMBAT_CONFIG.ARENA_SIZE;
+
+  /**
+   * WHY: Regression for the corner-trap bug. The border clamp used to fix only the position, so a
+   * hostile shoved into a corner kept its full into-wall velocity. A slow EMP Warden (about 53 u/s²
+   * effective acceleration) then needed seconds to cancel a 150 u/s phantom push and stayed glued
+   * to the corner. The border must damp the outward component exactly like cover does.
+   */
+  it('damps the outward velocity on both axes when a unit is clamped into an arena corner', () => {
+    const resolved = resolveCircleObstacles(
+      { x: -5, y: -8 },
+      { x: -150, y: -60 },
+      DRONE_RADIUS,
+      0,
+      [],
+      { x: DRONE_RADIUS + 1, y: DRONE_RADIUS + 1 }
+    );
+
+    expect(resolved.position).toEqual({ x: DRONE_RADIUS, y: DRONE_RADIUS });
+    expect(resolved.velocity.x).toBeCloseTo(150 * BOUNCE_DAMPING, 6);
+    expect(resolved.velocity.y).toBeCloseTo(60 * BOUNCE_DAMPING, 6);
+  });
+
+  /**
+   * WHY: Wall-sliding must survive. Only the component into the edge is a wall impact; the
+   * component along the edge is what lets a pinned unit slide out of the corner.
+   */
+  it('keeps the tangential component when a unit slides along the far edge', () => {
+    const resolved = resolveCircleObstacles(
+      { x: ARENA_SIZE + 4, y: 400 },
+      { x: 90, y: -120 },
+      DRONE_RADIUS,
+      0,
+      [],
+      { x: ARENA_SIZE - DRONE_RADIUS, y: 404 }
+    );
+
+    expect(resolved.position.x).toBe(ARENA_SIZE - DRONE_RADIUS);
+    expect(resolved.velocity.x).toBeCloseTo(-90 * BOUNCE_DAMPING, 6);
+    expect(resolved.velocity.y).toBe(-120);
+  });
+
+  /**
+   * WHY: A unit resting on the edge that already moves inward must not be bounced again, or it
+   * would be flipped back toward the wall on the very tick it tries to leave.
+   */
+  it('leaves inward velocity untouched for a unit resting on the edge', () => {
+    const resolved = resolveCircleObstacles(
+      { x: DRONE_RADIUS, y: DRONE_RADIUS },
+      { x: 40, y: 0 },
+      DRONE_RADIUS,
+      0,
+      []
+    );
+
+    expect(resolved.velocity).toEqual({ x: 40, y: 0 });
+  });
+});
+
+describe('getHeadingClearance (Sec 8.15.4)', () => {
+  const ARENA_SIZE = COMBAT_CONFIG.ARENA_SIZE;
+  const TALL_BOX: AABB = { id: 'box', x: 300, y: 380, width: 40, height: 40, zHeight: 60 };
+
+  /**
+   * WHY: Clearance is free travel for the whole body, so the arena edge must be inset by the radius.
+   * Otherwise a unit would think it has room it can never use and never trigger the breakout.
+   */
+  it('measures the distance to the radius-inset arena edge', () => {
+    expect(getHeadingClearance({ x: 100, y: 400 }, { x: -1, y: 0 }, 15, 0, [])).toBeCloseTo(85, 6);
+    expect(getHeadingClearance({ x: 100, y: 400 }, { x: 0, y: 1 }, 15, 0, [])).toBeCloseTo(
+      ARENA_SIZE - 15 - 400,
+      6
+    );
+  });
+
+  /**
+   * WHY: A unit already pressed into the edge has zero room toward it. This is the exact pinned
+   * state the bug produced, so it must read as 0, not as a negative or infinite value.
+   */
+  it('returns 0 toward an edge the unit already touches, and for a center outside the inset arena', () => {
+    expect(getHeadingClearance({ x: 15, y: 15 }, { x: -Math.SQRT1_2, y: -Math.SQRT1_2 }, 15, 0, [])).toBe(0);
+    expect(getHeadingClearance({ x: 3, y: 400 }, { x: 1, y: 0 }, 15, 0, [])).toBe(0);
+  });
+
+  /**
+   * WHY: Concave cover pockets trap units just like arena corners, so blocking cover must count,
+   * expanded by the radius so the clearance stops where the circle touches the face.
+   */
+  it('stops at cover expanded by the radius', () => {
+    expect(getHeadingClearance({ x: 200, y: 400 }, { x: 1, y: 0 }, 10, 0, [TALL_BOX])).toBeCloseTo(90, 6);
+  });
+
+  /**
+   * WHY: Units hovering above low props fly over them (Sec 8.4 height rule), so such props must
+   * not shrink the clearance or a hovering unit would break out of open space for no reason.
+   */
+  it('ignores cover lower than the unit elevation', () => {
+    const lowBox: AABB = { ...TALL_BOX, zHeight: 20 };
+    expect(getHeadingClearance({ x: 200, y: 400 }, { x: 1, y: 0 }, 10, 25, [lowBox])).toBeCloseTo(
+      ARENA_SIZE - 10 - 200,
+      6
+    );
+  });
+
+  /**
+   * WHY: A center inside expanded cover (spawn overlap before depenetration) has no free travel.
+   */
+  it('returns 0 when the center is inside expanded cover', () => {
+    expect(getHeadingClearance({ x: 295, y: 400 }, { x: -1, y: 0 }, 10, 0, [TALL_BOX])).toBe(0);
+  });
+});
+
+describe('resolveCorneredBreakout (Sec 8.15.4)', () => {
+  const COMMIT_SECONDS = COMBAT_CONFIG.PHYSICS.CORNERED_BREAKOUT_COMMIT_SECONDS;
+
+  const createHostile = (overrides: Partial<CombatEntity> = {}): CombatEntity =>
+    ({
+      id: 'hostile-a',
+      name: 'Hostile',
+      type: 'ENEMY',
+      position: { x: 400, y: 400 },
+      z: 0,
+      velocity: { x: 0, y: 0 },
+      rotation: 0,
+      radius: 15,
+      state: 'SHOOTING',
+      stats: { maxSpeed: 160 },
+      ...overrides
+    }) as unknown as CombatEntity;
+
+  /**
+   * WHY: The breakout must be invisible in open space. Archetype movement (Sec 8.10) stays the
+   * authority whenever its heading has room, so tuned kite and strafe patterns do not change and
+   * no commitment is started.
+   */
+  it('returns the archetype heading unchanged and uncommitted when it has clearance', () => {
+    const desired = { x: -100, y: 30 };
+    const result = resolveCorneredBreakout(createHostile(), desired, { x: 500, y: 400 }, [], 5);
+
+    expect(result.desiredVelocity).toBe(desired);
+    expect(result.corneredBreakoutUntil).toBeUndefined();
+    expect(result.corneredBreakoutSign).toBeUndefined();
+  });
+
+  /**
+   * WHY: A zero heading (station-keeping) has no direction to correct. Normalizing it would
+   * produce NaN and poison the steering pipeline.
+   */
+  it('passes a zero heading through without NaN', () => {
+    const hostile = createHostile({ position: { x: 15, y: 15 } });
+    const result = resolveCorneredBreakout(hostile, { x: 0, y: 0 }, { x: 100, y: 100 }, [], 0);
+
+    expect(result.desiredVelocity).toEqual({ x: 0, y: 0 });
+  });
+
+  /**
+   * WHY: The Phalanx solo back-off is purely radial. Pushed into a corner by a drone on the
+   * diagonal, it aimed straight into both walls and stayed pinned forever. The breakout must swap
+   * the heading for a strafe tangent at the archetype speed and commit to it.
+   */
+  it('swaps a heading into an arena corner for a committed strafe tangent at the same speed', () => {
+    const hostile = createHostile({ position: { x: 15, y: 15 } });
+    const desired = { x: -112 * Math.SQRT1_2, y: -112 * Math.SQRT1_2 };
+
+    const result = resolveCorneredBreakout(hostile, desired, { x: 110, y: 110 }, [], 7);
+
+    const { x, y } = result.desiredVelocity;
+    expect(Math.hypot(x, y)).toBeCloseTo(112, 6);
+    expect(Math.abs(x * Math.SQRT1_2 + y * Math.SQRT1_2)).toBeLessThan(1e-9);
+    expect(result.corneredBreakoutUntil).toBeCloseTo(7 + COMMIT_SECONDS, 9);
+    // Both lanes graze a wall at the exact corner, so the tie breaks by handedness.
+    expect(result.corneredBreakoutSign).toBe(getEntityHandedness('hostile-a'));
+  });
+
+  /**
+   * WHY: Along a single wall, the tangent with more room leads out. With the drone to the right
+   * of a hostile near the top-left corner, sliding down the left wall has far more room than
+   * sliding up into the corner.
+   */
+  it('picks the tangent with more clearance along a wall', () => {
+    const hostile = createHostile({ position: { x: 15, y: 60 } });
+    const result = resolveCorneredBreakout(hostile, { x: -120, y: 0 }, { x: 150, y: 60 }, [], 0);
+
+    expect(result.desiredVelocity.x).toBeCloseTo(0, 9);
+    expect(result.desiredVelocity.y).toBeCloseTo(120, 9);
+    expect(result.corneredBreakoutSign).toBe(1);
+  });
+
+  /**
+   * WHY: Regression for chatter. After one tick of sliding, the archetype heading regained
+   * clearance and the hostile aimed back into the corner, jittering in place for the whole fight.
+   * While committed, the side must hold even when the archetype heading has room again, and the
+   * tangent must follow the current target direction.
+   */
+  it('holds the committed side until the window ends, then hands control back', () => {
+    const hostile = createHostile({
+      position: { x: 300, y: 400 },
+      corneredBreakoutUntil: 10,
+      corneredBreakoutSign: -1
+    });
+    const openHeading = { x: -90, y: 0 };
+
+    const committed = resolveCorneredBreakout(hostile, openHeading, { x: 500, y: 400 }, [], 9.5);
+    expect(committed.desiredVelocity.x).toBeCloseTo(0, 9);
+    expect(committed.desiredVelocity.y).toBeCloseTo(-90, 9);
+    expect(committed.corneredBreakoutUntil).toBe(10);
+
+    const released = resolveCorneredBreakout(hostile, openHeading, { x: 500, y: 400 }, [], 10);
+    expect(released.desiredVelocity).toBe(openHeading);
+    expect(released.corneredBreakoutUntil).toBeUndefined();
+  });
+
+  /**
+   * WHY: Concave cover pockets (L-walls, crate clusters from Sec 8.16) trap units the same way as
+   * arena corners. A back-off heading into the inner corner of an L must also break out.
+   */
+  it('breaks out of a concave L-wall pocket', () => {
+    const armA: AABB = { id: 'a', x: 300, y: 300, width: 120, height: 40, zHeight: 44 };
+    const armB: AABB = { id: 'b', x: 300, y: 340, width: 40, height: 100, zHeight: 44 };
+    const hostile = createHostile({ position: { x: 360, y: 360 } });
+    const desired = { x: -100 * Math.SQRT1_2, y: -100 * Math.SQRT1_2 };
+
+    const result = resolveCorneredBreakout(hostile, desired, { x: 460, y: 460 }, [armA, armB], 0);
+
+    expect(result.desiredVelocity).not.toEqual(desired);
+    expect(Math.hypot(result.desiredVelocity.x, result.desiredVelocity.y)).toBeCloseTo(100, 6);
+    expect(result.corneredBreakoutSign).toBeDefined();
   });
 });
 
