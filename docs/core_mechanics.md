@@ -57,7 +57,7 @@ Unlisted `maxHpBonus` and `armorBonus` are `0`.
 
 ### B. Hull Materials
 
-*   **Scrap-Metal (Tier I):** hp: 130, armorValue: 2, weight: 25
+*   **Scrap-Metal (Tier I):** hp: 80, armorValue: 2, weight: 25
 *   **Carbon-Composite (Tier I):** hp: 100, armorValue: 5, weight: 15
 *   **Durasteel (Tier II):** hp: 300, armorValue: 25, weight: 60
 *   **Neutronium-Cast (Tier III):** hp: 1500, armorValue: 150, weight: 300
@@ -131,6 +131,8 @@ Every Shuriken is assigned a `SquadRole`: `SOLO`, `MASTER`, or `SLAVE`. These en
 
 **Rule:** Within a slot, no part may be *dominated*. Part B dominates part A when, on the same build, B is at least as good as A on every stat the Workshop previews (Section 1 plus acceleration and crit multiplier) and strictly better on one, and B also keeps every trait A has (damage type, unlocked triggers and actions, LOS bypass, EMP hardening, armor class, chassis armor penetration). A dominated part is a trap: no build wants it. `part-balance.spec.ts` enforces this rule against the live catalog.
 
+**Exception (starter baseline):** `Scrap-Metal` is the deliberate worst hull, the junk the player starts with and replaces. It is the only part allowed to be dominated; the spec lists it by ID in `INTENDED_BASELINE_PART_IDS`.
+
 Each part's reason to exist:
 
 | Slot | Part | Advantage |
@@ -139,7 +141,7 @@ Each part's reason to exist:
 | Engine | Hauler | Only engine that adds hull (+60 HP, +6 armor); heaviest engine for Kinetic momentum |
 | Engine | Screamer | Highest speed, acceleration, evasion |
 | Engine | Ghost | Highest stealth |
-| Hull | Scrap-Metal | Most HP in Tier I; heavy for Kinetic momentum |
+| Hull | Scrap-Metal | None by design: starter baseline, worst hull overall |
 | Hull | Carbon-Composite | Lightest hull, most Tier I armor |
 | Hull | Durasteel | Tier II armor and shields at moderate weight |
 | Hull | Neutronium-Cast | Maximum HP, armor, shields |

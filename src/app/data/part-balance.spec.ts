@@ -18,6 +18,12 @@ interface PartProfile {
   readonly traits: ReadonlySet<string>;
 }
 
+/**
+ * Starter junk that is meant to be the worst option in its slot, so upgrading feels like progress
+ * (core_mechanics.md Sec 2.I exception). Keep this list short: every entry is a part no build wants.
+ */
+const INTENDED_BASELINE_PART_IDS: ReadonlySet<string> = new Set(['hull-scrap']);
+
 const statsService = new ShurikenStatsService();
 const baseline: Shuriken = { ...DEFAULT_SHURIKEN, id: 'balance-probe', name: 'Balance Probe' };
 
@@ -96,6 +102,7 @@ function dominates(rival: PartProfile, part: PartProfile): boolean {
 function findDominatedParts(profiles: readonly PartProfile[]): string[] {
   const findings: string[] = [];
   for (const part of profiles) {
+    if (INTENDED_BASELINE_PART_IDS.has(part.id)) continue;
     for (const rival of profiles) {
       if (rival.id !== part.id && dominates(rival, part)) findings.push(`${part.id} is dominated by ${rival.id}`);
     }
@@ -149,6 +156,19 @@ describe('Part balance: no dominated parts (core_mechanics.md Sec 2.I)', () => {
     const abacus = HARDWARE_INVENTORY.processors.find((processor) => processor.id === 'proc-abacus')!;
     const statClone = { ...abacus, id: 'proc-abacus-clone', empHardened: false, weight: 0 };
     expect(findDominatedParts([profileInSlot('processor', abacus), profileInSlot('processor', statClone)])).toEqual([]);
+  });
+
+  /**
+   * WHY: The baseline exemption must stay honest. If Scrap-Metal ever stops being dominated,
+   * it is no longer the junk starter hull and should leave the exemption list instead of
+   * silently hiding a future trap part under its ID.
+   */
+  it('keeps every exempt baseline part actually dominated', () => {
+    for (const baselineId of INTENDED_BASELINE_PART_IDS) {
+      const slotProfiles = Object.values(SLOT_PROFILES).find((profiles) => profiles.some((profile) => profile.id === baselineId))!;
+      const baselinePart = slotProfiles.find((profile) => profile.id === baselineId)!;
+      expect(slotProfiles.some((rival) => rival.id !== baselineId && dominates(rival, baselinePart))).toBe(true);
+    }
   });
 
   /**

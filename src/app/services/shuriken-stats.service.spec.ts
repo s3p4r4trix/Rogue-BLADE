@@ -74,13 +74,13 @@ describe('ShurikenStatsService & DamageMath', () => {
     const omni = find(HARDWARE_INVENTORY.processors, 'proc-omni');
 
     const starter = service.calculateStats(createShuriken());
-    // Scrap-Metal 130 HP; Drifter 10 + Proximity 20 + Atomic 0 stealth; Abacus is EMP-hardened.
-    expect(starter.maxHp).toBe(130);
+    // Scrap-Metal 80 HP; Drifter 10 + Proximity 20 + Atomic 0 stealth; Abacus is EMP-hardened.
+    expect(starter.maxHp).toBe(80);
     expect(starter.stealthValue).toBe(30);
     expect(starter.empHardened).toBe(true);
 
     const tank = service.calculateStats(createShuriken({ engine: hauler, formDesign: disc }));
-    expect(tank.maxHp).toBe(190); // 130 + 60
+    expect(tank.maxHp).toBe(140); // 80 + 60
     expect(tank.armorValue).toBe(10); // (2 + 6) * 1.3 = 10.4 -> 10
 
     const loud = service.calculateStats(
