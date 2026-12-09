@@ -16,7 +16,7 @@ This document tracks **only unfinished** development milestones and the locked c
 ### Locked M2.7 Decisions
 - **Physical Obstacle Parity (No Clipping):** Steering alone fails under high-momentum deflection and enemy recoil; Circle-vs-AABB resolution (`core_mechanics.md` §8.4) is mandatory so cover is physically real for both drones and enemies.
 - **Readable Geometry + Real Hindrances:** Plain blocks kill spatial depth and offer no tactical trade-offs. Seeded templates + compound props preserve clear pathing while Destructible Cover creates real Gambit/hardware counterplay.
-- **Floor Hazard Zones Deferred:** Jammer Zones and Gravity Wells were built and shelved (closed PR #5, branch `claude/project-thread-rwm3u3`). Combat is 100% passive and no Gambit trigger can read a zone, so they added visual clutter without counterplay. Revisit only together with Gambit triggers/actions that react to hazards.
+- **Floor Hazard Zones Deferred:** Jammer Zones and Gravity Wells were built and shelved (closed PR #5, branch `claude/project-thread-rwm3u3`). Combat is 100% passive and no Gambit trigger can read a zone, so they added visual clutter without counterplay. Revisit only together with Gambit triggers/actions that react to hazards, as M2.9 arena affixes that meet its win-rate target.
 - **Soft Tactical Shroud (Never Hard Black FoW):** Because combat is 100% passive, hard black-out FoW hides why Gambits fail and cramps `375x812` viewports. Dimmed terrain (`~35%`) + live sensor pools + `lastSeenPos` ghosts make Radar/Terahertz/Stealth visceral without sacrificing *Observe & Learn*.
 
 ### M2.7 Checklist
@@ -51,6 +51,52 @@ Work the steps in order, one PR each. A step is done only when the owner approve
 
 ---
 
+## Milestone 2.9: Gambit Depth
+
+Gambits must decide fights, not decorate them. A headless measurement on the PR 15 combat code (commit `46df442`, 3,840 seeded solo fights plus 576 in a target-priority prototype; summary in `docs/research/gambit-impact-2026-12.md`) found:
+- The default routines (`Target Acquired -> Hit & Run`, `Hull Critical -> Evasive Orbit`) are not measurably better than no Gambits (Tier II, 120 runs each: EM build 65% vs 61%, p = 0.5; Dagger build 44% vs 57%, p = 0.05, so Hit & Run likely hurts the Dagger).
+- Hardware decides outcomes: on starter and mid gear, Tier I is a near-certain win and Tier III a near-certain loss for almost every loadout.
+- On the starter kit, an always-on `Take Cover` or `Evasive Orbit` costs ~13 points; on mid builds the cost is ~4.
+- One hidden combo is the strongest answer measured: EM Scanner + `Enemy Charging -> Shield Flare`. Alone it lifts Tier II from 65% to 80%; with the default routines kept it reaches 72%. At Tier III (Durasteel) it lifts 38% to 75%. No measured loadout clears an 80% bar at Tier III, and nothing beats the Phalanx (best 33% at Tier II).
+- A throwaway player target-priority patch (Warden first) lifted Tier III on the high build from 37% to 52% (+14.6); lowest-HP-first changed nothing.
+
+Caveat: the exploration grid used 6 runs per cell (12 at Tier III), and the 30-run confirmation reused the same seeds, so single-cell numbers carry wide intervals.
+
+Root cause: the four hostiles differ in movement role, stats, and shields, but every fight asks the same question (absorb ranged fire while chewing through HP), so there is one answer, and the Base AI already gives most of it.
+
+### Locked M2.9 Decisions
+- **Threat Affixes Are The Main Lever:** Contracts roll visible affixes that change how existing hostiles behave. Each affix poses a question the Base AI answers wrong and a Gambit answers right. Why: an affix reuses an existing enemy's model and AI, so each new question costs far less than a new archetype.
+- **Affix Count Is Part Of The Tier:** Tier I rolls none (clean onboarding), Tier II one, Tier III and above two, seeded per contract like the arena layout. A tier sets loot, enemy stats, and affix count, so this stays inside "Tier Is The Only Difficulty Knob" (M3). Affixes do not need `threatLevel`; once the M3 Threat Bar picks the tier, affixes follow it with no extra work.
+- **Differentiate The Existing Four Before Affixes:** Each hostile gets one signature behavior with a visible tell that the Base AI handles badly and a Gambit answers. The EMP Warden already has one (pulse plus Arc Lash) and stays unchanged. A new archetype is added only for a question that no existing archetype plus affix can pose, and it must pass the same gate. Why: the models and AI already exist, so identity costs far less than new enemies.
+- **The Win-Rate Gate:** A signature behavior (step 5) or an archetype-and-affix pairing (step 6) ships only if it passes this test.
+  - *Scope:* Tier II and above. Tier I is exempt, and defaults may keep winning there.
+  - *Unit:* one drone on the tier's reference build (step 1) against a contract whose waves contain the behavior or pairing under test. Mixed-wave and squad contracts are reported, not gated.
+  - *Pass:* the default routines win `<= 50%`, and at least one loadout the reference build can run with any one sensor wins `>= 80%`. Both are measured on at least 100 runs per cell with confirmation seeds never used during the search, and the Wilson 95% bound must agree: default upper bound `<= 60%`, answer lower bound `>= 70%`.
+  - *Search:* candidates are every one-slot loadout from the sensor's triggers times every action, then a greedy hill-climb up to the processor's slot count, capped at 200 loadouts per cell. Claims about "no loadout" cover only this searched set.
+  - *Breadth:* no single loadout may pass against more than half of a tier's pairings.
+  - Why: without a number, balance drifts back to "defaults win", and 6-run cells cannot certify 80% (a true 60% loadout shows 80% or more in 23% of 6-run cells).
+- **Scarcity, Not Secrecy:** Affixes are shown on the board before launch, because combat is 100% passive and hidden affixes turn programming into guesswork. Routines are free to edit, so the answer to one affix is a lookup. Depth comes from scarcity instead: one sensor per drone, 2–5 slots, and two affixes per Tier III contract whose answers should often need different sensors. A single drone then has to trade one answer for another, or the squad has to split the sensors.
+- **Do Not Weaken The Base AI:** A drone with zero Gambits must stay fully functional (`docs/game_design.md` Section 5). Making default play worse without telling the player why only punishes new players.
+- **Processors Own Gambit Slots:** Abacus (2), Cortex (3), and Omni-Node (5) stay the only source of slots. The M3 NPC Programmer no longer grants slot capacity. Why: two systems granting the same resource need a stacking rule and add nothing a processor swap does not already do.
+- **Hazards Wait:** Floor hazards (M2.7, deferred) return only as arena affixes that pass the gate and offer an upside, so "leave the zone" never becomes a free always-correct rule.
+- **One Target Priority Per Drone:** Each drone gets one Workshop setting, `targetPriority`: `NEAREST` (default, today's behavior) or one enemy archetype first, with nearest as the tie-break and fallback. It is a setting, not a Gambit slot, and it uses no slot. Why: Warden-first targeting measured +14.6 points at Tier III, and the Phalanx ally shield has no answer without it. Richer targeting rules (lowest HP, conditions) wait; lowest-HP-first measured no gain.
+
+### M2.9 Checklist
+- [ ] **1. Headless Gambit Simulator As A Tool (do first):** Commit a seeded headless `CombatEngineService` harness (build x loadout x contract grid, common random numbers across loadouts, win rate, hull lost, and Wilson bounds per cell). The engine needs an Angular injection context, so the harness is a vitest `TestBed` spec named `*.sim.spec.ts`. Add a separate `sim` target in `angular.json` (`@angular/build:unit-test` with `include` set to the sim specs), add the sim specs to the default `test` target's `exclude` so `npm run check` never runs them, and expose `npm run sim`. Define the reference builds per tier here (starting point: Tier I starter kit; Tier II starter plus Energy Blade, Cortex CPU, Voltiac Cell, Fusion Reactor, one sensor; Tier III that plus Durasteel and Antimatter Reactor). Revisit them after the M3 Economy Pacing Rework. The throwaway harness in the project files (`gambit-depth/gambit-sim.spec.ts`) is the starting point.
+- [ ] **2. Gambit Balance Pass:** Remove dominant, trap, and dead loadouts before adding questions, or every affix collapses into "Flare on charge". Hygiene targets, separate from the gate: the default routines at least break even with no Gambits, `Hit & Run` no longer a net loss on the Dagger, and `Enemy Charging -> Shield Flare` no longer the best answer to every contract. `Flank Exposed` and `Flank Maneuver` are dead today: enemies set `rotation = atan2(toTarget)` every tick with no turn rate, so a solo drone is never behind its attacker. Add an enemy turn-rate model, documented in `core_mechanics.md` Section 8.3 first, so flanking can work. Document every changed number in `core_mechanics.md` Section 7.2 first.
+- [ ] **3. Per-Gambit Impact Readout:** The strike report shows, per drone and Gambit, activations plus damage dealt and damage avoided while it was committed (for example hits blocked by Shield Flare, evasions during Evasive Orbit). Why: players cannot learn which rule won a fight from `topGambitActionId` alone. Define the telemetry formulas in `core_mechanics.md` first.
+- [ ] **4. Target Priority Setting:** Add `targetPriority` (`'NEAREST' | EnemyArchetype`) per drone, documented in `core_mechanics.md` first. It is persisted beside the routines (save migration defaults every drone to `NEAREST`), applied when `SensorService.getEnemiesInRadar` orders player-drone candidates (preferred archetype first, then by distance), and shown in Rogue OS next to the Gambit list. Measure it in step 1's simulator at Tier II and III before step 5 relies on it.
+- [ ] **5. Archetype Identity Pass:** Give each existing hostile one signature behavior with a tell, designed in `core_mechanics.md` first with its punish against the Base AI and its intended Gambit answer. Starting candidates:
+  - *Scythe* dives at a drone after a short wind-up. Answer: Evasive Orbit or Shield Flare on Enemy Charging (EM).
+  - *Guardian* trades its current 50-point all-round shield for a frontal shield arc that blocks hits from the front. This needs step 2's turn rate. Answer: Flank Exposed (Terahertz) into Hit & Run or Flank Maneuver.
+  - *Phalanx* projects a shield over nearby allies. Answer: `targetPriority = PHALANX_TANK` (step 4) to break the projector first.
+  - *EMP Warden* keeps its pulse and Arc Lash.
+  Add only the triggers a behavior needs. Each behavior must pass the gate at Tier II and III.
+- [ ] **6. First Affix Set (after step 5):** Design 3–4 affixes in `core_mechanics.md` first, each with its tell, its punish against the Base AI, and its intended Gambit answer. Affixes change archetype behaviors rather than replace them. Starting candidates: *Reflective* (periodic reflect phase that bounces melee damage back; answer: disengage on a tell), *Volatile* (explodes on death; answer: extended Hit & Run retreat, not Kinetic Ram), *Mortar* (telegraphed ground AoE on the drone; answer: reposition on Incoming Fire, Thermal). Add only the triggers an affix needs (for example *Self: In Danger Zone*, *Enemy: Reflecting*). Keep each affix narrow: every archetype-and-affix pairing must pass the gate before it ships. Tier IV has no sim data yet; gate it once a Tier IV reference build exists.
+- [ ] **7. Affix Roll & Board Display:** Roll affixes per contract by tier (count as locked above, seeded per contract), show them on the contract card and the pre-launch screen, and persist them with the contract.
+
+---
+
 ## Milestone 3: Full Roguelite & Sector Campaign
 
 ### Locked M3 Decisions
@@ -71,13 +117,14 @@ Work the steps in order, one PR each. A step is done only when the owner approve
 - [ ] **Run-Specific Overclock Mods:** Buy temporary run-only Overclock Mods between nodes. (Persistent hull damage and the Scrap Repair Deck ship with the Economy Pacing Rework.)
 - [ ] **Node-Based Liberation Campaign:** Slay-the-Spire style route selection across Mega-City sectors (Patrol, Alien Depot, SOS Signal, Elite, Workshop/Rest, Sector Boss).
 - [ ] **Instanced ARPG Hardware Drops & Permadeath:** Drops add free part copies to the Part Stash (same instances the Economy Pacing Rework fabricates); Elites and Bosses drop tiered/conditioned gear (`Scavenged`, `Overclocked`, `Mil-Spec`, `Zenith-Tech`) with randomized stat rolls; total squad wipe loses equipped run hardware.
-- [ ] **Workshop NPC Meta-Upgrades:** Rescue and upgrade NPC Mechanic (Repair Deck / Nanite speed), NPC Programmer (Server Room / Gambit slot capacity), and Zenith Data Fabricator (Drone #2–5 cost discounts); expand Auto-Scrap Filter rules.
+- [ ] **Workshop NPC Meta-Upgrades:** Rescue and upgrade NPC Mechanic (Repair Deck / Nanite speed), NPC Programmer (Server Room; no longer grants Gambit slots, see M2.9, new upgrade TBD), and Zenith Data Fabricator (Drone #2–5 cost discounts); expand Auto-Scrap Filter rules.
 - [ ] **Reverse-Engineering Mainframe:** Dismantle rare/alien hardware to permanently upload unique routines or earn permanent Component Mastery bonuses on common hardware classes.
 
 ---
 
 ## Milestone 4: Onboarding, PWA & Endgame Polish
 
+- [ ] **Seedable Combat RNG & Replay Tests:** Combat still rolls `Math.random` directly (crit rolls in `CollisionResolverService`, evasion rolls, swarm coordinator, base-AI jitter). Inject a seedable RNG (reuse `createSeededRandom`) into the combat engine path so the same seed + build yields the same strike outcome, then add engine-level replay/regression tests and a scheduled balance-sim run. Formula-specific damage tests land after the damage-formula rework merges.
 - [ ] **Optional `.glb` 3D Chassis Pipeline:** Add lazy Draco-compressed `.glb` mesh swap-in through `UnitMeshFactoryService` (`UnitVisualRig` anchors) following the asset contract in `docs/game_design.md` §9.1: material slots `face`/`edge`/`glow`/`grip` receive the hull finish and blade glow at load, a `core` node takes the role color, plus future cosmetic skin material hooks. Decide the art source (owner in Blender, artist, or AI text-to-3D plus cleanup) when this starts. Ship with an in-repo validator script (axes, radius, slot and node names, triangle budget, compression) and a Blender export script; add a Blender agent skill at that point that only tells agents how to run them.
 - [ ] **Onboarding & Late-Game Balance:** Concise first-run Gambit/Workshop walkthrough and full campaign economy/difficulty tuning across M3 Sectors.
 - [ ] **Bounded Recent Strikes History (Build Tuning):** Persist the last 5–10 `StrikeSettlement` snapshots (contract tier, outcome, and per-drone combat telemetry), accessible from `/liberation` or `/hub`, so players can compare build and gambit iterations across runs.

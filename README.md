@@ -68,6 +68,12 @@ Unit tests run on [Vitest](https://vitest.dev/) through the Angular unit-test bu
 
 `npm run check` runs the roadmap lint, all specs, and the production build.
 
+### Coverage
+`npm run coverage` prints a Vitest (v8) coverage table and writes the HTML report to `coverage/`. Coverage is informational, not gated: combat, economy and persistence logic is the focus, while the Three.js renderer and audio synthesis are intentionally low (jsdom cannot exercise them; verify those visually). Invariant suites (`damage-math.utils.spec.ts`, `workshop-migration.utils.spec.ts`) assert properties that must survive any balance change: finite non-negative damage, HP floor of 0, determinism, idempotent save migration.
+
+### Continuous integration
+GitHub Actions (`.github/workflows/ci.yml`) runs `npm run check` on Node 22 for every pull request and every push to `main`. The job is named `check`; `main` is protected so that this check must pass and the branch must be up to date before merging.
+
 # ✅ Live Features
 
 * **Readable Substrata Menus & Room Navigation:** Chamfered Substrata panels with a sans-serif reading font (monospace only for numbers), a 12px minimum text size, and plain-language labels. One room navigation (`Base`, `Workshop`, `Gambits`, `Research`, `Missions`) in the top bar on desktop and a bottom tab bar on phones. A shared availability vocabulary (`Available`, `Need resources`, `Locked`, `In progress`, `Unlocked`) gives every status one color meaning. Any drone with a valid build counts as `Ready` and deploys; drones without gambits fight on the default AI and get a `Default behavior only` note instead of a block. The Base screen recommends a single `Next step` and shows one status line per room over 4 text-free WebP room backdrops, with a `Room backgrounds` contrast switch in Settings.
