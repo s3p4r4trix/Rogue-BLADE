@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { COMBAT_CONFIG } from '../constants/combat-config';
+import { HARDWARE_INVENTORY } from './hardware-inventory.data';
+import coreMechanicsMarkdown from '../../../docs/core_mechanics.md';
+
+/**
+ * Reads the machine-checked table in docs/core_mechanics.md ("Tuning Constants"). Numbers quoted in
+ * docs went stale repeatedly during balance passes; this makes drift fail `npm run check`.
+ */
+function documentedConstants(): Map<string, number> {
+  const section = coreMechanicsMarkdown.split('### Tuning Constants (machine-checked)')[1]?.split('\n### ')[0] ?? '';
+  const constants = new Map<string, number>();
+  for (const match of section.matchAll(/^\|\s*`([A-Z0-9_]+)`\s*\|\s*([0-9.]+)\s*\|/gm)) {
+    constants.set(match[1], Number(match[2]));
+  }
+  return constants;
+}
+
+const hull = (id: string) => HARDWARE_INVENTORY.hulls.find((candidate) => candidate.id === id);
+const form = (id: string) => HARDWARE_INVENTORY.formDesigns.find((candidate) => candidate.id === id);
+const tier = (name: keyof typeof COMBAT_CONFIG.TIER_SCALING) => COMBAT_CONFIG.TIER_SCALING[name].damageMult;
+
+/** Documented key -> value currently in code. */
+function codeConstants(): Record<string, number | undefined> {
+  return {
+    ARMOR_HALF_VALUE: COMBAT_CONFIG.PHYSICS.ARMOR_HALF_VALUE,
+    MAX_ARMOR_REDUCTION: COMBAT_CONFIG.PHYSICS.MAX_ARMOR_REDUCTION,
+    MAX_MOMENTUM_MULTIPLIER: COMBAT_CONFIG.PHYSICS.MAX_MOMENTUM_MULTIPLIER,
+    MOMENTUM_DIVISOR: COMBAT_CONFIG.PHYSICS.MOMENTUM_DIVISOR,
+    SPHERE_DAMAGE_MULT: form('form-sphere')?.damageMult,
+    NEUTRONIUM_MAX_HP: hull('hull-neutronium')?.maxHp,
+    NEUTRONIUM_ARMOR: hull('hull-neutronium')?.armorValue,
+    TIER_I_DAMAGE_MULT: tier('Tier I (Low)'),
+    TIER_II_DAMAGE_MULT: tier('Tier II (Moderate)'),
+    TIER_III_DAMAGE_MULT: tier('Tier III (High)'),
+    TIER_IV_DAMAGE_MULT: tier('Tier IV (Extreme)')
+  };
+}
+
+describe('core_mechanics.md tuning constants match the code', () => {
+  /**
+   * WHY: Documented numbers drifted from code at least five times in one balance day. Every code
+   * constant must have a documented twin and vice versa, with equal values.
+   */
+  it('documents exactly the constants the code defines, with equal values', () => {
+    const documented = documentedConstants();
+    const actual = codeConstants();
+    expect([...documented.keys()].sort()).toEqual(Object.keys(actual).sort());
+    for (const [key, value] of Object.entries(actual)) {
+      expect(documented.get(key), key).toBe(value);
+    }
+  });
+});

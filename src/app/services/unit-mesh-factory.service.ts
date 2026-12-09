@@ -544,33 +544,64 @@ export class UnitMeshFactoryService {
       ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS.SLASHING;
     const environmentMap = acquireStudioEnvironmentMap(THREE);
 
+    // Slots are created on first use: a form that never touches one (for example the Shuriken has no
+    // grip) would otherwise leave an unattached material that disposeObject3D can never reach.
+    const lazySlot = <T extends THREE.Material>(create: () => T): (() => T) => {
+      let created: T | null = null;
+      return () => (created ??= create());
+    };
+    const getFace = lazySlot(
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: chassis.FACE_HEX,
+          metalness: chassis.FACE_METALNESS,
+          roughness: chassis.FACE_ROUGHNESS,
+          envMap: environmentMap,
+          envMapIntensity: chassis.ENV_MAP_INTENSITY
+        })
+    );
+    const getEdge = lazySlot(
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: hullFinish.hex,
+          metalness: hullFinish.metalness,
+          roughness: hullFinish.roughness,
+          envMap: environmentMap,
+          envMapIntensity: chassis.ENV_MAP_INTENSITY
+        })
+    );
+    const getGlow = lazySlot(
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: accentHex,
+          emissive: accentHex,
+          emissiveIntensity:
+            profile.bladeGlow === false ? chassis.DIM_GLOW_EMISSIVE_INTENSITY : chassis.GLOW_EMISSIVE_INTENSITY,
+          roughness: 0.3
+        })
+    );
+    const getGrip = lazySlot(
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: chassis.GRIP_HEX,
+          metalness: 0.3,
+          roughness: 0.85
+        })
+    );
+
     return {
-      face: new THREE.MeshStandardMaterial({
-        color: chassis.FACE_HEX,
-        metalness: chassis.FACE_METALNESS,
-        roughness: chassis.FACE_ROUGHNESS,
-        envMap: environmentMap,
-        envMapIntensity: chassis.ENV_MAP_INTENSITY
-      }),
-      edge: new THREE.MeshStandardMaterial({
-        color: hullFinish.hex,
-        metalness: hullFinish.metalness,
-        roughness: hullFinish.roughness,
-        envMap: environmentMap,
-        envMapIntensity: chassis.ENV_MAP_INTENSITY
-      }),
-      glow: new THREE.MeshStandardMaterial({
-        color: accentHex,
-        emissive: accentHex,
-        emissiveIntensity:
-          profile.bladeGlow === false ? chassis.DIM_GLOW_EMISSIVE_INTENSITY : chassis.GLOW_EMISSIVE_INTENSITY,
-        roughness: 0.3
-      }),
-      grip: new THREE.MeshStandardMaterial({
-        color: chassis.GRIP_HEX,
-        metalness: 0.3,
-        roughness: 0.85
-      })
+      get face() {
+        return getFace();
+      },
+      get edge() {
+        return getEdge();
+      },
+      get glow() {
+        return getGlow();
+      },
+      get grip() {
+        return getGrip();
+      }
     };
   }
 

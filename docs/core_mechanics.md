@@ -45,6 +45,24 @@ When a Shuriken is fully assembled, its components calculate these final attribu
 2\. Component Modifiers (How parts affect global stats)
 -------------------------------------------------------
 
+### Tuning Constants (machine-checked)
+
+Every value in this table is asserted against the code by `src/app/data/docs-sync.spec.ts`. When you change one of these numbers in code, change it here in the same commit or `npm run check` fails. Prose elsewhere in this document that quotes a number should match this table.
+
+| Key | Value |
+|---|---|
+| `ARMOR_HALF_VALUE` | 25 |
+| `MAX_ARMOR_REDUCTION` | 0.75 |
+| `MAX_MOMENTUM_MULTIPLIER` | 3 |
+| `MOMENTUM_DIVISOR` | 30000 |
+| `SPHERE_DAMAGE_MULT` | 1.2 |
+| `NEUTRONIUM_MAX_HP` | 1000 |
+| `NEUTRONIUM_ARMOR` | 60 |
+| `TIER_I_DAMAGE_MULT` | 1 |
+| `TIER_II_DAMAGE_MULT` | 1.25 |
+| `TIER_III_DAMAGE_MULT` | 1.6 |
+| `TIER_IV_DAMAGE_MULT` | 2 |
+
 ### A. Anti-Grav Engines
 
 Unlisted `maxHpBonus` and `armorBonus` are `0`.

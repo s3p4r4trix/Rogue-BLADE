@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ARENA_3D_CONFIG } from '../constants/arena-3d-config';
 import { CombatEntity, EnemyArchetype } from '../models/combat-model';
-import { FormShape, UnitVisualProfile } from '../models/visual-rig-model';
+import { FormShape, UnitVisualProfile, UnitVisualRig } from '../models/visual-rig-model';
 import { UnitMeshFactoryService, getVisualProfileKey } from './unit-mesh-factory.service';
 
 function makePlayerEntity(overrides: Partial<CombatEntity> = {}): CombatEntity {
@@ -138,6 +138,51 @@ describe('UnitMeshFactoryService', () => {
           ARENA_3D_CONFIG.PALETTE.CHASSIS.MAX_TRIANGLES
         );
         rig.dispose();
+      }
+    }
+  });
+
+  /**
+   * Three.js numbers every material and geometry from a module-private counter. Creating a probe
+   * before and after a build reveals how many objects the build created, even ones never attached.
+   */
+  function createdCounts(build: () => UnitVisualRig): { materials: number; geometries: number; root: THREE.Object3D; rig: UnitVisualRig } {
+    const materialBefore = new THREE.MeshBasicMaterial().id;
+    const geometryBefore = new THREE.BufferGeometry().id;
+    const rig = build();
+    const materials = new THREE.MeshBasicMaterial().id - materialBefore - 1;
+    const geometries = new THREE.BufferGeometry().id - geometryBefore - 1;
+    return { materials, geometries, root: rig.root, rig };
+  }
+
+  /**
+   * WHY: Twice in one day (PR 2 obstacles, PR 16 rigs) review found GPU resources created but never
+   * attached to the scene graph, so disposeObject3D could not free them. Every material and geometry a
+   * rig creates must be reachable from its root. Scope: unit rigs only; arena cover props are built inside
+   * the WebGL-only renderer and are not covered here.
+   */
+  it('attaches every material and geometry it creates, so disposal can free them', () => {
+    for (const formShape of ALL_FORMS) {
+      for (const squadRole of ['MASTER', 'SLAVE', 'SOLO'] as const) {
+        for (const hasShieldCap of [true, false]) {
+          const { materials, geometries, root, rig } = createdCounts(() =>
+            factory.createUnitRig(THREE, makePlayerProfile(formShape, { squadRole, hasShieldCap }))
+          );
+          const reachableMaterials = new Set<THREE.Material>();
+          const reachableGeometries = new Set<THREE.BufferGeometry>();
+          root.traverse((node) => {
+            const mesh = node as THREE.Mesh;
+            if (!mesh.geometry) return;
+            reachableGeometries.add(mesh.geometry);
+            for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+              reachableMaterials.add(material);
+            }
+          });
+          const label = `${formShape}/${squadRole}/shield:${hasShieldCap}`;
+          expect(reachableMaterials.size, `${label} materials`).toBe(materials);
+          expect(reachableGeometries.size, `${label} geometries`).toBe(geometries);
+          rig.dispose();
+        }
       }
     }
   });
