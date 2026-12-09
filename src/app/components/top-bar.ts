@@ -5,6 +5,13 @@ import { ROOM_NAVIGATION } from '../constants/room-navigation';
 import { PlayerStore } from '../services/player.store';
 
 /**
+ * Below 1280px readouts use compact notation (`123.5K`) in a 2x2 grid. WHY: four currencies at
+ * full width (`123,456`) pushed Zenith Data under the Settings button at 375px and overflowed
+ * the room navigation at 768px and 1024px. The full amount stays in each readout's tooltip.
+ */
+const COMPACT_NUMBER = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+
+/**
  * Sticky header: brand, room navigation (desktop only; phones use RoomTabBar), resource
  * readouts, and Settings. Resources are spelled out on wide screens and abbreviated on phones,
  * with the full name always available as the accessible label.
@@ -33,16 +40,19 @@ import { PlayerStore } from '../services/player.store';
           }
         </nav>
 
-        <div class="flex items-center gap-2 sm:gap-4 min-w-0">
-          <dl class="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm min-w-0">
+        <div class="flex items-center gap-2 sm:gap-4 shrink-0">
+          <dl class="grid grid-cols-[auto_auto] gap-x-3 gap-y-0 text-xs shrink-0 xl:flex xl:items-center xl:gap-4 xl:text-sm">
             @for (resource of resourceReadouts(); track resource.name) {
-              <div class="flex items-baseline gap-0.5 sm:gap-1 whitespace-nowrap" [title]="resource.name">
+              <div class="flex items-baseline gap-0.5 sm:gap-1 whitespace-nowrap" [title]="resource.name + ': ' + (resource.amount | number)">
                 <dt class="text-emerald-100/60">
                   <span class="lg:hidden" aria-hidden="true">{{ resource.shortName }}</span>
                   <span class="hidden lg:inline">{{ resource.name }}</span>
                   <span class="sr-only lg:hidden">{{ resource.name }}</span>
                 </dt>
-                <dd class="sx-readout" [class]="resource.colorClass">{{ resource.amount | number }}</dd>
+                <dd class="sx-readout" [class]="resource.colorClass">
+                  <span class="xl:hidden">{{ resource.compactAmount }}</span>
+                  <span class="hidden xl:inline">{{ resource.amount | number }}</span>
+                </dd>
               </div>
             }
           </dl>
@@ -76,11 +86,11 @@ export class TopBar {
    */
   readonly resourceReadouts = computed(() => {
     const resources = this.playerStore.resources();
-    return [
+    return ([
       { name: 'Credits', shortName: 'CR', amount: resources.credits, colorClass: 'text-amber-300' },
       { name: 'Polymer', shortName: 'PLY', amount: resources.polymer, colorClass: 'text-cyan-300' },
       { name: 'Scrap', shortName: 'SCR', amount: resources.scrap, colorClass: 'text-orange-300' },
       { name: 'Zenith Data', shortName: 'ZD', amount: resources.zenithData, colorClass: 'text-violet-300' },
-    ];
+    ]).map((readout) => ({ ...readout, compactAmount: COMPACT_NUMBER.format(readout.amount) }));
   });
 }
