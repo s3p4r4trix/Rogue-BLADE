@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { DroneFabricationPanel } from '../components/drone-fabrication-panel';
 import { PageHeader } from '../components/page-header';
 import { ResearchProjectCard } from '../components/research-project-card';
 import { COMBAT_CONFIG } from '../constants/combat-config';
@@ -8,6 +9,7 @@ import { ResearchProject } from '../models/research-model';
 import { PlayerStore } from '../services/player.store';
 import { ResearchService } from '../services/research.service';
 import { WorkshopStore } from '../services/workshop.store';
+import { canAffordCost } from '../utils/economy.utils';
 
 /** Project list filters. "Available" also holds unaffordable and in-progress work. */
 type ResearchFilter = 'available' | 'locked' | 'done';
@@ -31,7 +33,7 @@ interface CanisterMetric {
 @Component({
   selector: 'app-genesis-chamber',
   standalone: true,
-  imports: [CommonModule, PageHeader, ResearchProjectCard],
+  imports: [CommonModule, DroneFabricationPanel, PageHeader, ResearchProjectCard],
   template: `
     <div class="substrata-room-stage sx-accent-teal text-teal-100 p-4 sm:p-6">
       <div class="substrata-room-backdrop"
@@ -41,7 +43,7 @@ interface CanisterMetric {
       <div class="max-w-7xl mx-auto space-y-6">
         <app-page-header title="Research"
                          eyebrow="Genesis Chamber"
-                         summary="Spend Polymer, Scrap, and Credits to unlock new parts, drone bays, and AI modules. One project researches at a time." />
+                         summary="Spend Polymer and Zenith Data to permanently unlock parts, drone bays, and AI modules. Research survives a squad wipe. One project at a time." />
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Left Stage: Framed Zenith Monolith Active Decoder + Containment Canister Strip -->
@@ -175,6 +177,8 @@ interface CanisterMetric {
 
           <!-- Project list, filtered by availability -->
           <div class="lg:col-span-8 space-y-6">
+            <app-drone-fabrication-panel />
+
             <div role="tablist" aria-label="Filter projects" class="grid grid-cols-3 gap-2" data-testid="research-filter-tabs">
               @for (filter of filterTabs(); track filter.id) {
                 <button type="button" role="tab"
@@ -301,7 +305,7 @@ export class GenesisChamber {
       {
         id: 'squad-expansion',
         title: 'Drone bays & AI modules',
-        hint: `Each bay lets you field one more drone. You have ${this.workshopStore.unlockedBayCount()} of ${this.maxDroneBays} bays.`,
+        hint: `Each bay permanently lets you field one more drone. You have ${this.workshopStore.unlockedBayCount()} of ${this.maxDroneBays} bays.`,
         projects: this.squadProjects().filter((project) => this.filterOf(project) === filter),
       },
       {
@@ -437,12 +441,7 @@ export class GenesisChamber {
   }
 
   canAfford(project: ResearchProject): boolean {
-    const resources = this.playerStore.resources();
-    return (
-      resources.polymer >= project.costPolymer &&
-      resources.scrap >= project.costScrap &&
-      resources.credits >= project.costCredits
-    );
+    return canAffordCost(this.playerStore.resources(), project.cost);
   }
 
   getPrereqLabels(project: ResearchProject): string {

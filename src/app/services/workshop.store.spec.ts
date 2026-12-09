@@ -3,8 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   AVAILABLE_ACTIONS,
   AVAILABLE_TRIGGERS,
+  DEFAULT_SHURIKEN,
   HARDWARE_INVENTORY,
   STARTER_UNLOCKED_COMPONENT_IDS,
+  createStarterShuriken,
   ensureSaveSchemaVersion
 } from '../data/hardware-inventory.data';
 import { SAVE_KEYS, SAVE_SCHEMA_VERSION } from '../utils/storage.utils';
@@ -138,14 +140,21 @@ describe('WorkshopStore', () => {
   });
 
   /**
-   * WHY: Unlocking Drone Bays 2–5 must auto-equip the starter kit and remain idempotent
-   * so re-running project completion never duplicates bays or shares mutable stats.
+   * WHY: Unlocking is permanent and idempotent, but the bay starts empty (two-tier economy):
+   * the drone is a run-bound purchase. Fabrication must equip the starter kit, refuse a second
+   * build in the same bay, and never share mutable stats with Bay 1.
    */
-  it('should unlock Drone Bays 2–5 idempotently with isolated starter hardware', () => {
+  it('should unlock Drone Bays 2–5 idempotently and fabricate isolated starter hardware', () => {
     store.unlockDroneBay(2);
     store.unlockDroneBay(2);
 
     expect(store.unlockedBayCount()).toBe(2);
+    expect(store.availableShurikens().length).toBe(1);
+    expect(store.emptyBayNumbers()).toEqual([2]);
+
+    expect(store.fabricateDrone(2)).toBe(true);
+    expect(store.fabricateDrone(2)).toBe(false);
+    expect(store.emptyBayNumbers()).toEqual([]);
     const bay2 = store.availableShurikens().find((s: any) => s.id === 'shuriken-02');
     expect(bay2).toBeDefined();
     expect(bay2.name).toBe('Rogue_Unit_02');
@@ -164,6 +173,7 @@ describe('WorkshopStore', () => {
   it('should enforce Master/Slave invariants, 4-slave cap, and clean unlink on demotion', () => {
     for (let bay = 2; bay <= 5; bay++) {
       store.unlockDroneBay(bay);
+      store.fabricateDrone(bay);
     }
 
     // Cannot designate MASTER without an equipped Semi-AI
@@ -348,6 +358,7 @@ describe('WorkshopStore', () => {
 
     for (const bay of [2, 3, 4, 5]) {
       firstSession.unlockDroneBay(bay);
+      firstSession.fabricateDrone(bay);
     }
     expect(firstSession.unlockedBayCount()).toBe(5);
     expect(firstSession.availableShurikens().map((s: any) => s.id)).toEqual([
@@ -425,5 +436,162 @@ describe('WorkshopStore', () => {
     expect(normalized.availableShurikens().map((s: any) => s.coordinationMode)).toEqual(['SOLO', 'SOLO', 'SOLO']);
     expect(normalized.availableShurikens()[1].masterId).toBeUndefined();
     expect(normalized.availableShurikens()[2].masterId).toBeUndefined();
+  });
+
+  describe('two-tier economy wipe and fabrication', () => {
+    /**
+     * WHY: core_mechanics.md 6.7.3. A wipe must strip Bay 1 back to the free Starter Kit and scrap
+     * Bays 2–5, yet keep permanent progress: bay unlocks, blueprints, routines, Bay 1's name and
+     * career stats. A broken Swarm link must not survive either.
+     */
+    it('should reset Bay 1 to the Starter Kit, empty Bays 2–5, and keep permanent progress', () => {
+      for (const bay of [2, 3]) {
+        store.unlockDroneBay(bay);
+        store.fabricateDrone(bay);
+      }
+      store.unlockComponent('semi-feral');
+      store.renameShuriken('shuriken-01', 'Nova');
+      store.recordCombatStats('shuriken-01', { enemiesKilled: 7, lostHealth: 40, timeOnline: 90 });
+      store.equipComponent('shuriken-01', 'hull', HARDWARE_INVENTORY.hulls[HARDWARE_INVENTORY.hulls.length - 1]);
+      store.equipComponent('shuriken-01', 'semiAI', HARDWARE_INVENTORY.semiAIs[0]);
+      store.setCoordination('shuriken-01', 'MASTER');
+      store.setCoordination('shuriken-02', 'SLAVE', 'shuriken-01');
+      store.setActiveShuriken('shuriken-01');
+      store.addRoutine();
+      store.setActiveShuriken('shuriken-03');
+      const routinesBefore = store.routinesMap();
+
+      store.wipeSquad();
+
+      const hangar = store.availableShurikens();
+      expect(hangar.map((drone: any) => drone.id)).toEqual(['shuriken-01']);
+      const bayOne = hangar[0];
+      expect(bayOne.name).toBe('Nova');
+      expect(bayOne.stats.enemiesKilled).toBe(7);
+      expect(bayOne.hull.id).toBe(DEFAULT_SHURIKEN.hull!.id);
+      expect(bayOne.semiAI).toBeNull();
+      expect(bayOne.coordinationMode).toBe('SOLO');
+      expect(store.activeShurikenId()).toBe('shuriken-01');
+      expect(store.unlockedBayCount()).toBe(3);
+      expect(store.emptyBayNumbers()).toEqual([2, 3]);
+      expect(store.unlockedComponentIds()).toContain('semi-feral');
+      expect(store.routinesMap()).toEqual(routinesBefore);
+    });
+
+    /**
+     * WHY: A refabricated drone should run the program the player wrote before the wipe;
+     * rebuilding Gambits every run would punish learning instead of hardware loss.
+     */
+    it('should restore saved routines when a wiped bay is refabricated', () => {
+      store.unlockDroneBay(2);
+      store.fabricateDrone(2);
+      store.setActiveShuriken('shuriken-02');
+      store.removeRoutine(0);
+      expect(store.routines().length).toBe(1);
+
+      store.wipeSquad();
+      expect(store.fabricateDrone(2)).toBe(true);
+      store.setActiveShuriken('shuriken-02');
+      expect(store.routines().length).toBe(1);
+    });
+
+    /**
+     * WHY: Fabrication must keep the hangar in bay order regardless of build order, so bay tabs,
+     * deployment, and squad lists never shuffle drones after a wipe.
+     */
+    it('should keep the hangar sorted by bay when bays are fabricated out of order', () => {
+      for (const bay of [2, 3, 4]) store.unlockDroneBay(bay);
+      store.fabricateDrone(4);
+      store.fabricateDrone(2);
+      expect(store.availableShurikens().map((drone: any) => drone.id)).toEqual([
+        'shuriken-01',
+        'shuriken-02',
+        'shuriken-04'
+      ]);
+      expect(store.emptyBayNumbers()).toEqual([3]);
+    });
+
+    /**
+     * WHY: Drones cannot exist in locked bays, and Bay 1 is never bought. Locked, filled,
+     * out-of-range, and fractional bays must all be refused without touching the hangar.
+     */
+    it('should refuse fabrication into locked, filled, Bay 1, and invalid bays', () => {
+      store.unlockDroneBay(2);
+      for (const bay of [1, 3, 6, 0, -2, 2.5, Number.NaN]) {
+        expect(store.fabricateDrone(bay)).toBe(false);
+      }
+      expect(store.availableShurikens().length).toBe(1);
+    });
+
+    /**
+     * WHY: Bay unlocks are permanent purchases. The count must survive a reload even when a wipe
+     * left every unlocked bay empty, and Settings' full reset must relock them.
+     */
+    it('should persist the unlocked bay count across reloads of an emptied hangar and reset it', () => {
+      const sharedStorage = createMemoryStorage({ [SAVE_KEYS.schemaVersion]: SAVE_SCHEMA_VERSION });
+      vi.stubGlobal('localStorage', sharedStorage);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [WorkshopStore] });
+      const firstSession = TestBed.inject(WorkshopStore);
+      firstSession.unlockDroneBay(4);
+      firstSession.wipeSquad();
+      TestBed.flushEffects();
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [WorkshopStore] });
+      const reloaded = TestBed.inject(WorkshopStore);
+      expect(reloaded.unlockedBayCount()).toBe(4);
+      expect(reloaded.emptyBayNumbers()).toEqual([2, 3, 4]);
+
+      reloaded.resetWorkshop();
+      expect(reloaded.unlockedBayCount()).toBe(1);
+      expect(reloaded.emptyBayNumbers()).toEqual([]);
+    });
+
+    /**
+     * WHY: Save Schema Discipline. An m2-2 save stored no bay counter because every bay held a
+     * drone. Migration must derive it from the hangar so existing players keep every bay and drone.
+     */
+    it('should migrate an m2-2 save by deriving unlocked bays from the saved hangar', () => {
+      const legacyStorage = createMemoryStorage({
+        [SAVE_KEYS.schemaVersion]: 'm2-2',
+        [SAVE_KEYS.shurikens]: JSON.stringify(
+          [1, 2, 3].map((bay) => createStarterShuriken(bay))
+        )
+      });
+      vi.stubGlobal('localStorage', legacyStorage);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [WorkshopStore] });
+      const migrated = TestBed.inject(WorkshopStore);
+
+      expect(legacyStorage.getItem(SAVE_KEYS.schemaVersion)).toBe(SAVE_SCHEMA_VERSION);
+      expect(legacyStorage.getItem(SAVE_KEYS.unlockedBays)).toBe('3');
+      expect(migrated.unlockedBayCount()).toBe(3);
+      expect(migrated.availableShurikens().length).toBe(3);
+      expect(migrated.emptyBayNumbers()).toEqual([]);
+    });
+
+    /**
+     * WHY: A corrupt or understated bay counter must never strand a saved drone in a "locked"
+     * bay; the counter is repaired upward from the hangar and clamped to 1–5.
+     */
+    it.each([
+      ['garbage', 'banana', 3],
+      ['understated', '1', 3],
+      ['overstated', '99', 5],
+      ['negative', '-4', 3]
+    ])('should repair a %s unlocked bay counter on load', (_label, savedCount, expected) => {
+      vi.stubGlobal(
+        'localStorage',
+        createMemoryStorage({
+          [SAVE_KEYS.schemaVersion]: SAVE_SCHEMA_VERSION,
+          [SAVE_KEYS.unlockedBays]: savedCount,
+          [SAVE_KEYS.shurikens]: JSON.stringify([createStarterShuriken(1), createStarterShuriken(3)])
+        })
+      );
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [WorkshopStore] });
+      expect(TestBed.inject(WorkshopStore).unlockedBayCount()).toBe(expected);
+    });
   });
 });

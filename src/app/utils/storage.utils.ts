@@ -1,8 +1,9 @@
 /**
  * Schema version for local persistence.
- * Bumping this triggers non-destructive migration from 'mvp-1'/'m2-1' or resets unversioned saves.
+ * Bumping this triggers non-destructive migration from 'mvp-1'/'m2-1'/'m2-2' or resets unversioned saves.
+ * 'm3-1' adds `zenithData` to resources and the persisted `unlockedBays` count (two-tier economy).
  */
-export const SAVE_SCHEMA_VERSION = 'm2-2';
+export const SAVE_SCHEMA_VERSION = 'm3-1';
 
 export const SAVE_KEYS = {
   schemaVersion: 'rogueBlade_saveVersion',
@@ -17,7 +18,8 @@ export const SAVE_KEYS = {
   autoScrapTier: 'rogueBlade_autoScrapTier',
   audioSettings: 'rogueBlade_audioSettings',
   projects: 'rogueBlade_projects',
-  activeResearch: 'rogueBlade_activeResearch'
+  activeResearch: 'rogueBlade_activeResearch',
+  unlockedBays: 'rogueBlade_unlockedBays'
 } as const;
 
 export const ALL_SAVE_KEYS: string[] = Object.values(SAVE_KEYS);

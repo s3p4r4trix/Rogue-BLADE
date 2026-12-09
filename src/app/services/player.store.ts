@@ -9,7 +9,8 @@ import {
   withState
 } from '@ngrx/signals';
 import { ensureSaveSchemaVersion } from '../data/hardware-inventory.data';
-import { AudioSettings, PlayerProfile, PlayerResources, PlayerStats } from '../models/player-model';
+import { AudioSettings, PlayerProfile, PlayerResources, PlayerStats, ResourceCost } from '../models/player-model';
+import { EMPTY_RESOURCES, RESOURCE_KEYS, sanitizeResources } from '../utils/economy.utils';
 import { SAVE_KEYS, safeGetItem, safeSetItem } from '../utils/storage.utils';
 
 const DEFAULT_AUDIO_SETTINGS: AudioSettings = { muted: false, volume: 0.6 };
@@ -39,12 +40,12 @@ function loadResources(): PlayerResources {
   const savedResources = safeGetItem(SAVE_KEYS.resources);
   if (savedResources) {
     try {
-      return JSON.parse(savedResources);
+      return sanitizeResources(JSON.parse(savedResources));
     } catch {
       console.error('Failed to parse saved resources');
     }
   }
-  return { credits: 0, polymer: 0, scrap: 0 };
+  return { ...EMPTY_RESOURCES };
 }
 
 function loadStats(): PlayerStats {
@@ -112,13 +113,27 @@ export const PlayerStore = signalStore(
   })),
 
   withMethods((store) => ({
-    addResources(rewards: { polymer: number; scrap: number; credits: number }): void {
-      patchState(store, (state) => ({
-        resources: {
-          polymer: Math.max(0, state.resources.polymer + rewards.polymer),
-          scrap: Math.max(0, state.resources.scrap + rewards.scrap),
-          credits: Math.max(0, state.resources.credits + rewards.credits)
+    /**
+     * Applies a signed delta to any subset of currencies, flooring each balance at zero.
+     * Pass a negated cost to spend.
+     */
+    addResources(delta: ResourceCost): void {
+      patchState(store, (state) => {
+        const next = { ...state.resources };
+        for (const key of RESOURCE_KEYS) {
+          next[key] = Math.max(0, next[key] + (delta[key] ?? 0));
         }
+        return { resources: next };
+      });
+    },
+
+    /**
+     * Total squad wipe (core_mechanics.md Section 6.7.3): zeroes run-bound Credits and Scrap
+     * while permanent Polymer and Zenith Data survive.
+     */
+    wipeRunResources(): void {
+      patchState(store, (state) => ({
+        resources: { ...state.resources, credits: 0, scrap: 0 }
       }));
     },
 
@@ -154,7 +169,7 @@ export const PlayerStore = signalStore(
     /** Resets resources, career stats, and auto-scrap protocol for a fresh MVP run. */
     resetProgress(): void {
       patchState(store, {
-        resources: { credits: 0, polymer: 0, scrap: 0 },
+        resources: { ...EMPTY_RESOURCES },
         stats: { totalPlayTime: 0, successfulRuns: 0, failedRuns: 0 },
         roomBackdropsEnabled: true,
         autoScrapTier: 0,

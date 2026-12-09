@@ -128,11 +128,15 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
                         ? 'border-emerald-400/70 bg-emerald-950/60 text-emerald-200'
                         : 'border-rose-400/70 bg-rose-950/60 text-rose-200'">
                   <span class="sx-led" aria-hidden="true"></span>
-                  {{ result.success ? 'Victory' : 'Salvage only' }}
+                  {{ result.success ? 'Victory' : result.squadWiped ? 'Squad wiped' : 'Salvage only' }}
                 </span>
               </div>
               <h2 id="settlement-heading" class="text-xl sm:text-2xl font-bold text-white leading-tight">
-                {{ result.success ? 'Mission complete' : 'Mission failed: emergency salvage recovered' }}
+                {{ result.success
+                  ? 'Mission complete'
+                  : result.squadWiped
+                    ? 'Squad wiped: run lost'
+                    : 'Mission failed: emergency salvage recovered' }}
               </h2>
               <p class="text-xs sm:text-sm text-slate-300">
                 Target: <span class="text-white font-semibold">{{ result.enemyName }}</span>
@@ -161,12 +165,29 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
               </dl>
             </div>
 
+            @if (result.squadWiped) {
+              <div data-testid="squad-wipe-notice"
+                   role="status"
+                   class="sx-well border-rose-500/60 bg-rose-950/40 p-3 space-y-1.5 text-xs sm:text-sm text-rose-100">
+                <p class="font-semibold text-rose-200">Every drone was destroyed. This run is over.</p>
+                <p>
+                  Lost <span class="sx-readout text-white">{{ result.creditsLost }}</span> Credits,
+                  <span class="sx-readout text-white">{{ result.scrapLost }}</span> Scrap, all fitted parts,
+                  and the drones in Bays 2 to 5.
+                </p>
+                <p class="text-rose-200/90">
+                  Kept: Zenith Data, Polymer, unlocked bays, blueprints, and Gambits.
+                  Bay 1 is back on the free Starter Kit. Rebuild Bays 2 to 5 in Research.
+                </p>
+              </div>
+            }
+
             <div class="space-y-2.5">
               <h3 class="sx-title text-xs sm:text-sm"
                   [ngClass]="result.success ? 'text-emerald-300' : 'text-rose-300'">
                 Recovered rewards
               </h3>
-              <div class="grid grid-cols-3 gap-2 sm:gap-3 min-w-0">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 min-w-0">
                 <div class="sx-well border-amber-500/45 p-2.5 sm:p-3 text-center min-w-0">
                   <div class="sx-label text-slate-400">Credits</div>
                   <div data-testid="reward-credits" class="sx-readout mt-1 text-base sm:text-lg text-amber-300">
@@ -183,6 +204,12 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
                   <div class="sx-label text-slate-400">Scrap</div>
                   <div data-testid="reward-scrap" class="sx-readout mt-1 text-base sm:text-lg text-orange-300">
                     +{{ result.scrapEarned }}
+                  </div>
+                </div>
+                <div class="sx-well border-violet-500/45 p-2.5 sm:p-3 text-center min-w-0">
+                  <div class="sx-label text-slate-400">Zenith Data</div>
+                  <div data-testid="reward-zenith-data" class="sx-readout mt-1 text-base sm:text-lg text-violet-300">
+                    +{{ result.zenithDataEarned }}
                   </div>
                 </div>
               </div>

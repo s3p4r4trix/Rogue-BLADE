@@ -10,9 +10,7 @@ const BASE_PROJECT: ResearchProject = {
   name: 'Test Alloy',
   description: 'A blueprint used only by this spec.',
   category: 'ALLOY',
-  costPolymer: 10,
-  costScrap: 20,
-  costCredits: 30,
+  cost: { polymer: 10, zenithData: 30 },
   timeToCompleteSeconds: 12,
   prerequisites: [],
   isCompleted: false,
@@ -20,7 +18,7 @@ const BASE_PROJECT: ResearchProject = {
   progressPercent: 0,
 };
 
-const RICH_RESOURCES: PlayerResources = { credits: 999, polymer: 999, scrap: 999 };
+const RICH_RESOURCES: PlayerResources = { credits: 999, polymer: 999, scrap: 999, zenithData: 999 };
 
 interface CardInputs {
   project?: Partial<ResearchProject>;
@@ -84,11 +82,11 @@ describe('ResearchProjectCard', () => {
    * in red so they know what to earn, while resources they already have stay neutral.
    */
   it('renders the unaffordable state and marks only the short resource red', () => {
-    const card = render({ canAfford: false, resources: { credits: 999, polymer: 0, scrap: 999 } });
+    const card = render({ canAfford: false, resources: { credits: 999, polymer: 0, scrap: 999, zenithData: 999 } });
     expect(card.dataset['state']).toBe('unaffordable');
     expect(card.textContent).toContain('Need resources');
     const amounts = Array.from(card.querySelectorAll('dd')) as HTMLElement[];
-    expect(amounts.map((amount) => amount.textContent?.replace(/\s+/g, ''))).toEqual(['0/10', '999/20', '999/30']);
+    expect(amounts.map((amount) => amount.textContent?.replace(/\s+/g, ''))).toEqual(['0/10', '999/30']);
     expect(amounts[0].className).toContain('text-rose-300');
     expect(amounts[1].className).not.toContain('rose');
     expect(card.querySelector('button')).toBeNull();
@@ -125,7 +123,7 @@ describe('ResearchProjectCard', () => {
     const card = render({ project: { isCompleted: true, isStarted: true, unlockedBayNumber: 2 }, prereqsMet: false });
     expect(card.dataset['state']).toBe('done');
     expect(card.textContent).toContain('Unlocked');
-    expect(card.textContent).toContain('Bay ready in the Workshop');
+    expect(card.textContent).toContain('Bay unlocked for good');
   });
 
   /**

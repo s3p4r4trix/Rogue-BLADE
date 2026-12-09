@@ -11,6 +11,8 @@ import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
 interface BaySlotView {
   bayNumber: number;
   shuriken: Shuriken | null;
+  /** Bay is permanently unlocked (it may still be empty after a wipe). */
+  isUnlocked: boolean;
   isActive: boolean;
 }
 
@@ -35,7 +37,11 @@ interface BaySlotView {
                   [attr.data-testid]="'bay-tab-' + bay.bayNumber"
                   [attr.aria-pressed]="bay.isActive"
                   [disabled]="!bay.shuriken"
-                  [title]="bay.shuriken ? bay.shuriken.name : 'Bay ' + bay.bayNumber + ' is locked. Unlock it in Research.'"
+                  [title]="bay.shuriken
+                    ? bay.shuriken.name
+                    : bay.isUnlocked
+                      ? 'Bay ' + bay.bayNumber + ' is empty. Fabricate its drone in Research.'
+                      : 'Bay ' + bay.bayNumber + ' is locked. Unlock it in Research.'"
                   (click)="selectBay(bay.shuriken)"
                   class="sx-btn min-h-[52px] min-w-[7.5rem] sm:min-w-0 shrink-0 sm:shrink px-1.5 py-1.5 border flex flex-col items-center justify-center gap-0.5 disabled:cursor-not-allowed"
                   [ngClass]="bay.shuriken
@@ -47,13 +53,18 @@ interface BaySlotView {
             @if (bay.shuriken; as drone) {
               <span class="text-sm font-semibold truncate w-full text-center">{{ drone.name }}</span>
             } @else {
-              <span class="text-sm truncate w-full text-center">Locked</span>
+              <span class="text-sm truncate w-full text-center">{{ bay.isUnlocked ? 'Empty' : 'Locked' }}</span>
             }
           </button>
         }
       </div>
 
-      @if (hasLockedBays()) {
+      @if (hasEmptyBays()) {
+        <p class="text-sm text-slate-400">
+          Empty bays?
+          <a routerLink="/genesis" data-testid="bay-fabricate-link" class="text-teal-300 underline hover:text-teal-200">Fabricate drones in Research</a>.
+        </p>
+      } @else if (hasLockedBays()) {
         <p class="text-sm text-slate-400">
           Need more drones?
           <a routerLink="/genesis" data-testid="bay-unlock-link" class="text-teal-300 underline hover:text-teal-200">Unlock bays in Research</a>.
@@ -153,6 +164,7 @@ export class SquadBayControls {
   readonly bays = computed<BaySlotView[]>(() => {
     const fleet = this.workshopStore.availableShurikens();
     const activeId = this.activeShuriken()?.id;
+    const unlockedBayCount = this.workshopStore.unlockedBayCount();
     const byBay = new Map<number, Shuriken>();
     fleet.forEach((shuriken, index) => {
       byBay.set(getBayNumber(shuriken.id, index), shuriken);
@@ -164,13 +176,17 @@ export class SquadBayControls {
       slots.push({
         bayNumber,
         shuriken,
+        isUnlocked: bayNumber <= unlockedBayCount,
         isActive: !!shuriken && shuriken.id === activeId
       });
     }
     return slots;
   });
 
-  readonly hasLockedBays = computed(() => this.bays().some((bay) => !bay.shuriken));
+  readonly hasLockedBays = computed(() => this.bays().some((bay) => !bay.isUnlocked));
+
+  /** Unlocked bays left empty by a wipe; points the player at fabrication instead of research. */
+  readonly hasEmptyBays = computed(() => this.bays().some((bay) => bay.isUnlocked && !bay.shuriken));
 
   readonly activeBayNumber = computed(() => {
     const fleet = this.workshopStore.availableShurikens();

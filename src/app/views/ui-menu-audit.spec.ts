@@ -28,6 +28,7 @@ describe('UI Menu Audit regressions & keyboard contracts', () => {
     const store = TestBed.inject(WorkshopStore);
     store.resetWorkshop();
     store.unlockDroneBay(2);
+    store.fabricateDrone(2);
     const bay2 = store.availableShurikens()[1];
     store.setActiveShuriken(bay2.id);
     // Make Bay 2 invalid (missing mandatory hull)
@@ -140,6 +141,7 @@ describe('UI Menu Audit regressions & keyboard contracts', () => {
     const store = TestBed.inject(WorkshopStore);
     store.resetWorkshop();
     store.unlockDroneBay(2);
+    store.fabricateDrone(2);
     const [bay1, bay2] = store.availableShurikens();
     const feral = HARDWARE_INVENTORY.semiAIs[0];
     store.equipComponent(bay1.id, 'semiAI', feral);

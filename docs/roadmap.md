@@ -5,7 +5,7 @@ This document tracks **only unfinished** development milestones and the locked c
 ## Locked Baseline Constraints
 
 - **Pure Passive Auto-Battler:** Gambits drive 100% of combat behavior; no manual combat overrides. Arena controls stay limited to Pause/Play, `1x`/`2x` speed, and tactical overlays.
-- **Mobile-First Responsive UI:** Target `375x812` portrait through desktop with zero horizontal overflow, sticky `TopBar` (`CR / PLY / SCR`), and lightweight CSS styling.
+- **Mobile-First Responsive UI:** Target `375x812` portrait through desktop with zero horizontal overflow, sticky `TopBar` (`CR / PLY / SCR / ZD`), and lightweight CSS styling.
 - **SSoT Mechanics Sync:** Update `docs/core_mechanics.md` before or concurrently with any math/mechanics code change.
 - **Save Schema Discipline:** Version persisted state (`rogueBlade_saveVersion`) and migrate cleanly when introducing breaking schema changes.
 
@@ -35,9 +35,6 @@ This document tracks **only unfinished** development milestones and the locked c
 - **Why Go Again (`Zenith Data` + Escalating Squad Curve):** Earned per kill/wave/elite, permanent `Zenith Data` turns even failed runs into long-term power (unlocking Bays, NPCs, Blueprints, and **Zenith Data Fabricator** discounts). Steep Drone #2–5 costs keep a 5-drone squad an earned peak-run milestone rather than an automatic default.
 
 ### M3 Checklist
-- [ ] **Two-Tier Hardcore Roguelike Economy & Cost Curve:**
-  - **Run-Bound (`Credits`, `Scrap`, Equipped Gear, Overclock Mods):** Lost 100% on total squad wipe. After a wipe, Bay 1 deploys a free Starter Kit; Drones #2–5 must be fabricated per run for unlocked bays on a high-stakes escalating cost curve (e.g., ~200 / 500 / 1000 / 2000 CR + Scrap).
-  - **Permanent (`Zenith Data`, `Polymer`, Unlocked Drone Bays, Blueprints):** Earned from kills, elites, and waves; persist across wipes to fund permanent Genesis Chamber bays (1 drone capacity per bay), Blueprints, Workshop NPCs, and **Zenith Data Fabricator** discounts (up to 40% off in-run Drone #2–5 fabrication costs).
 - [ ] **Run-Specific Overclock Mods & Persistent Hull Damage:** Buy temporary run-only Overclock Mods between nodes; retain post-strike hull damage across run nodes and spend run resources at the Repair Deck to restore hulls.
 - [ ] **Node-Based Liberation Campaign:** Slay-the-Spire style route selection across Mega-City sectors (Patrol, Alien Depot, SOS Signal, Elite, Workshop/Rest, Sector Boss).
 - [ ] **Instanced ARPG Hardware Drops & Permadeath:** Replace blueprint-only sharing with instanced loot quantities; Elites and Bosses drop tiered/conditioned gear (`Scavenged`, `Overclocked`, `Mil-Spec`, `Zenith-Tech`) with randomized stat rolls; total squad wipe loses equipped run hardware.
