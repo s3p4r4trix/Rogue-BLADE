@@ -8,6 +8,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "check": "node scripts/check.mjs",
+    "sim": "node scripts/sim.mjs",
     "coverage": "ng test --watch=false --coverage"
   },
   "private": true,
