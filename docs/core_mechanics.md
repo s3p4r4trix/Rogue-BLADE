@@ -604,6 +604,8 @@ All movement uses smooth acceleration toward a target velocity. The acceleration
 
 **Initial Detection (No Omniscience):** Drones start a mission with `lastSeenPos = null` and begin in `PATROLLING`. They have no information about enemy coordinates until they achieve a Sensor Lock (`dist <= effectiveRange` AND clear LOS, or Terahertz bypass).
 
+**Squad Information Channels:** Sensing is per drone: no contact, `lastSeenPos`, or damage-registry entry (8.12) is broadcast to squadmates. The only squad channel is the Follower Gambit `act_focus_master_target`, which hands a Follower the Leader's `targetId` (one way, Leader to Follower, costs a Gambit slot, subject to the `iffAccuracy` roll). Any further sharing must be Gambit-gated and pass the M2.9 win-rate gate (see `docs/roadmap.md`, M2.9 step 8).
+
 **Line of Sight & Terahertz Bypass:** A parametric ray is cast from the entity's position to the target. If the ray intersects any obstacle AABB taller than `entity.z`, LOS is blocked. Units equipped with a **Terahertz Array (`sens-terahertz`)** bypass obstacle occlusion for target lock detection (`canBypassObstacleLOS = true`).
 
 **Enemy Vision (Dynamic FOV Polygon):** Enemies have a 120-degree field of view (FOV).
