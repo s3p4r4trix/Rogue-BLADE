@@ -3,7 +3,14 @@ import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, DroneOutcome, StrikeSettlement } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
 import { resolveTopGambitActionId } from '../utils/combat-telemetry.utils';
-import { computeZenithDataReward, isTotalSquadWipe } from '../utils/economy.utils';
+import { resolveHullHp } from '../utils/drone-hull.utils';
+import {
+  computeDefeatSalvage,
+  computeRepairScrapCost,
+  computeZenithDataReward,
+  getWinLoot,
+  isTotalSquadWipe
+} from '../utils/economy.utils';
 import { getDroneVitalStatus } from '../utils/squad-display.utils';
 import { PlayerStore } from './player.store';
 import { ScrapFilterService } from './scrap-filter.service';
@@ -35,23 +42,12 @@ export class StrikeRewardService {
     const defeatWaveMult =
       1 + wavesCleared * COMBAT_CONFIG.SWARM.WAVE_DEFEAT_SALVAGE_BONUS;
 
+    // Fixed loot per tier (core_mechanics.md Section 6.8.2): contract, squad power, and run history
+    // no longer change the payout. A defeat pays only a salvage share of it, never Polymer.
+    const winLoot = getWinLoot(mission.difficulty);
     const rawLoot = success
-      ? {
-          polymer: this.randomInt(mission.potentialLoot.polymerMin, mission.potentialLoot.polymerMax),
-          scrap: this.randomInt(mission.potentialLoot.scrapMin, mission.potentialLoot.scrapMax),
-          credits: mission.potentialLoot.creditsBonus,
-          zenithData: 0
-        }
-      : {
-          polymer: 0,
-          scrap: Math.floor(
-            Math.max(15, Math.floor(mission.potentialLoot.scrapMin * 0.25)) * defeatWaveMult
-          ),
-          credits: Math.floor(
-            Math.max(10, Math.floor(mission.potentialLoot.creditsBonus * 0.15)) * defeatWaveMult
-          ),
-          zenithData: 0
-        };
+      ? { polymer: winLoot.polymer, scrap: winLoot.scrap, credits: winLoot.credits, zenithData: 0 }
+      : { polymer: 0, ...computeDefeatSalvage(mission.difficulty, defeatWaveMult), zenithData: 0 };
 
     const deployedDrones = Array.isArray(playerEntities)
       ? playerEntities
@@ -87,6 +83,11 @@ export class StrikeRewardService {
     let hullRemaining = 0;
     let maxHull = 0;
     const droneOutcomes: DroneOutcome[] = [];
+    const storedDrones = this.workshopStore.availableShurikens();
+    /** Drones that end this strike alive, with their raw hull HP, to persist (Section 6.8.3). */
+    const survivorHulls: { id: string; hp: number }[] = [];
+    const destroyedDroneIds: string[] = [];
+    let repairScrapDue = 0;
 
     for (const drone of deployedDrones) {
       const droneHull = Math.max(0, Math.round(drone.stats.hp));
@@ -119,9 +120,21 @@ export class StrikeRewardService {
         emergencyReboots
       });
 
+      // Hull persists between strikes, so lost health is this strike's drop from the stored start HP,
+      // not the distance from full (which would recount damage that is still unrepaired).
+      const storedDrone = storedDrones.find((candidate) => candidate.id === drone.id);
+      const startingHull = storedDrone ? resolveHullHp(storedDrone, drone.stats.maxHp) : drone.stats.maxHp;
+      const rawHull = Math.max(0, drone.stats.hp);
+      if (rawHull <= 0) {
+        destroyedDroneIds.push(drone.id);
+      } else {
+        survivorHulls.push({ id: drone.id, hp: Math.min(rawHull, drone.stats.maxHp) });
+        repairScrapDue += computeRepairScrapCost(drone.stats.maxHp - rawHull);
+      }
+
       this.workshopStore.recordCombatStats(drone.id, {
         enemiesKilled: kills,
-        lostHealth: Math.max(0, droneMaxHull - droneHull),
+        lostHealth: Math.max(0, Math.round(startingHull - rawHull)),
         timeOnline: Math.max(0, Math.round(durationSeconds))
       });
     }
@@ -134,6 +147,15 @@ export class StrikeRewardService {
       scrapLost = this.playerStore.resources().scrap;
       this.playerStore.wipeRunResources();
       this.workshopStore.wipeSquad();
+    } else {
+      // Settled hull HP is stored raw; the destroyed ones are scrapped with their parts and Bay 1
+      // refills with a free Starter Kit drone (Section 6.8.3).
+      for (const survivor of survivorHulls) {
+        this.workshopStore.setHullHp(survivor.id, survivor.hp);
+      }
+      if (destroyedDroneIds.length > 0) {
+        this.workshopStore.scrapDrones(destroyedDroneIds);
+      }
     }
 
     return {
@@ -145,6 +167,8 @@ export class StrikeRewardService {
       zenithDataEarned,
       convertedPolymerToScrap,
       squadWiped,
+      scrappedDroneIds: squadWiped ? [] : destroyedDroneIds,
+      repairScrapDue: squadWiped ? 0 : repairScrapDue,
       creditsLost,
       scrapLost,
       hullRemaining,
@@ -154,11 +178,5 @@ export class StrikeRewardService {
       totalWaves,
       droneOutcomes
     };
-  }
-
-  private randomInt(min: number, max: number): number {
-    const low = Math.min(min, max);
-    const high = Math.max(min, max);
-    return Math.floor(Math.random() * (high - low + 1)) + low;
   }
 }

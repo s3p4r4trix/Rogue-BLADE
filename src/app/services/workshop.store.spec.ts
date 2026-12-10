@@ -611,4 +611,89 @@ describe('WorkshopStore', () => {
       expect(TestBed.inject(WorkshopStore).unlockedBayCount()).toBe(expected);
     });
   });
+
+  describe('persistent hull HP and scrapping (core_mechanics.md 6.8.3)', () => {
+    const starterMaxHp = DEFAULT_SHURIKEN.hull!.maxHp + (DEFAULT_SHURIKEN.engine?.maxHpBonus ?? 0);
+
+    /** WHY: setHullHp is the only writer of stored HP, so it must clamp to the real maximum. */
+    it('should clamp stored hull HP into zero and the drone maximum', () => {
+      store.setHullHp('shuriken-01', 33.7);
+      expect(store.availableShurikens()[0].hp).toBe(33.7);
+      store.setHullHp('shuriken-01', 9999);
+      expect(store.availableShurikens()[0].hp).toBe(starterMaxHp);
+      store.setHullHp('shuriken-01', -5);
+      expect(store.availableShurikens()[0].hp).toBe(0);
+    });
+
+    /**
+     * WHY: "Swapping parts never heals". A damaged drone that swaps to a bigger hull keeps its
+     * HP (the deficit grows), and a full drone must not be healed by the swap either.
+     */
+    it('should keep the deficit when a bigger hull is equipped and clamp when a smaller one is', () => {
+      const durasteel = HARDWARE_INVENTORY.hulls.find((hull) => hull.id === 'hull-durasteel')!;
+      store.setHullHp('shuriken-01', 50);
+      store.equipComponent('shuriken-01', 'hull', durasteel);
+      expect(store.availableShurikens()[0].hp).toBe(50);
+
+      store.equipComponent('shuriken-01', 'hull', DEFAULT_SHURIKEN.hull);
+      store.setHullHp('shuriken-01', starterMaxHp);
+      store.equipComponent('shuriken-01', 'hull', durasteel);
+      expect(store.availableShurikens()[0].hp).toBe(starterMaxHp);
+      store.equipComponent('shuriken-01', 'hull', DEFAULT_SHURIKEN.hull);
+      expect(store.availableShurikens()[0].hp).toBe(starterMaxHp);
+    });
+
+    /**
+     * WHY: A destroyed Bay 1 drone must be replaced at once (zero-softlock rule) with a full-HP
+     * starter that keeps the identity and career stats, while other drones are untouched.
+     */
+    it('should refill Bay 1 with a full-HP Starter Kit when it is scrapped', () => {
+      store.unlockDroneBay(2);
+      store.fabricateDrone(2);
+      store.renameShuriken('shuriken-01', 'Nova');
+      store.recordCombatStats('shuriken-01', { enemiesKilled: 4, lostHealth: 10, timeOnline: 30 });
+      store.equipComponent('shuriken-01', 'hull', HARDWARE_INVENTORY.hulls[2]);
+      store.setHullHp('shuriken-02', 20);
+
+      store.scrapDrones(['shuriken-01']);
+
+      const hangar = store.availableShurikens();
+      expect(hangar.map((drone: any) => drone.id)).toEqual(['shuriken-01', 'shuriken-02']);
+      expect(hangar[0].name).toBe('Nova');
+      expect(hangar[0].stats.enemiesKilled).toBe(4);
+      expect(hangar[0].hull.id).toBe(DEFAULT_SHURIKEN.hull!.id);
+      expect(hangar[0].hp).toBeUndefined();
+      expect(hangar[1].hp).toBe(20);
+    });
+
+    /**
+     * WHY: A scrapped Bay 2-5 drone leaves its bay empty (refabricate at the Section 6.7.4 price),
+     * drops any link to it, and moves the active selection to Bay 1.
+     */
+    it('should empty a scrapped bay, unlink its followers, and move the active drone to Bay 1', () => {
+      store.unlockDroneBay(2);
+      store.unlockDroneBay(3);
+      store.fabricateDrone(2);
+      store.fabricateDrone(3);
+      store.equipComponent('shuriken-02', 'semiAI', HARDWARE_INVENTORY.semiAIs[0]);
+      store.setCoordination('shuriken-02', 'MASTER');
+      store.setCoordination('shuriken-03', 'SLAVE', 'shuriken-02');
+      store.setActiveShuriken('shuriken-02');
+
+      store.scrapDrones(['shuriken-02']);
+
+      expect(store.availableShurikens().map((drone: any) => drone.id)).toEqual(['shuriken-01', 'shuriken-03']);
+      expect(store.emptyBayNumbers()).toEqual([2]);
+      expect(store.availableShurikens()[1].coordinationMode).toBe('SOLO');
+      expect(store.availableShurikens()[1].masterId).toBeUndefined();
+      expect(store.activeShurikenId()).toBe('shuriken-01');
+    });
+
+    /** WHY: Unknown ids must be a no-op so a stale settlement can never wipe a healthy hangar. */
+    it('should ignore unknown ids when scrapping', () => {
+      const before = store.availableShurikens();
+      store.scrapDrones(['shuriken-09']);
+      expect(store.availableShurikens()).toBe(before);
+    });
+  });
 });

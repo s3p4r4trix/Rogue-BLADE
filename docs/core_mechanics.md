@@ -62,6 +62,21 @@ Every value in this table is asserted against the code by `src/app/data/docs-syn
 | `TIER_II_DAMAGE_MULT` | 1.25 |
 | `TIER_III_DAMAGE_MULT` | 1.6 |
 | `TIER_IV_DAMAGE_MULT` | 2 |
+| `ZENITH_DATA_PER_KILL` | 1 |
+| `ZENITH_DATA_PER_WAVE` | 2 |
+| `REPAIR_SCRAP_PER_HP` | 0.5 |
+| `TIER_I_WIN_CREDITS` | 60 |
+| `TIER_I_WIN_SCRAP` | 40 |
+| `TIER_I_WIN_POLYMER` | 12 |
+| `TIER_II_WIN_CREDITS` | 150 |
+| `TIER_II_WIN_SCRAP` | 100 |
+| `TIER_II_WIN_POLYMER` | 30 |
+| `TIER_III_WIN_CREDITS` | 320 |
+| `TIER_III_WIN_SCRAP` | 220 |
+| `TIER_III_WIN_POLYMER` | 60 |
+| `TIER_IV_WIN_CREDITS` | 600 |
+| `TIER_IV_WIN_SCRAP` | 400 |
+| `TIER_IV_WIN_POLYMER` | 110 |
 
 ### A. Anti-Grav Engines
 
@@ -305,7 +320,7 @@ If a **Player-owned Shuriken** collides with an enemy while NOT in the `STRIKING
 6\. Mission Difficulty & Scaling
 --------------------------------
 
-Mission resistance and rewards scale dynamically based on the player's squad power, mission tier, and successful run history.
+Mission resistance scales with mission tier and successful run history. Loot is fixed per tier (Section 6.2).
 
 > **Approved change, not yet implemented (`docs/roadmap.md` M3, "Threat Bar & Tier Gating"):** A run-bound `threatLevel` will gate which tiers the contract board offers. A run starts with Tier I only, gains one tick per settled strike, never drops, and resets on a squad wipe. Every `successfulRuns` term in Sections 6.2, 6.3 (`runScale`), and 6.6 (Overdrive timer growth) will be deleted. The formulas below describe the shipped code until that item lands. Exact `threatLevel` formulas will replace this note in the same change as the code.
 
@@ -314,13 +329,9 @@ Mission resistance and rewards scale dynamically based on the player's squad pow
 *   **Formula:** `squadPower = (routineCapacity * 25) + (baseDamage * 15) + (maxHP * 0.5)`
 *   **Averaging:** For missions, the average `squadPower` of all available shurikens is used.
 
-### 6.2 Progression Multipliers (Tiers)
+### 6.2 Contract Loot (Fixed Per Tier)
 
-Missions are categorized into Tiers, each applying a multiplier to contract loot:
-*   **Tier I (Low):** `tierMultiplier = min(0.8, 0.4 + (successfulRuns * 0.01))`
-*   **Tier II (Moderate):** `tierMultiplier = min(2.0, 1.0 + (successfulRuns * 0.02))`
-*   **Tier III (High):** `tierMultiplier = min(5.0, 2.5 + (successfulRuns * 0.05))`
-*   **Base Loot:** `baseLoot = squadPower * tierMultiplier`
+Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. The old `baseLoot = squadPower * tierMultiplier` formula is deleted (Section 6.8.1 explains why). Each win pays the fixed table in Section 6.8.2, keyed only by the contract's tier. `squadPower` (Section 6.1) no longer feeds any reward.
 
 ### 6.3 Archetype-Preserving Enemy Scaling
 
@@ -353,7 +364,7 @@ Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCY
     2. Run a `1.5s` transition beat during which normal energy and shield regeneration tick.
     3. Increment `currentWave` and spawn the next wave at far-edge arena slots.
     4. Any `WITHDRAWN` player drones remain withdrawn for the remainder of the strike.
-*   **Multi-Wave Rewards:** Victory loot keeps the existing `tierMultiplier` formula (Section 6.2) unchanged. Defeat salvage scales with completed waves: `defeatWaveMult = 1 + (wavesCleared * 0.20)` (`WAVE_DEFEAT_SALVAGE_BONUS = 0.20`).
+*   **Multi-Wave Rewards:** Victory loot is the fixed per-tier table (Sections 6.2 and 6.8.2). Defeat salvage scales with completed waves: `defeatWaveMult = 1 + (wavesCleared * 0.20)` (`WAVE_DEFEAT_SALVAGE_BONUS = 0.20`), on the base given in Section 6.8.2.
 
 ### 6.5 Drone Bay 2–5 & Semi-AI Genesis Chamber Progression
 
@@ -410,12 +421,15 @@ Resources split into two tiers so a lost run hurts without ever blocking a relau
 Zenith Data is awarded after every settled strike, win or loss, so even a failed run moves long-term progress forward:
 
 *   `zenithDataEarned = squadKills * ZENITH_DATA_PER_KILL + wavesCleared * ZENITH_DATA_PER_WAVE`
-*   `ZENITH_DATA_PER_KILL = 2`, `ZENITH_DATA_PER_WAVE = 5`.
+*   `ZENITH_DATA_PER_KILL = 1`, `ZENITH_DATA_PER_WAVE = 2` (was `2` / `5`; retuned by Section 6.8.5).
 *   `squadKills` is the sum of `telemetry.kills` across all deployed drones. `wavesCleared` is the Section 6.4 counter (equal to `totalWaves` on victory).
 *   Zenith Data bypasses the Auto-Scrap Filter. Elite and boss bonuses are deferred until elites exist.
 
 #### 6.7.2 Wipe Condition
 A **total squad wipe** happens only when a strike is lost (`success = false`) AND every deployed drone has `hp <= 0`. A tactical retreat, or a defeat where any drone ended `WITHDRAWN` with `hp > 0`, loses the contract but keeps the run.
+
+#### 6.7.2b Partial Loss (Section 6.8.3)
+A strike that is not a total wipe can still destroy individual drones (`hp <= 0` at settlement). Each destroyed drone is scrapped with every part it carries; the others keep their remaining hull HP. Section 6.8.3 holds the rules.
 
 #### 6.7.3 Wipe Resolution
 Applied once during strike settlement, after career stats are recorded:
@@ -440,9 +454,9 @@ An unlocked, empty Bay `n` (`2 <= n <= unlockedBayCount`) is filled by fabricati
 *   A fabricated drone restores the bay's saved Gambit routines if any exist; otherwise it gets the default routines.
 *   Zenith Data Fabricator discounts (up to 40%) arrive with Workshop NPC Meta-Upgrades and are not applied yet.
 
-### 6.8 Economy Pacing Rework (PROPOSED, not implemented)
+### 6.8 Economy Pacing Rework (PR 1 implemented; PR 2 pending)
 
-> **Status:** design for review. Every number below is a proposal awaiting the owner's sign-off; none is in code, and none is in the machine-checked table in Section 2 until the code lands. It implements the five M3 pacing decisions (`docs/roadmap.md`, Locked M3 Decisions). Sections 6.2 (loot), 6.4 (defeat salvage), and 6.7.1 (Zenith Data constants) are replaced by this section when the code ships.
+> **Status:** the owner signed off every number on 2026-12-10. **PR 1 is in code:** fixed loot (6.8.2), repair, persistent hull HP and scrapping destroyed drones (6.8.3), and the Zenith Data constants (6.8.5). **PR 2 is not in code yet:** the Part Stash and per-drone fabrication (6.8.4) and the save migration (6.8.6). Until PR 2 lands, parts are still shared across drones as before. Sections 6.2 and 6.7.1 are replaced; Section 6.4 keeps its wave plans and its defeat multiplier.
 
 #### 6.8.1 Why the current economy cannot pace
 *   **Loot snowballs with gear.** Today `baseLoot = squadPower * tierMultiplier`. A starter drone has `squadPower` of about `420` (`2*25 + 22*15 + 80*0.5`, estimated from Section 6.1), so a Tier I win pays about `85-135` Polymer. A Tier III reference build (Energy Blade, Cortex, Durasteel) has `squadPower` of about `1,900` (estimated, Section 6.1), so one fresh-run Tier III win (`2.5x`) pays about `2,400-3,800` Polymer against a full research tree price of `5,070` Polymer. Better gear pays far more, the loop the Fixed Loot decision removes.
@@ -468,8 +482,9 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 *   `repairScrapCost = ceil((maxHp - hp) * REPAIR_SCRAP_PER_HP)` with `REPAIR_SCRAP_PER_HP = 0.5`.
 *   Repair is per drone, in the Workshop, all at once or partial by HP. It fails without a partial charge when Scrap is short.
 *   **Why `0.5`:** a flat per-HP price is fair across hulls because enemies deal absolute damage, not a share of hull. Repair is only paid on drones that survive, so the cost uses hull lost in **won** fights (sim, same protocol as Section 6.8.1): the starter drone at Tier I loses `45%` of `80` HP, about `36` HP or `18` Scrap against `40` Scrap of loot (`45%`). The Tier II reference at Tier II loses `57%` of `80` HP, about `45` HP or `23` Scrap against `100` (`23%`). The Tier III reference on Durasteel (`300` HP) at Tier III loses `71%` in its wins, about `214` HP or `107` Scrap against `220` (`49%`). Upkeep is felt at every tier without making a win unprofitable.
+*   **Implementation:** `Shuriken.hp` is optional; absent means full HP, which is how every pre-rework save loads, so PR 1 needs no schema bump. Repair is `DroneRepairService`, and `StrikeRewardService` writes the settled HP back. `lostHealth` in career stats counts HP actually lost in the strike (start HP minus end HP), not `maxHp - hp`.
 *   **Stored HP:** `hp` is stored as an absolute value on the drone (raw, not rounded; settlement rounds for display only, and the destroyed test uses the raw value). When the hull or engine changes, `hp = min(hp, newMaxHp)`: a bigger hull leaves the deficit to repair at the normal price, and a smaller one clamps. Swapping parts therefore never heals.
-*   **Destroyed drone:** at `hp <= 0` after a strike the squad survives, the drone and every equipped part is scrapped. Bay 1 refills at once with a free Starter Kit drone at full HP (Section 6.7.3 step 3, zero-softlock rule). Bays 2-5 stay empty and refill at the Section 6.7.4 fabrication cost. As in `wipeSquad` today, scrapping clears any MASTER/SLAVE link to the lost drone and moves `activeShurikenId` to Bay 1 if the lost drone was active.
+*   **Destroyed drone:** at `hp <= 0` after a strike (win or loss) the squad survives, the drone and every equipped part is scrapped. Bay 1 refills at once with a free Starter Kit drone at full HP (Section 6.7.3 step 3, zero-softlock rule). Bays 2-5 stay empty and refill at the Section 6.7.4 fabrication cost. As in `wipeSquad` today, scrapping clears any MASTER/SLAVE link to the lost drone and moves `activeShurikenId` to Bay 1 if the lost drone was active.
 
 #### 6.8.4 Part Stash and per-drone fabrication
 *   A researched blueprint grants only the right to fabricate. Each fabricated copy is a **part instance** in the run-bound Part Stash. Equipping moves a copy from the stash onto a drone, unequipping moves it back. A wipe empties the stash and every drone's parts.
@@ -490,7 +505,7 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 #### 6.8.6 Save migration
 *   Bump `SAVE_SCHEMA_VERSION` from `'m3-1'` and add `'m3-1'` to the `ensureSaveSchemaVersion` migrate list alongside `'mvp-1'`, `'m2-1'`, and `'m2-2'`. **Required:** any version not on that list with data present hits `clearAllSavedData()`, so a bare bump wipes every existing save (reproduced by seeding an `m3-1` save and running the function with the version changed). The migration must have a spec that loads an `m3-1` fixture and asserts nothing is lost.
 *   Every drone gets its current full `maxHp` as stored `hp`.
-*   **One free instance per equipped slot, per drone.** Saves today equip the same part on several drones, so each drone keeps every part it has equipped, each equipped part becomes its own instance, and the Part Stash starts empty. Every other unlocked blueprint starts with zero copies. No build is broken and no free extra copies are minted.
+*   **One instance per equipped slot, plus one spare per blueprint (decided 2026-12-10).** Saves today equip the same part on several drones, so each drone keeps one instance of every part it has equipped. On top of that the Part Stash gets **one spare copy of every unlocked blueprint**, so a migrated player can rebuild or swap one drone without paying at once. No build is broken. This replaces the earlier rule that the stash starts empty. Cost to the design: every migrated save gets a free spare of each unlocked part (at most the full catalog, a one-time gift), and the stash must hold the spare even for a blueprint that is also equipped.
 *   **Required slots never go empty.** Only `shield` and `semiAI` can be unequipped to the stash. Equipping into a required slot returns the old part to the stash (a starter part returns nothing, since starter parts are unlimited).
 *   Credits, Scrap, Polymer, and Zenith Data balances are kept as they are. A save sitting on a large old-formula Polymer balance finishes research faster than a fresh player. This is accepted, because clamping a balance would take progress the player already earned.
 

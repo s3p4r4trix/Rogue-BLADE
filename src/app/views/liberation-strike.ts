@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import { TierLoot } from '../constants/economy-config';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { MissionContract } from '../models/mission-model';
 import { STATUS_TONE_BADGE_CLASSES } from '../models/availability.model';
@@ -10,6 +11,8 @@ import { MissionStore } from '../services/mission.store';
 import { PlayerStore } from '../services/player.store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
+import { resolveHullHp } from '../utils/drone-hull.utils';
+import { getWinLoot } from '../utils/economy.utils';
 import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
 import { PageHeader } from '../components/page-header';
 
@@ -44,6 +47,7 @@ import { PageHeader } from '../components/page-header';
               @for (contract of availableContracts(); track contract.id) {
                 @let preview = getScaledEnemyPreview(contract);
                 @let waves = contract.totalWaves ?? 1;
+                @let rewards = winLootFor(contract);
                 @let isSelected = selectedContract()?.id === contract.id;
                 <button type="button"
                         role="radio"
@@ -91,9 +95,9 @@ import { PageHeader } from '../components/page-header';
                   <div class="mt-auto pt-3 border-t border-white/10 space-y-1">
                     <p class="sx-label text-slate-400">Rewards</p>
                     <dl class="grid grid-cols-3 gap-2 text-sm">
-                      <div><dt class="text-xs text-slate-400">Polymer</dt><dd class="sx-readout text-cyan-300">{{ contract.potentialLoot.polymerMin }}–{{ contract.potentialLoot.polymerMax }}</dd></div>
-                      <div><dt class="text-xs text-slate-400">Scrap</dt><dd class="sx-readout text-orange-300">{{ contract.potentialLoot.scrapMin }}–{{ contract.potentialLoot.scrapMax }}</dd></div>
-                      <div><dt class="text-xs text-slate-400">Credits</dt><dd class="sx-readout text-amber-300">+{{ contract.potentialLoot.creditsBonus }}</dd></div>
+                      <div><dt class="text-xs text-slate-400">Polymer</dt><dd class="sx-readout text-cyan-300">{{ rewards.polymer }}</dd></div>
+                      <div><dt class="text-xs text-slate-400">Scrap</dt><dd class="sx-readout text-orange-300">{{ rewards.scrap }}</dd></div>
+                      <div><dt class="text-xs text-slate-400">Credits</dt><dd class="sx-readout text-amber-300">+{{ rewards.credits }}</dd></div>
                     </dl>
                     <p class="text-xs text-slate-400" title="After this time, sudden-death Overdrive raises damage on both sides to end the fight.">
                       Overdrive starts at {{ contract.durationSeconds }}s
@@ -121,6 +125,10 @@ import { PageHeader } from '../components/page-header';
                       {{ status.isFit ? 'Ready' : 'Not ready' }}
                     </span>
                   </div>
+                  <p data-testid="preflight-hull" class="text-sm"
+                     [ngClass]="status.hullHp < status.maxHullHp ? 'text-orange-300' : 'text-slate-400'">
+                    Hull {{ ceil(status.hullHp) }}/{{ status.maxHullHp }}@if (status.hullHp < status.maxHullHp) { · damaged, repair in the Workshop }
+                  </p>
                   @if (status.problem; as problem) {
                     <p class="text-sm text-rose-200">{{ problem }}</p>
                   } @else if (status.validRoutines === 0) {
@@ -199,7 +207,9 @@ export class LiberationStrike {
       // The blocking reason, in plain words, so "Not ready" always says what to fix.
       const problem = stats.isDeployable ? null : (stats.validationErrors[0] ?? 'Build is not flight ready.');
 
-      return { shuriken, validRoutines, weight: stats.weight, isFit, isDeployable: stats.isDeployable, problem };
+      const hullHp = resolveHullHp(shuriken, stats.maxHp);
+
+      return { shuriken, validRoutines, weight: stats.weight, isFit, isDeployable: stats.isDeployable, problem, hullHp, maxHullHp: stats.maxHp };
     });
   });
 
@@ -222,6 +232,13 @@ export class LiberationStrike {
       isProblem: false,
     };
   });
+
+  /** Fixed win payout shown on a contract card (core_mechanics.md Section 6.8.2). */
+  winLootFor(contract: MissionContract): TierLoot {
+    return getWinLoot(contract.difficulty);
+  }
+
+  protected readonly ceil = Math.ceil;
 
   getScaledEnemyPreview(contract: MissionContract) {
     const template = ENEMY_TEMPLATES[contract.enemyTypeId] || ENEMY_TEMPLATES['GUARDIAN_UNIT'];

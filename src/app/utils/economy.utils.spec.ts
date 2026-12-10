@@ -4,6 +4,9 @@ import { DEFAULT_RESEARCH_PROJECT_DEFINITIONS } from '../data/research-projects.
 import { PlayerResources } from '../models/player-model';
 import {
   canAffordCost,
+  computeDefeatSalvage,
+  computeRepairScrapCost,
+  getWinLoot,
   computeZenithDataReward,
   getDroneFabricationCost,
   isTotalSquadWipe,
@@ -43,13 +46,13 @@ describe('economy.utils', () => {
    * formula must hold exactly, and corrupt telemetry (negative, NaN, Infinity, fractions) must
    * never award negative or runaway amounts.
    */
-  it('should award 2 per kill plus 5 per cleared wave and clamp corrupt inputs to zero', () => {
+  it('should award 1 per kill plus 2 per cleared wave and clamp corrupt inputs to zero', () => {
     expect(computeZenithDataReward(0, 0)).toBe(0);
     expect(computeZenithDataReward(3, 2)).toBe(3 * ECONOMY_CONFIG.ZENITH_DATA_PER_KILL + 2 * ECONOMY_CONFIG.ZENITH_DATA_PER_WAVE);
-    expect(computeZenithDataReward(3, 2)).toBe(16);
+    expect(computeZenithDataReward(3, 2)).toBe(7);
     expect(computeZenithDataReward(-4, -1)).toBe(0);
     expect(computeZenithDataReward(Number.NaN, Number.POSITIVE_INFINITY)).toBe(0);
-    expect(computeZenithDataReward(2.9, 1.9)).toBe(2 * 2 + 1 * 5);
+    expect(computeZenithDataReward(2.9, 1.9)).toBe(2 * 1 + 1 * 2);
   });
 
   /**
@@ -115,5 +118,23 @@ describe('economy.utils', () => {
       expect(project.cost.polymer, project.id).toBeGreaterThan(0);
       expect(project.cost.zenithData, project.id).toBeGreaterThan(0);
     }
+  });
+
+  /** WHY: core_mechanics.md 6.8.3. The repair price rounds up, so any real deficit costs Scrap, and corrupt input costs none. */
+  it('should price repair at half a Scrap per HP, rounded up, and ignore corrupt input', () => {
+    expect(computeRepairScrapCost(36)).toBe(18);
+    expect(computeRepairScrapCost(36.3)).toBe(19);
+    expect(computeRepairScrapCost(0.1)).toBe(1);
+    expect(computeRepairScrapCost(0)).toBe(0);
+    expect(computeRepairScrapCost(-5)).toBe(0);
+    expect(computeRepairScrapCost(Number.NaN)).toBe(0);
+  });
+
+  /** WHY: core_mechanics.md 6.8.2 table and defeat-salvage shape, including the floors. */
+  it('should read fixed win loot per tier and derive floored defeat salvage', () => {
+    expect(getWinLoot('Tier II (Moderate)')).toEqual({ credits: 150, scrap: 100, polymer: 30 });
+    expect(computeDefeatSalvage('Tier I (Low)', 1)).toEqual({ credits: 10, scrap: 15 });
+    expect(computeDefeatSalvage('Tier II (Moderate)', 1)).toEqual({ credits: 22, scrap: 25 });
+    expect(computeDefeatSalvage('Tier III (High)', 1.4)).toEqual({ credits: 67, scrap: 77 });
   });
 });

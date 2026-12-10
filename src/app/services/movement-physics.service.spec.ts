@@ -109,8 +109,7 @@ function makeMission(
         : enemyTypeId === 'PHALANX_TANK'
           ? 'Heavy Armor'
           : 'Balanced Defense',
-    enemyTypeId,
-    potentialLoot: { polymerMin: 10, polymerMax: 20, scrapMin: 10, scrapMax: 20, creditsBonus: 50 }
+    enemyTypeId
   };
 }
 

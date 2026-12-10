@@ -69,8 +69,7 @@ describe('Seedable combat RNG replay (core_mechanics.md Sec 8.18)', () => {
     durationSeconds: 9999,
     expectedResistance: 'Balanced Defense',
     enemyTypeId: 'SCYTHE_DRONE',
-    totalWaves: 1,
-    potentialLoot: { polymerMin: 0, polymerMax: 0, scrapMin: 0, scrapMax: 0, creditsBonus: 0 }
+    totalWaves: 1
   };
 
   /** Runs a fixed fight and returns a compact fingerprint of every entity after `seconds`. */

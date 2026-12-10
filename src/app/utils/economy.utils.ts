@@ -1,4 +1,5 @@
-import { ECONOMY_CONFIG } from '../constants/economy-config';
+import { ECONOMY_CONFIG, TierLoot } from '../constants/economy-config';
+import { MissionDifficulty } from '../models/mission-model';
 import { PlayerResources, ResourceCost } from '../models/player-model';
 
 /** Display order shared by cost readouts, so every price lists currencies the same way. */
@@ -77,4 +78,34 @@ export function sanitizeResources(raw: unknown): PlayerResources {
     sanitized[key] = typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
   }
   return sanitized;
+}
+
+/** Fixed win payout for a contract tier (core_mechanics.md Section 6.8.2); unknown tiers fall back to Tier I. */
+export function getWinLoot(difficulty: MissionDifficulty): TierLoot {
+  return ECONOMY_CONFIG.WIN_LOOT_BY_TIER[difficulty] ?? ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier I (Low)'];
+}
+
+/**
+ * Defeat salvage for a lost strike (Section 6.8.2): a share of the tier's win payout, floored,
+ * then scaled by cleared waves. Polymer is never salvaged.
+ */
+export function computeDefeatSalvage(
+  difficulty: MissionDifficulty,
+  defeatWaveMult: number
+): { credits: number; scrap: number } {
+  const win = getWinLoot(difficulty);
+  const salvage = ECONOMY_CONFIG.DEFEAT_SALVAGE;
+  return {
+    credits: Math.floor(Math.max(salvage.CREDITS_FLOOR, Math.floor(salvage.CREDITS_SHARE * win.credits)) * defeatWaveMult),
+    scrap: Math.floor(Math.max(salvage.SCRAP_FLOOR, Math.floor(salvage.SCRAP_SHARE * win.scrap)) * defeatWaveMult)
+  };
+}
+
+/**
+ * Scrap price to restore `hpToRestore` hull HP (Section 6.8.3). Rounds up so a fractional
+ * deficit still costs at least one Scrap; non-finite or non-positive input costs nothing.
+ */
+export function computeRepairScrapCost(hpToRestore: number): number {
+  if (!Number.isFinite(hpToRestore) || hpToRestore <= 0) return 0;
+  return Math.ceil(hpToRestore * ECONOMY_CONFIG.REPAIR_SCRAP_PER_HP);
 }

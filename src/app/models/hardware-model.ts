@@ -177,4 +177,10 @@ export interface Shuriken {
 
   stats: ShurikenStats;
   creationDate?: number;
+
+  /**
+   * Stored hull HP, absolute and unrounded (core_mechanics.md Section 6.8.3). Absent means a full
+   * hull, so saves from before persistent damage load undamaged.
+   */
+  hp?: number;
 }

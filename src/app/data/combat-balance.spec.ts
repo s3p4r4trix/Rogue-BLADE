@@ -22,8 +22,7 @@ function mission(difficulty: MissionDifficulty): MissionContract {
     difficulty,
     durationSeconds: 60,
     expectedResistance: '',
-    enemyTypeId: 'GUARDIAN_UNIT',
-    potentialLoot: { polymerMin: 0, polymerMax: 0, scrapMin: 0, scrapMax: 0, creditsBonus: 0 }
+    enemyTypeId: 'GUARDIAN_UNIT'
   };
 }
 

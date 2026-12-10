@@ -201,8 +201,7 @@ describe('ShurikenStatsService & DamageMath', () => {
       difficulty: 'Tier III (High)',
       durationSeconds: 120,
       expectedResistance: 'Shields',
-      enemyTypeId: 'EMP_WARDEN',
-      potentialLoot: { polymerMin: 10, polymerMax: 20, scrapMin: 10, scrapMax: 20, creditsBonus: 50 }
+      enemyTypeId: 'EMP_WARDEN'
     };
 
     // EMP_WARDEN base: 150 HP, 300 Shields. Tier III: 1.85x. 10 runs -> runScale 1.2.
@@ -226,8 +225,7 @@ describe('ShurikenStatsService & DamageMath', () => {
       difficulty: 'Tier I (Low)',
       durationSeconds: 60,
       expectedResistance: 'Balanced Defense',
-      enemyTypeId: 'SCYTHE_DRONE',
-      potentialLoot: { polymerMin: 10, polymerMax: 10, scrapMin: 10, scrapMax: 10, creditsBonus: 10 }
+      enemyTypeId: 'SCYTHE_DRONE'
     };
 
     expect(service.createEnemyCombatEntity(baseMission, 0, { x: 0, y: 0 }, 'SCYTHE_DRONE').archetype).toBe(
@@ -523,8 +521,7 @@ describe('ShurikenStatsService & DamageMath', () => {
       difficulty: 'Tier I (Low)',
       durationSeconds: 60,
       expectedResistance: 'Balanced Defense',
-      enemyTypeId: 'SCYTHE_DRONE',
-      potentialLoot: { polymerMin: 10, polymerMax: 10, scrapMin: 10, scrapMax: 10, creditsBonus: 10 }
+      enemyTypeId: 'SCYTHE_DRONE'
     };
     const drone = service.createPlayerCombatEntity(createShuriken(), [], { x: 400, y: 700 });
     combatEngine.initializeEncounter([drone], mission, 0, [], [['SCYTHE_DRONE']]);
@@ -643,5 +640,18 @@ describe('ShurikenStatsService & DamageMath', () => {
     expect(resolved[0].state).toBe('PURSUING');
     expect(resolved[0].velocity).toEqual({ x: 450, y: 0 });
     expect(resolved[0].strikeCooldown).toBeGreaterThan(0);
+  });
+
+  /**
+   * WHY: core_mechanics.md 6.8.3. A drone enters the arena with its stored hull HP (not full), and a
+   * save without stored HP still starts full.
+   */
+  it('should start a combat entity at stored hull HP and default to a full hull', () => {
+    const damaged = service.createPlayerCombatEntity(createShuriken({ hp: 31.5 }), [], { x: 0, y: 0 });
+    const untouched = service.createPlayerCombatEntity(createShuriken(), [], { x: 0, y: 0 });
+
+    expect(damaged.stats.hp).toBe(31.5);
+    expect(damaged.stats.maxHp).toBe(untouched.stats.maxHp);
+    expect(untouched.stats.hp).toBe(untouched.stats.maxHp);
   });
 });

@@ -13,7 +13,6 @@ function createMission(overrides: Partial<MissionContract> = {}): MissionContrac
     durationSeconds: 120,
     expectedResistance: 'Balanced Defense',
     enemyTypeId: 'SCYTHE_DRONE',
-    potentialLoot: { polymerMin: 40, polymerMax: 40, scrapMin: 60, scrapMax: 60, creditsBonus: 100 },
     ...overrides
   };
 }

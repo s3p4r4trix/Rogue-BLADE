@@ -37,8 +37,7 @@ describe('Destructible Cover (Section 8.16.10) engine integration', () => {
     durationSeconds: 9999,
     expectedResistance: 'Balanced Defense',
     enemyTypeId: 'GUARDIAN_UNIT',
-    totalWaves: 1,
-    potentialLoot: { polymerMin: 0, polymerMax: 0, scrapMin: 0, scrapMax: 0, creditsBonus: 0 }
+    totalWaves: 1
   };
 
   const createDrone = (position: Vector2D, velocity: Vector2D, stats: Partial<CombatEntity['stats']> = {}): CombatEntity => ({
