@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import { ECONOMY_CONFIG } from '../constants/economy-config';
 import { HARDWARE_INVENTORY } from './hardware-inventory.data';
 import coreMechanicsMarkdown from '../../../docs/core_mechanics.md';
 
@@ -33,7 +34,22 @@ function codeConstants(): Record<string, number | undefined> {
     TIER_I_DAMAGE_MULT: tier('Tier I (Low)'),
     TIER_II_DAMAGE_MULT: tier('Tier II (Moderate)'),
     TIER_III_DAMAGE_MULT: tier('Tier III (High)'),
-    TIER_IV_DAMAGE_MULT: tier('Tier IV (Extreme)')
+    TIER_IV_DAMAGE_MULT: tier('Tier IV (Extreme)'),
+    ZENITH_DATA_PER_KILL: ECONOMY_CONFIG.ZENITH_DATA_PER_KILL,
+    ZENITH_DATA_PER_WAVE: ECONOMY_CONFIG.ZENITH_DATA_PER_WAVE,
+    REPAIR_SCRAP_PER_HP: ECONOMY_CONFIG.REPAIR_SCRAP_PER_HP,
+    TIER_I_WIN_CREDITS: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier I (Low)'].credits,
+    TIER_I_WIN_SCRAP: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier I (Low)'].scrap,
+    TIER_I_WIN_POLYMER: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier I (Low)'].polymer,
+    TIER_II_WIN_CREDITS: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier II (Moderate)'].credits,
+    TIER_II_WIN_SCRAP: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier II (Moderate)'].scrap,
+    TIER_II_WIN_POLYMER: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier II (Moderate)'].polymer,
+    TIER_III_WIN_CREDITS: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier III (High)'].credits,
+    TIER_III_WIN_SCRAP: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier III (High)'].scrap,
+    TIER_III_WIN_POLYMER: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier III (High)'].polymer,
+    TIER_IV_WIN_CREDITS: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier IV (Extreme)'].credits,
+    TIER_IV_WIN_SCRAP: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier IV (Extreme)'].scrap,
+    TIER_IV_WIN_POLYMER: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier IV (Extreme)'].polymer
   };
 }
 

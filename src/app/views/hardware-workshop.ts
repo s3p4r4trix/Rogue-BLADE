@@ -14,6 +14,7 @@ import { DroneDiagnosticsPanel } from '../components/drone-diagnostics-panel';
 import { PartPickerOption, PartSlotPicker } from '../components/part-slot-picker';
 import { PageHeader } from '../components/page-header';
 import { DroneTurntableComponent } from '../components/drone-turntable';
+import { DroneRepairBar } from '../components/drone-repair-bar';
 import { SquadBayControls } from '../components/squad-bay-controls';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { FormDesign, Shuriken } from '../models/hardware-model';
@@ -49,7 +50,7 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
 @Component({
   selector: 'app-hardware-workshop',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageHeader, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls, PartSlotPicker],
+  imports: [CommonModule, RouterLink, PageHeader, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls, PartSlotPicker, DroneRepairBar],
   template: `
     <div class="substrata-room-stage sx-accent-cyan text-cyan-100 p-4 sm:p-6">
       <div class="substrata-room-backdrop"
@@ -62,6 +63,8 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
                          summary="Pick a drone, choose its chassis, and equip parts. Changes save automatically." />
 
         <app-squad-bay-controls />
+
+        <app-drone-repair-bar />
 
         @if (activeShuriken(); as shuriken) {
           <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start">

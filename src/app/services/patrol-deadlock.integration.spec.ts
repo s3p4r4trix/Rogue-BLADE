@@ -53,8 +53,7 @@ describe('Patrol deadlock regression (seed 784981, starter duo, Tier I)', () => 
       durationSeconds: contractDurationSeconds(boardSlot, 0),
       expectedResistance: profile.label,
       enemyTypeId,
-      totalWaves: 1,
-      potentialLoot: { polymerMin: 0, polymerMax: 0, scrapMin: 0, scrapMax: 0, creditsBonus: 0 }
+      totalWaves: 1
     };
     const squad = [0, 1].map(
       (index) => ({ ...DEFAULT_SHURIKEN, id: `sim-${index}`, name: `Sim ${index + 1}`, stats: { ...DEFAULT_SHURIKEN.stats } }) as Shuriken

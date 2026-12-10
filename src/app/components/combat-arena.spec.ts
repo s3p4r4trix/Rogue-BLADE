@@ -397,8 +397,7 @@ describe('CombatArenaComponent (Hit-Stop, Pause & Glancing Blow Lifecycle)', () 
       difficulty: 'Tier I (Low)',
       durationSeconds: 60,
       expectedResistance: 'Balanced Defense',
-      enemyTypeId: 'SCYTHE_DRONE',
-      potentialLoot: { polymerMin: 1, polymerMax: 2, scrapMin: 1, scrapMax: 2, creditsBonus: 0 }
+      enemyTypeId: 'SCYTHE_DRONE'
     };
     const expectedLayout = generateArenaLayout(deriveArenaSeed(mission.id));
 

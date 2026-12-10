@@ -10,6 +10,7 @@ import {
 import { GambitRoutine } from '../models/gambit-model';
 import { TargetPriority, isTargetPriority } from '../models/combat-model';
 import { Shuriken, SquadRole } from '../models/hardware-model';
+import { computeMaxHullHp, resolveHullHp } from './drone-hull.utils';
 
 export interface WorkshopMigrationResult {
   shurikens: Shuriken[];
@@ -48,7 +49,7 @@ export function migrateWorkshopSnapshot(
     new Set([...unlockedComponentIds, ...STARTER_UNLOCKED_COMPONENT_IDS])
   );
 
-  const hydratedShurikens = shurikens.map((shuriken) => ({
+  const rawHydratedShurikens = shurikens.map((shuriken) => ({
     ...shuriken,
     targetPriority: isTargetPriority(shuriken.targetPriority) ? shuriken.targetPriority : ('NEAREST' as TargetPriority),
     engine: refreshRequired(shuriken.engine, HARDWARE_INVENTORY.engines),
@@ -63,6 +64,14 @@ export function migrateWorkshopSnapshot(
     semiAI: refreshOptional(shuriken.semiAI, HARDWARE_INVENTORY.semiAIs),
     stats: { ...DEFAULT_SHURIKEN.stats, ...(shuriken.stats || {}) }
   }));
+
+  // Stored hull HP (core_mechanics.md Section 6.8.3): absent or corrupt means a full hull, and a
+  // hull swapped for a canonical definition may have a smaller maximum than the saved HP.
+  const hydratedShurikens = rawHydratedShurikens.map((drone) => {
+    const { hp: storedHp, ...withoutHp } = drone;
+    if (typeof storedHp !== 'number' || !Number.isFinite(storedHp)) return withoutHp;
+    return { ...withoutHp, hp: resolveHullHp({ hp: storedHp }, computeMaxHullHp(drone.hull, drone.engine)) };
+  });
 
   const validMasterIds = new Set(
     hydratedShurikens

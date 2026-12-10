@@ -25,6 +25,7 @@ import {
 import { TargetPriority, isTargetPriority } from '../models/combat-model';
 import { Action, GambitRoutine, Trigger } from '../models/gambit-model';
 import { Shuriken, SquadRole } from '../models/hardware-model';
+import { computeMaxHullHp, resolveHullHp } from '../utils/drone-hull.utils';
 import { SAVE_KEYS, safeGetItem, safeSetItem } from '../utils/storage.utils';
 import { migrateWorkshopSnapshot } from '../utils/workshop-migration.utils';
 
@@ -181,6 +182,39 @@ export const WorkshopStore = signalStore(
       });
     };
 
+    /**
+     * Removes the given drones and keeps the hangar playable (core_mechanics.md Sections 6.7.3, 6.8.3).
+     * Bay 1 is always present afterwards: a scrapped (or missing) Bay 1 is replaced by the free Starter
+     * Kit at full HP, keeping its identity, career stats, and target setting. Bays 2-5 stay empty.
+     * WHY one helper: a total wipe and a single lost drone differ only in which drones are doomed.
+     */
+    const scrapDroneSet = (doomedIds: ReadonlySet<string>): void => {
+      const shurikens = store.availableShurikens();
+      const starter = createStarterShuriken(1);
+      const previousBayOne = shurikens.find((drone) => drone.id === starter.id);
+      const bayOneLost = !previousBayOne || doomedIds.has(starter.id);
+      const survivors = shurikens.filter((drone) => !doomedIds.has(drone.id));
+      const bayOne = previousBayOne
+        ? { ...starter, name: previousBayOne.name, stats: { ...previousBayOne.stats }, creationDate: previousBayOne.creationDate, targetPriority: previousBayOne.targetPriority ?? 'NEAREST' }
+        : starter;
+      const lostMasterIds = new Set(doomedIds);
+      const hangar = (bayOneLost ? [bayOne, ...survivors] : survivors).map((drone) =>
+        drone.coordinationMode === 'SLAVE' && drone.masterId && lostMasterIds.has(drone.masterId)
+          ? { ...drone, coordinationMode: 'SOLO' as SquadRole, masterId: undefined }
+          : drone
+      );
+      const activeLost = doomedIds.has(store.activeShurikenId()) || !hangar.some((drone) => drone.id === store.activeShurikenId());
+      const currentMap = store.routinesMap();
+      patchState(store, {
+        availableShurikens: hangar,
+        activeShurikenId: activeLost ? bayOne.id : store.activeShurikenId(),
+        routinesMap: {
+          ...currentMap,
+          [bayOne.id]: currentMap[bayOne.id] ?? createDefaultRoutines()
+        }
+      });
+    };
+
     return {
       /**
        * Hydrates saved Shurikens to canonical inventory definitions and keeps starter unlocks clean.
@@ -235,6 +269,19 @@ export const WorkshopStore = signalStore(
         const updated = store.availableShurikens().map((shuriken) => {
           if (shuriken.id === shurikenId) {
             const next = { ...shuriken, [slot]: component };
+            if (
+              (slot === 'hull' || slot === 'engine') &&
+              computeMaxHullHp(shuriken.hull, shuriken.engine) > 0 &&
+              computeMaxHullHp(next.hull, next.engine) > 0
+            ) {
+              // Swapping hull or engine never heals (Section 6.8.3): pin the current HP before the
+              // maximum changes, so a bigger hull leaves its deficit to repair and a smaller one clamps. Skipped while no hull is fitted before or after (max 0), so a temporary unequip cannot pin HP to 0.
+              const previousMaxHp = computeMaxHullHp(shuriken.hull, shuriken.engine);
+              next.hp = Math.min(
+                resolveHullHp(shuriken, previousMaxHp),
+                computeMaxHullHp(next.hull, next.engine)
+              );
+            }
             if (demotingMaster && next.coordinationMode === 'MASTER') {
               next.coordinationMode = 'SOLO';
               next.masterId = undefined;
@@ -345,20 +392,32 @@ export const WorkshopStore = signalStore(
        * Routines and blueprints are permanent, so they are left untouched.
        */
       wipeSquad(): void {
-        const starter = createStarterShuriken(1);
-        const previousBayOne = store.availableShurikens().find((drone) => drone.id === starter.id);
-        const bayOne = previousBayOne
-          ? { ...starter, name: previousBayOne.name, stats: { ...previousBayOne.stats }, creationDate: previousBayOne.creationDate, targetPriority: previousBayOne.targetPriority ?? 'NEAREST' }
-          : starter;
-        const currentMap = store.routinesMap();
-        patchState(store, {
-          availableShurikens: [bayOne],
-          activeShurikenId: bayOne.id,
-          routinesMap: {
-            ...currentMap,
-            [bayOne.id]: currentMap[bayOne.id] ?? createDefaultRoutines()
-          }
+        scrapDroneSet(new Set(store.availableShurikens().map((drone) => drone.id)));
+      },
+
+      /**
+       * Scraps destroyed drones after a strike that did not wipe the squad (Section 6.8.3): each
+       * listed drone and its parts are lost, Bay 1 refills at once with a free Starter Kit drone,
+       * and Bays 2-5 stay empty until fabricated. Unknown ids are ignored.
+       */
+      scrapDrones(droneIds: readonly string[]): void {
+        const knownIds = new Set(store.availableShurikens().map((drone) => drone.id));
+        const doomedIds = new Set(droneIds.filter((id) => knownIds.has(id)));
+        if (doomedIds.size === 0) return;
+        scrapDroneSet(doomedIds);
+      },
+
+      /**
+       * Stores a drone's settled or repaired hull HP, clamped to `[0, maxHp]`. Payment for repairs
+       * is the caller's job (DroneRepairService), so this store stays free of currency logic.
+       */
+      setHullHp(shurikenId: string, hullHp: number): void {
+        const updated = store.availableShurikens().map((shuriken) => {
+          if (shuriken.id !== shurikenId) return shuriken;
+          const maxHp = computeMaxHullHp(shuriken.hull, shuriken.engine);
+          return { ...shuriken, hp: Math.min(maxHp, Math.max(0, Number.isFinite(hullHp) ? hullHp : maxHp)) };
         });
+        patchState(store, { availableShurikens: updated });
       },
 
       addRoutine(): void {

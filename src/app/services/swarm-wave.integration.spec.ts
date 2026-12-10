@@ -70,14 +70,7 @@ describe('Swarm AI, Multi-Enemy Waves & Withdrawal Integration', () => {
     durationSeconds: 180,
     expectedResistance: 'Balanced Defense',
     enemyTypeId: 'GUARDIAN_UNIT',
-    totalWaves: 2,
-    potentialLoot: {
-      polymerMin: 100,
-      polymerMax: 100,
-      scrapMin: 100,
-      scrapMax: 100,
-      creditsBonus: 200
-    }
+    totalWaves: 2
   };
 
   beforeEach(() => {

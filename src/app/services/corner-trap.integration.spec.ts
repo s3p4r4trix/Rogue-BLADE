@@ -75,8 +75,7 @@ describe('Corner trap regression (Sec 8.4 border response + Sec 8.15.4 Cornered 
     durationSeconds: 9999,
     expectedResistance: 'Balanced Defense',
     enemyTypeId: 'GUARDIAN_UNIT',
-    totalWaves: 1,
-    potentialLoot: { polymerMin: 0, polymerMax: 0, scrapMin: 0, scrapMax: 0, creditsBonus: 0 }
+    totalWaves: 1
   };
 
   /**

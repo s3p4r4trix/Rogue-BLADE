@@ -528,8 +528,7 @@ describe('CombatEngineService Integration', () => {
       difficulty: 'Tier I (Low)',
       durationSeconds: 60,
       expectedResistance: 'Light',
-      enemyTypeId: 'SCYTHE_DRONE',
-      potentialLoot: { polymerMin: 10, polymerMax: 10, scrapMin: 10, scrapMax: 10, creditsBonus: 10 }
+      enemyTypeId: 'SCYTHE_DRONE'
     };
 
     service.initializeEncounter([veteran], mission, 0, []);

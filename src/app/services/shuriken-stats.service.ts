@@ -9,6 +9,7 @@ import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
 import { UnitVisualProfile } from '../models/visual-rig-model';
 import { createEmptyDroneTelemetry } from '../utils/combat-telemetry.utils';
+import { computeMaxHullHp, resolveHullHp } from '../utils/drone-hull.utils';
 import { SQUAD_RENDER_CONFIG } from '../utils/squad-display.utils';
 
 /**
@@ -114,7 +115,7 @@ export class ShurikenStatsService {
     if (!processor) validationErrors.push('Missing Processor.');
 
     // Formula (core_mechanics.md Sec 1): armored engine housing (Hauler) adds to the hull before the chassis armorMult.
-    const maxHp = (hull?.maxHp || 0) + (engine?.maxHpBonus ?? 0);
+    const maxHp = computeMaxHullHp(hull, engine);
     const armorValue = Math.round(
       ((hull?.armorValue || 0) + (engine?.armorBonus ?? 0)) * (form?.armorMult ?? 1.0)
     );
@@ -306,7 +307,7 @@ export class ShurikenStatsService {
       velocity: { x: 0, y: 0 },
       rotation: -Math.PI / 2,
       stats: {
-        hp: computedStats.maxHp,
+        hp: resolveHullHp(shuriken, computedStats.maxHp),
         maxHp: computedStats.maxHp,
         shields: computedStats.maxShields,
         maxShields: computedStats.maxShields,

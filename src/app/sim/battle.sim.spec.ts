@@ -240,8 +240,7 @@ describe('battle simulator', () => {
             durationSeconds,
             expectedResistance: profile.label,
             enemyTypeId,
-            totalWaves: waves.getWaveCountForTier(difficulty),
-            potentialLoot: { polymerMin: 0, polymerMax: 0, scrapMin: 0, scrapMax: 0, creditsBonus: 0 }
+            totalWaves: waves.getWaveCountForTier(difficulty)
           };
           const masterIndex = build.drones.findIndex((spec) => spec.role === 'MASTER');
           const squad = build.drones.map((spec, index) => buildShuriken(spec, index, masterIndex >= 0 ? `sim-${masterIndex}` : undefined));

@@ -145,4 +145,27 @@ describe('migrateWorkshopSnapshot', () => {
     );
     expect(result.shurikens.map((drone) => drone.targetPriority)).toEqual(['NEAREST', 'NEAREST', 'EMP_WARDEN']);
   });
+
+  /**
+   * WHY: core_mechanics.md 6.8.3. Saves from before persistent damage carry no hp (a full hull);
+   * a saved hp must survive, but corrupt values and an hp above the hull maximum must not.
+   */
+  it('keeps valid stored hull HP, leaves absent HP absent, and repairs corrupt values', () => {
+    const maxHp = DEFAULT_SHURIKEN.hull!.maxHp + (DEFAULT_SHURIKEN.engine?.maxHpBonus ?? 0);
+    const result = migrateWorkshopSnapshot(
+      [
+        makeShuriken('a', { hp: 33.7 }),
+        makeShuriken('b'),
+        makeShuriken('c', { hp: 'junk' }),
+        makeShuriken('d', { hp: maxHp + 500 })
+      ],
+      [],
+      {}
+    );
+    const hullById = Object.fromEntries(result.shurikens.map((drone) => [drone.id, drone.hp]));
+    expect(hullById['a']).toBe(33.7);
+    expect(hullById['b']).toBeUndefined();
+    expect(hullById['c']).toBeUndefined();
+    expect(hullById['d']).toBe(maxHp);
+  });
 });

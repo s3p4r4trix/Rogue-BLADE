@@ -182,6 +182,24 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
               </div>
             }
 
+            @if (result.scrappedDroneIds.length > 0) {
+              <div data-testid="drone-scrapped-notice"
+                   role="status"
+                   class="sx-well border-rose-500/60 bg-rose-950/40 p-3 space-y-1 text-xs sm:text-sm text-rose-100">
+                <p class="font-semibold text-rose-200">
+                  {{ scrappedDroneNames(result).join(', ') }}
+                  {{ result.scrappedDroneIds.length === 1 ? 'was' : 'were' }} destroyed and scrapped with every fitted part.
+                </p>
+                <p class="text-rose-200/90">Bay 1 refills with a free Starter Kit drone. Other bays stay empty until you fabricate a drone.</p>
+              </div>
+            }
+            @if (!result.squadWiped && result.repairScrapDue > 0) {
+              <p data-testid="repair-due-notice" class="text-xs sm:text-sm text-orange-200">
+                Hull damage stays until repaired. Full repair of the surviving drones costs
+                <span class="sx-readout text-white">{{ result.repairScrapDue }}</span> Scrap, in the Workshop.
+              </p>
+            }
+
             <div class="space-y-2.5">
               <h3 class="sx-title text-xs sm:text-sm"
                   [ngClass]="result.success ? 'text-emerald-300' : 'text-rose-300'">
@@ -611,6 +629,12 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
   }
 
   /** Clamps drone hull percentage into `[0, 100]` so zero or negative HP/maxHp never breaks `.sx-meter` width. */
+  /** Names of drones scrapped by this strike, for the report notice. */
+  scrappedDroneNames(result: StrikeSettlement): string[] {
+    const outcomes = result.droneOutcomes ?? [];
+    return result.scrappedDroneIds.map((id) => outcomes.find((outcome) => outcome.id === id)?.name ?? id);
+  }
+
   hullPercent(hp: number, maxHp: number): number {
     if (maxHp <= 0) return 0;
     return Math.max(0, Math.min(100, (hp / maxHp) * 100));

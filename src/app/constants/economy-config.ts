@@ -1,4 +1,12 @@
+import { MissionDifficulty } from '../models/mission-model';
 import { ResourceCost } from '../models/player-model';
+
+/** Fixed payout of one won strike at a tier (core_mechanics.md Section 6.8.2). */
+export interface TierLoot {
+  readonly credits: number;
+  readonly scrap: number;
+  readonly polymer: number;
+}
 
 /**
  * Two-tier economy tunables (core_mechanics.md Section 6.7).
@@ -6,10 +14,32 @@ import { ResourceCost } from '../models/player-model';
  * against mission loot, not against combat physics, so they live apart from COMBAT_CONFIG.
  */
 export const ECONOMY_CONFIG = {
-  /** Zenith Data awarded per hostile killed by any deployed drone (Section 6.7.1). */
-  ZENITH_DATA_PER_KILL: 2,
-  /** Zenith Data awarded per cleared wave, win or loss (Section 6.7.1). */
-  ZENITH_DATA_PER_WAVE: 5,
+  /** Zenith Data awarded per hostile killed by any deployed drone (Sections 6.7.1, 6.8.5). */
+  ZENITH_DATA_PER_KILL: 1,
+  /** Zenith Data awarded per cleared wave, win or loss (Sections 6.7.1, 6.8.5). */
+  ZENITH_DATA_PER_WAVE: 2,
+  /**
+   * Scrap price to restore one hull HP (Section 6.8.3). A flat per-HP price is fair across hulls
+   * because enemies deal absolute damage, not a share of hull.
+   */
+  REPAIR_SCRAP_PER_HP: 0.5,
+  /**
+   * Fixed loot per won strike (Section 6.8.2). It never reads squad power or run history, so
+   * better gear pays off in survival, not income. Tier IV is a placeholder with no reference build.
+   */
+  WIN_LOOT_BY_TIER: {
+    'Tier I (Low)': { credits: 60, scrap: 40, polymer: 12 },
+    'Tier II (Moderate)': { credits: 150, scrap: 100, polymer: 30 },
+    'Tier III (High)': { credits: 320, scrap: 220, polymer: 60 },
+    'Tier IV (Extreme)': { credits: 600, scrap: 400, polymer: 110 }
+  } as Readonly<Record<MissionDifficulty, TierLoot>>,
+  /** Defeat salvage shape (Section 6.8.2): a share of the win payout, never below a floor. */
+  DEFEAT_SALVAGE: {
+    CREDITS_SHARE: 0.15,
+    CREDITS_FLOOR: 10,
+    SCRAP_SHARE: 0.25,
+    SCRAP_FLOOR: 15
+  } as const,
   /**
    * Run-bound price to fabricate the drone for an unlocked Bay 2–5 (Section 6.7.4).
    * Scrap is always half the Credits price.

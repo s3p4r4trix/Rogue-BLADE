@@ -183,6 +183,10 @@ export interface StrikeSettlement {
   convertedPolymerToScrap: number;
   /** True when every deployed drone was destroyed: run-bound resources and drones 2–5 are gone. */
   squadWiped: boolean;
+  /** Drones destroyed in a strike that did not wipe the squad: scrapped with their parts (Section 6.8.3). Empty after a wipe. */
+  scrappedDroneIds: string[];
+  /** Scrap to repair every surviving drone to full hull after this strike (zero after a wipe). */
+  repairScrapDue: number;
   /** Run-bound balances erased by the wipe (zero when `squadWiped` is false). */
   creditsLost: number;
   scrapLost: number;

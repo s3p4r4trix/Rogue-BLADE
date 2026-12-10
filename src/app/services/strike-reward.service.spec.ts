@@ -24,14 +24,7 @@ describe('StrikeRewardService', () => {
     difficulty: 'Tier I (Low)',
     durationSeconds: 60,
     expectedResistance: 'Light',
-    enemyTypeId: 'SCYTHE_DRONE',
-    potentialLoot: {
-      polymerMin: 80,
-      polymerMax: 80,
-      scrapMin: 100,
-      scrapMax: 100,
-      creditsBonus: 200
-    }
+    enemyTypeId: 'SCYTHE_DRONE'
   };
 
   beforeEach(() => {
@@ -45,7 +38,10 @@ describe('StrikeRewardService', () => {
     };
 
     mockWorkshopStore = {
+      availableShurikens: vi.fn(() => []),
       recordCombatStats: vi.fn(),
+      setHullHp: vi.fn(),
+      scrapDrones: vi.fn(),
       wipeSquad: vi.fn()
     };
 
@@ -77,17 +73,17 @@ describe('StrikeRewardService', () => {
     const settlement = service.settleStrike(sampleMission, true, 18.4, playerEntity, 'Scythe');
 
     expect(settlement.success).toBe(true);
-    expect(settlement.polymerEarned).toBe(40); // 80 * 0.5
-    expect(settlement.scrapEarned).toBe(140); // 100 + 40 converted
-    expect(settlement.convertedPolymerToScrap).toBe(40);
-    expect(settlement.creditsEarned).toBe(200);
+    expect(settlement.polymerEarned).toBe(6); // Tier I pays 12, half converted
+    expect(settlement.scrapEarned).toBe(46); // 40 + 6 converted
+    expect(settlement.convertedPolymerToScrap).toBe(6);
+    expect(settlement.creditsEarned).toBe(60);
     expect(mockPlayerStore.addResources).toHaveBeenCalledWith({
-      polymer: 40,
-      scrap: 140,
-      credits: 200,
-      zenithData: 5 // 0 kills * 2 + 1 cleared wave * 5
+      polymer: 6,
+      scrap: 46,
+      credits: 60,
+      zenithData: 2 // 0 kills * 1 + 1 cleared wave * 2
     });
-    expect(settlement.zenithDataEarned).toBe(5);
+    expect(settlement.zenithDataEarned).toBe(2);
     expect(settlement.squadWiped).toBe(false);
     expect(mockPlayerStore.wipeRunResources).not.toHaveBeenCalled();
     expect(mockPlayerStore.incrementSuccessfulRuns).toHaveBeenCalledTimes(1);
@@ -182,8 +178,8 @@ describe('StrikeRewardService', () => {
 
     expect(settlement.success).toBe(false);
     expect(settlement.polymerEarned).toBe(0);
-    expect(settlement.scrapEarned).toBe(25); // 100 * 0.25
-    expect(settlement.creditsEarned).toBe(30); // 200 * 0.15
+    expect(settlement.scrapEarned).toBe(15); // floor(0.25 * 40) = 10, floored up to 15
+    expect(settlement.creditsEarned).toBe(10); // floor(0.15 * 60) = 9, floored up to 10
     expect(mockPlayerStore.incrementFailedRuns).toHaveBeenCalledTimes(1);
     expect(mockWorkshopStore.recordCombatStats).not.toHaveBeenCalled();
   });
@@ -216,8 +212,8 @@ describe('StrikeRewardService', () => {
       { wavesCleared: 2, totalWaves: 3 }
     );
 
-    expect(settlement.scrapEarned).toBe(Math.floor(25 * 1.4));
-    expect(settlement.creditsEarned).toBe(Math.floor(30 * 1.4));
+    expect(settlement.scrapEarned).toBe(Math.floor(15 * 1.4));
+    expect(settlement.creditsEarned).toBe(Math.floor(10 * 1.4));
     expect(settlement.hullRemaining).toBe(20);
     expect(settlement.maxHull).toBe(STARTER_MAX_HP * 2);
     expect(settlement.wavesCleared).toBe(2);
@@ -324,12 +320,12 @@ describe('StrikeRewardService', () => {
     expect(settlement.squadWiped).toBe(true);
     expect(settlement.creditsEarned).toBe(0);
     expect(settlement.scrapEarned).toBe(0);
-    expect(settlement.zenithDataEarned).toBe(4 * 2 + 2 * 5);
+    expect(settlement.zenithDataEarned).toBe(4 * 1 + 2 * 2);
     expect(mockPlayerStore.addResources).toHaveBeenCalledWith({
       polymer: 0,
       scrap: 0,
       credits: 0,
-      zenithData: 18
+      zenithData: 8
     });
     expect(settlement.creditsLost).toBe(640);
     expect(settlement.scrapLost).toBe(310);
@@ -365,6 +361,87 @@ describe('StrikeRewardService', () => {
     expect(settlement.creditsLost).toBe(0);
     expect(mockPlayerStore.wipeRunResources).not.toHaveBeenCalled();
     expect(mockWorkshopStore.wipeSquad).not.toHaveBeenCalled();
+  });
+
+  /**
+   * WHY: core_mechanics.md 6.8.2. Loot is a fixed table keyed by tier only, so a contract's
+   * history or the squad's gear can never inflate a payout again.
+   */
+  it.each([
+    ['Tier I (Low)', { credits: 60, scrap: 40, polymer: 12 }],
+    ['Tier II (Moderate)', { credits: 150, scrap: 100, polymer: 30 }],
+    ['Tier III (High)', { credits: 320, scrap: 220, polymer: 60 }],
+    ['Tier IV (Extreme)', { credits: 600, scrap: 400, polymer: 110 }]
+  ] as const)('should pay the fixed %s win loot', (difficulty, loot) => {
+    const settlement = service.settleStrike({ ...sampleMission, difficulty }, true, 20, [buildDrone('shuriken-01', 50)], 'Zenith');
+
+    expect(settlement.creditsEarned).toBe(loot.credits);
+    expect(settlement.scrapEarned).toBe(loot.scrap);
+    expect(settlement.polymerEarned).toBe(loot.polymer);
+  });
+
+  /**
+   * WHY: core_mechanics.md 6.8.2. Defeat salvage is a floored share of the tier's win payout.
+   */
+  it('should derive Tier III defeat salvage from the fixed win loot', () => {
+    const settlement = service.settleStrike(
+      { ...sampleMission, difficulty: 'Tier III (High)' },
+      false,
+      20,
+      [buildDrone('shuriken-01', 5)],
+      'Zenith',
+      { wavesCleared: 0, totalWaves: 3 }
+    );
+
+    expect(settlement.scrapEarned).toBe(55); // floor(0.25 * 220)
+    expect(settlement.creditsEarned).toBe(48); // floor(0.15 * 320)
+    expect(settlement.polymerEarned).toBe(0);
+  });
+
+  /**
+   * WHY: core_mechanics.md 6.8.3. Hull HP persists raw (not rounded) for survivors, and a drone
+   * at 0 HP is scrapped even though the squad lives on.
+   */
+  it('should persist raw survivor hull HP and scrap destroyed drones when the squad survives', () => {
+    const settlement = service.settleStrike(
+      sampleMission,
+      true,
+      20,
+      [buildDrone('shuriken-01', 33.7), buildDrone('shuriken-02', 0)],
+      'Zenith'
+    );
+
+    expect(settlement.squadWiped).toBe(false);
+    expect(mockWorkshopStore.setHullHp).toHaveBeenCalledTimes(1);
+    expect(mockWorkshopStore.setHullHp).toHaveBeenCalledWith('shuriken-01', 33.7);
+    expect(mockWorkshopStore.scrapDrones).toHaveBeenCalledWith(['shuriken-02']);
+    expect(settlement.scrappedDroneIds).toEqual(['shuriken-02']);
+    expect(settlement.repairScrapDue).toBe(Math.ceil((STARTER_MAX_HP - 33.7) * 0.5));
+    expect(mockWorkshopStore.wipeSquad).not.toHaveBeenCalled();
+  });
+
+  /**
+   * WHY: Hull persists, so career `lostHealth` must be this strike's drop from the stored start HP;
+   * counting distance from full would recount unrepaired damage every strike.
+   */
+  it('should record lost health from the stored starting hull, not from full', () => {
+    mockWorkshopStore.availableShurikens.mockReturnValue([{ ...DEFAULT_SHURIKEN, id: 's1', hp: 50 }]);
+
+    service.settleStrike(sampleMission, true, 20, [buildDrone('s1', 40)], 'Zenith');
+
+    expect(mockWorkshopStore.recordCombatStats).toHaveBeenCalledWith('s1', expect.objectContaining({ lostHealth: 10 }));
+  });
+
+  /**
+   * WHY: A total wipe resets the hangar through wipeSquad, so no per-drone hull or scrap call is needed.
+   */
+  it('should not persist hull or scrap individually on a total wipe', () => {
+    const settlement = service.settleStrike(sampleMission, false, 20, [buildDrone('shuriken-01', 0)], 'Zenith');
+
+    expect(settlement.squadWiped).toBe(true);
+    expect(settlement.scrappedDroneIds).toEqual([]);
+    expect(mockWorkshopStore.setHullHp).not.toHaveBeenCalled();
+    expect(mockWorkshopStore.scrapDrones).not.toHaveBeenCalled();
   });
 
   /**

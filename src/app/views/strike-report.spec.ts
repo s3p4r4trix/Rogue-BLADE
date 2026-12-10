@@ -205,6 +205,8 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       convertedPolymerToScrap: 0,
       zenithDataEarned: 0,
       squadWiped: false,
+      scrappedDroneIds: [],
+      repairScrapDue: 0,
       creditsLost: 0,
       scrapLost: 0,
       droneOutcomes: [
@@ -252,6 +254,8 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       convertedPolymerToScrap: 0,
       zenithDataEarned: 0,
       squadWiped: false,
+      scrappedDroneIds: [],
+      repairScrapDue: 0,
       creditsLost: 0,
       scrapLost: 0,
       droneOutcomes: [
@@ -368,6 +372,8 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       convertedPolymerToScrap: 6,
       zenithDataEarned: 0,
       squadWiped: false,
+      scrappedDroneIds: [],
+      repairScrapDue: 0,
       creditsLost: 0,
       scrapLost: 0,
       droneOutcomes: [
@@ -408,6 +414,8 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
       convertedPolymerToScrap: 0,
       zenithDataEarned: 0,
       squadWiped: false,
+      scrappedDroneIds: [],
+      repairScrapDue: 0,
       creditsLost: 0,
       scrapLost: 0,
       droneOutcomes: [
