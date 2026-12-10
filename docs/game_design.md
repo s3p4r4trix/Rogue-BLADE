@@ -224,7 +224,7 @@ Determines the overall physical shape and combat specialization of the Shuriken.
 The Zenith Collective and their assimilated troops demand specific programming. Every archetype has one signature behavior with a visible tell that the Base AI handles badly and a Gambit answers. The Warden's pulse and Arc Lash are the model; the other three get theirs in `docs/roadmap.md` M2.9:
 
 *   **Zenith EMP-Wardens**: Utilize specialized AoE pulses that strip shields and stun drones, backed by a short-range Arc Lash that zaps the nearest drone and hits stunned drones twice as hard.
-*   **Phalanx Tanks**: Heavily armored frontline screen that moves ahead of its allies. It has `200` base HP (reduced from `400` so Tier III is winnable) and `20` armor. Its planned signature behavior, a shield over nearby allies, is not built; until it exists, setting a drone's target priority to Phalanx first is a measured net loss (`docs/roadmap.md` M2.9).
+*   **Phalanx Tanks**: Heavily armored frontline screen that moves ahead of its allies. It has `175` base HP (reduced from `400` so Tier III is winnable) and `20` armor. Its planned signature behavior, a shield over nearby allies, is not built; until it exists, setting a drone's target priority to Phalanx first is a measured net loss (`docs/roadmap.md` M2.9).
 
 ## 7.1 Enemy AI Behavior & Combat Protocols
 Zenith forces utilize advanced tactical protocols:

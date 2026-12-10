@@ -151,7 +151,7 @@ describe('Tier weapon damage scaling (core_mechanics.md Section 6.3)', () => {
 describe('Balance guardrails across every strike build', () => {
   const heavyPrimaries = ['GUARDIAN_UNIT', 'PHALANX_TANK'];
   /**
-   * Tier I primaries the board can offer. The Phalanx is excluded on purpose: its base HP is 200
+   * Tier I primaries the board can offer. The Phalanx is excluded on purpose: its base HP is 175
    * (core_mechanics.md Section 6.3, Phalanx rebalance) so Tier III is winnable, and the contract
    * board only offers it from Tier III (`contractEnemyTypeId`). A Tier I Phalanx would be one-shot
    * by a Hammer crit, so keep it off Tier I (also locked in the roadmap M3 Threat Bar item).
