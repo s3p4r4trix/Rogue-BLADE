@@ -191,6 +191,7 @@ describe('battle simulator', () => {
             settled: store.isFinished(),
             win: store.isFinished() && store.success(),
             seconds: Math.round(elapsed * 10) / 10,
+            wavesCleared: store.wavesCleared(),
             hullLost: drones.map((entity) => 1 - Math.max(0, entity.stats.hp) / entity.stats.maxHp),
             died: drones.map((entity) => entity.stats.hp <= 0)
           });
