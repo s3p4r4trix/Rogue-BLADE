@@ -331,6 +331,7 @@ Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCY
     *   **Tier II (Moderate):** `hpMult = 1.4`, `shieldMult = 1.4`, `fireRateSeconds = 1.3`, `leadAimRatio = 0.40` (40%), `damageMult = 1.25`
     *   **Tier III (High):** `hpMult = 1.85`, `shieldMult = 1.85`, `fireRateSeconds = 0.7`, `leadAimRatio = 0.55` (55%), `damageMult = 1.6`
     *   **Tier IV (Extreme):** `hpMult = 2.3`, `shieldMult = 2.3`, `fireRateSeconds = 0.5`, `leadAimRatio = 0.70` (70%), `damageMult = 2.0`
+*   **Phalanx Base HP (`PHALANX_TANK`):** `maxHp = 200` (was `400`), so `finalMaxHp = 370` at Tier III. Armor stays `20` (`44%` reduction against hull damage). **Why:** the Tier III reference (Energy Blade, Cortex, Voltiac, Antimatter, Durasteel, EM Scanner) won `0/100` Phalanx contracts, and a Phalanx contract fields four Phalanx over three waves (`1 + 1 + 2`; wave 3 is `2` Phalanx plus a Warden). Measured alone at `200` runs (Tier III, fresh run, default routines), Phalanx base HP `300` wins `40%` [33-46%], `250` wins `48%`, `200` wins `64%` [57-70%], `150` wins `80%` [73-85%]; removing Phalanx armor entirely reached only `57%`, and one Phalanx instead of two in wave 3 only `37%`. HP `200` is paired with Warden-first targeting (Section 7.4) rather than cutting to `150`, so the Phalanx stays the most durable hostile. The Phalanx is offered only from Tier III (`contractEnemyTypeId`); it must stay off Tier I and II, where a Hammer crit would one-shot it (guarded by `combat-balance.spec.ts`).
 *   **Run Progression Scale:** `runScale = min(1.5, 1.0 + (successfulRuns * 0.02))`
 *   **Final Enemy Vitals:**
     *   `finalMaxHp = floor(template.stats.maxHp * tier.hpMult * runScale)`
@@ -483,7 +484,7 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 *   Polymer is the fixed per-win table above. Zenith Data constants drop to `ZENITH_DATA_PER_KILL = 1` and `ZENITH_DATA_PER_WAVE = 2`. The Section 6.4 wave plan (`WaveManager.buildWavePlan`) gives Tier I `1` hostile in `1` wave, Tier II `2+2` hostiles in `2` waves, and Tier III `2+3+3` = `8` hostiles in `3` waves, so a win pays `3 / 8 / 14` ZD at Tier I / II / III.
 *   **Hostile-count dependency on `successfulRuns`:** code gives Tier I a second hostile (`SCYTHE_DRONE`) once `successfulRuns >= 1`, which is a hidden lifetime term that "Tier Is The Only Difficulty Knob" must also delete. This section and every sim figure here use the fresh-run Tier I plan (`1` hostile). The veteran plan is harder: the starter drone wins Tier I `87%` [79-92%] with `13%` any-death and `57%` hull lost (same protocol, run via `SUCCESSFUL_RUNS = 1`), against `98%` / `2%` / `46%`. Which Tier I plan survives is deferred to the Threat Bar PR (Section 6.8.7, point 6).
 *   **Projected strikes to finish** with a Tier I/II/III strike mix of `40% / 35% / 25%`: Zenith Data `1,417 / (0.4*3 + 0.35*8 + 0.25*14) = 1,417 / 7.5` = `189` strikes (`179` if Tier I pays `4`). Polymer at an `80%` win rate: `5,070 / (0.8 * (0.4*12 + 0.35*30 + 0.25*60)) = 5,070 / 24.2` = `209` strikes. Both land near the `200` strike target, within `16%` of each other. Failed strikes earn Zenith Data but no Polymer, so Polymer is the slightly later gate.
-*   **The `80%` win rate is not a given.** Blending the sim's per-tier win rates with the same mix gives `39%` for the starter build (Polymer in about `427` strikes), `67%` for the Tier II reference (`250`), and `83%` for the Tier III reference (`201`). Only a Tier III-capable build reaches the target, so a weaker build is Polymer-gated for longer. That is the intended "better builds progress faster", but it means the `200` strike target holds only for a strong player.
+*   **The `80%` win rate is not a given.** Blending the sim's per-tier win rates with the same mix gives `39%` for the starter build (Polymer in about `427` strikes), `67%` for the Tier II reference (`250`), and `95%` for the Tier III reference (`188`, with its Tier III win rate at `78%` after the Phalanx rebalance; was `83%` / `201` at `33%`). Only a Tier III-capable build reaches the target, so a weaker build is Polymer-gated for longer. That is the intended "better builds progress faster", but it means the `200` strike target holds only for a strong player.
 *   **Tier mix is a guess.** The Threat Bar (M3) decides the real mix. Restate the target per tier once it ships.
 
 #### 6.8.6 Save migration
@@ -494,7 +495,7 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 *   Credits, Scrap, Polymer, and Zenith Data balances are kept as they are. A save sitting on a large old-formula Polymer balance finishes research faster than a fresh player. This is accepted, because clamping a balance would take progress the player already earned.
 
 #### 6.8.7 Risks the owner should weigh before approving
-1.  **Tier III is not survivable yet.** The Tier III reference wins Tier III only `33%` [25%-43%] with `67%` any-death. With destroyed-drone scrapping, about two in three Tier III strikes would destroy a build worth `~1,310 CR` for a `320 CR` win. Tier III is a net loss at every price in this document until the M2.9 balance pass lifts that win rate, so the Phalanx balance work (decided 2026-12-10) ships as its own PR before any economy code. Phalanx is the cause: the reference wins `0/50` Phalanx fights, `12/25` EMP Warden, and `21/25` Scythe at Tier III, and every Tier III contract has a Phalanx in wave 3.
+1.  **Tier III survivability (Phalanx rebalance shipped, decided 2026-12-10).** Before: the Tier III reference won `33%` [27-40%] (`200` runs) with `67%` any-death, `0/100` Phalanx contracts, `21/50` EMP Warden, `45/50` Scythe. After Phalanx base HP `200` plus Warden-first targeting (Section 6.3, Section 7.4): `78%` [72-83%] with `22%` [17-28%] any-death on the seeds the HP was tuned on, and **`73%` [68-77%] with `27%` [23-32%] any-death on fresh seeds** (`400` runs, `--seedOffset 1000`; Phalanx `108/200`, Warden `82/100`, Scythe `100/100`). The fresh-seed lower bound `68%` misses the proposed `70%` Wilson gate by two points; the tuning seeds overstated the result by about five points. With scrapping, roughly one in four Tier III strikes on a Phalanx-heavy mix still ends in a dead drone, so Tier III stays costly, which is intended, but check the Scrap-per-HP price (`6.8.3`) against a `~77%` hull loss. The setting is not automatic: a drone left on `NEAREST` wins `60%` [55-65%] on the fresh seeds. One fresh-seed fight per cell never settled (Phalanx contract); re-check Tier III unsettled counts before relying on the Overdrive backstop (roadmap M2.9 2b).
 2.  **The Tier I reference dies at Tier II and III (`0%` wins, `100%` hull lost).** Persistent damage plus scrapping punishes a player who takes a contract above their build far harder than today. The Threat Bar's sliding window (M3) is what keeps new runs on Tier I, so the two items should land close together.
 3.  **Loot no longer rewards gear.** Fixed loot removes the snowball, but also makes a well-built drone no richer per strike than a starter drone. Gear pays off only in survival and win rate, not income.
 4.  **Hours are unmeasured.** The target is in strikes. Real Workshop time per strike decides how many hours that is.
@@ -557,6 +558,23 @@ Actions override Base AI steering or grant defensive status effects upon activat
 | `act_shield_flare` | Execute: Shield Flare | 40 | 1.5s | 6.0s | Grants `1.5s` `damageImmunityTimer` (blocks all incoming damage and EMP stun) while Base AI steers normally. |
 | `act_focus_master_target` | Execute: Focus Fire | 0 | 1.5s | 2.0s | Valid only for `SLAVE` when linked `MASTER` has an active target. Performs `iffAccuracy` roll (`0.5s` glitch + nearest-enemy fallback on failure) and pursues at `1.15x` maxSpeed. Skips to next Gambit slot on `SOLO`/`MASTER` or if Master has no lock. |
 
+
+### 7.4 Target Priority (Workshop Setting)
+
+Each player drone has one setting, `targetPriority`: `NEAREST` (default) or one `EnemyArchetype` (`EMP_WARDEN`, `SCYTHE_DRONE`, `GUARDIAN_UNIT`, `PHALANX_TANK`). It is not a Gambit and uses no processor slot.
+
+*   **Rule:** `SensorService.getEnemiesInRadar` builds the detected list (stealth-adjusted range, FOV, LOS, unchanged) sorted nearest-first. For a `PLAYER` drone with a priority other than `NEAREST`, hostiles of that archetype move to the front (stable partition), so the engine's lock `candidates[0]` is the nearest hostile of the preferred archetype. If none is detected, the list is unchanged and the drone locks the nearest hostile. Enemy sensors ignore the setting. No new formula or constant is involved.
+*   **Persistence:** stored per drone as `Shuriken.targetPriority`. A missing or unrecognized value is read as `NEAREST` by workshop migration (`migrateWorkshopSnapshot`), so `SAVE_SCHEMA_VERSION` does not change.
+*   **UI:** a "Target first" selector on the Rogue OS (Gambits) screen, above the rule list.
+*   **Measured value (Tier III reference, fresh run, `200` runs per cell, Wilson 95%, same seeds per row):**
+
+    | Setting | Win | Any death | Phalanx / Warden / Scythe contracts |
+    |---|---|---|---|
+    | `NEAREST` | `33%` [27-40%] | `67%` | `0/100`, `21/50`, `45/50` |
+    | `EMP_WARDEN` first | `46%` [39-52%] | `55%` | `0/100`, `42/50`, `49/50` |
+    | `PHALANX_TANK` first | `28%` [22-35%] | `72%` | `0/100`, `11/50`, `45/50` |
+
+    Warden-first wins because the Warden stuns and its Arc Lash hits stunned drones twice as hard. Phalanx-first is worse than nearest-first: the Phalanx has no ally shield in code (it only body-blocks as a screen), so locking the highest-effective-HP hostile first wastes the drone's HP budget. Any "Phalanx projects a shield" behavior in the M2.9 step 5 plan needs to be built before `PHALANX_TANK` first has a use.
 
 8\. 3D Isometric Combat Arena: Spatial Mechanics & Math
 -------------------------------------------------------

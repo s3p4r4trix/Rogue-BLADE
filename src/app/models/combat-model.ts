@@ -65,6 +65,26 @@ export type ArmorType = 'UNARMORED' | 'HEAVY_ARMOR' | 'ENERGY_SHIELD';
 export type EnemyArchetype = 'SCYTHE_DRONE' | 'GUARDIAN_UNIT' | 'PHALANX_TANK' | 'EMP_WARDEN';
 
 /**
+ * Per-drone Workshop setting (core_mechanics.md Section 7.4): hostile archetype to lock first,
+ * or `NEAREST` for the default closest-first lock.
+ */
+export type TargetPriority = 'NEAREST' | EnemyArchetype;
+
+/** Every legal `TargetPriority`, in the order the Rogue OS selector lists them. */
+export const TARGET_PRIORITY_VALUES: readonly TargetPriority[] = [
+  'NEAREST',
+  'EMP_WARDEN',
+  'SCYTHE_DRONE',
+  'GUARDIAN_UNIT',
+  'PHALANX_TANK'
+];
+
+/** Narrows unknown persisted data to a legal `TargetPriority`. */
+export function isTargetPriority(value: unknown): value is TargetPriority {
+  return typeof value === 'string' && (TARGET_PRIORITY_VALUES as readonly string[]).includes(value);
+}
+
+/**
  * Evaluates 16-direction Context Steering scores for transparent deterministic testing.
  */
 export interface ContextSteeringMap {
@@ -227,6 +247,8 @@ export interface CombatEntity {
   // AI / Logic
   state: AIState;
   archetype?: EnemyArchetype;
+  /** Player drones only: hostile archetype ranked first by the sensor (Section 7.4). Absent means `NEAREST`. */
+  targetPriority?: TargetPriority;
   squadRole?: SquadRole;
   masterId?: string;
   iffAccuracy?: number;

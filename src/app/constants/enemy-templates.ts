@@ -97,7 +97,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     radius: 25,
     color: '#991b1b',
     stats: {
-      maxHp: 400,
+      maxHp: 200,
       maxShields: 0,
       armorValue: 20,
       armorType: 'HEAVY_ARMOR',

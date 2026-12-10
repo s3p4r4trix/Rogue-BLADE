@@ -129,4 +129,20 @@ describe('migrateWorkshopSnapshot', () => {
     const twice = migrateWorkshopSnapshot(once.shurikens, once.unlockedComponentIds, once.routinesMap);
     expect(twice).toEqual(once);
   });
+
+  /**
+   * WHY: Saves written before the target-priority setting have no field; migration must default
+   * every drone to NEAREST so behavior is unchanged, and must reject corrupted values instead of
+   * handing the sensor an archetype that does not exist.
+   */
+  it('defaults missing or invalid targetPriority to NEAREST and keeps a valid one', () => {
+    const legacy = makeShuriken('legacy');
+    delete (legacy as { targetPriority?: string }).targetPriority;
+    const result = migrateWorkshopSnapshot(
+      [legacy, makeShuriken('corrupt', { targetPriority: 'BOGUS' }), makeShuriken('kept', { targetPriority: 'EMP_WARDEN' })],
+      [],
+      {}
+    );
+    expect(result.shurikens.map((drone) => drone.targetPriority)).toEqual(['NEAREST', 'NEAREST', 'EMP_WARDEN']);
+  });
 });

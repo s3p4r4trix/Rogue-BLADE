@@ -22,6 +22,7 @@ import {
   loadUnlockedBayCount,
   loadUnlockedComponents
 } from '../data/hardware-inventory.data';
+import { TargetPriority, isTargetPriority } from '../models/combat-model';
 import { Action, GambitRoutine, Trigger } from '../models/gambit-model';
 import { Shuriken, SquadRole } from '../models/hardware-model';
 import { SAVE_KEYS, safeGetItem, safeSetItem } from '../utils/storage.utils';
@@ -210,6 +211,18 @@ export const WorkshopStore = signalStore(
         const updated = store
           .availableShurikens()
           .map((s) => (s.id === id ? { ...s, name: newName } : s));
+        patchState(store, { availableShurikens: updated });
+      },
+
+      /**
+       * Sets which hostile archetype a drone locks first (core_mechanics.md Section 7.4). A setting,
+       * not a Gambit slot, so it costs no processor capacity. Illegal values are ignored.
+       */
+      setTargetPriority(shurikenId: string, priority: TargetPriority): void {
+        if (!isTargetPriority(priority)) return;
+        const updated = store
+          .availableShurikens()
+          .map((shuriken) => (shuriken.id === shurikenId ? { ...shuriken, targetPriority: priority } : shuriken));
         patchState(store, { availableShurikens: updated });
       },
 

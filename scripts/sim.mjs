@@ -6,6 +6,7 @@
  *   npm run sim -- --builds my-builds.json       # your own builds or squads
  *   npm run sim -- --tiers I,III --runs 200      # fewer tiers, more runs (never fewer than 100)
  *   npm run sim -- --out results.json            # also save raw per-fight outcomes
+ *   npm run sim -- --seedOffset 1000             # fresh seeds (run index shifted) to confirm a tuned number
  *
  * The protocol is fixed so every balance claim in the docs is comparable:
  *   - Fresh run (successfulRuns = 0): no run scaling, which the Threat Bar change deletes.
@@ -30,7 +31,7 @@ const TICK_SECONDS = 1 / 30;
 const TIER_TO_BOARD_SLOT = { I: 0, II: 1, III: 2 };
 
 function parseArgs(argv) {
-  const options = { builds: 'scripts/sim/reference-builds.json', tiers: 'I,II,III', runs: MIN_RUNS, out: null };
+  const options = { builds: 'scripts/sim/reference-builds.json', tiers: 'I,II,III', runs: MIN_RUNS, out: null, seedOffset: '0' };
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index].replace(/^--/, '');
     if (!(key in options)) throw new Error(`Unknown option --${key}`);
@@ -38,6 +39,8 @@ function parseArgs(argv) {
     if (value === undefined || value.startsWith('--')) throw new Error(`--${key} needs a value.`);
     options[key] = value;
   }
+  options.seedOffset = Number(options.seedOffset);
+  if (!Number.isInteger(options.seedOffset) || options.seedOffset < 0) throw new Error('--seedOffset must be a non-negative integer.');
   options.runs = Number(options.runs);
   if (!Number.isInteger(options.runs) || options.runs < MIN_RUNS) {
     throw new Error(`--runs must be an integer of at least ${MIN_RUNS}; the protocol needs it for usable intervals.`);
@@ -124,6 +127,7 @@ const config = {
   builds: buildFile.builds,
   overrides: buildFile.overrides,
   whatIf: buildFile.whatIf,
+  seedOffset: options.seedOffset,
   boardSlots: options.boardSlots,
   runs: options.runs,
   successfulRuns: SUCCESSFUL_RUNS,

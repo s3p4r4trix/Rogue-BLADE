@@ -123,7 +123,7 @@ Hardware components function similarly to gear in Action RPGs (like Diablo).This
     *   Example "Dagger": IF Self: Energy Low -> THEN Evasive Maneuver.
     *   Example "Sphere": IF Self: Incoming Fire -> THEN Kinetic Ram.
 *   **Gambits Must Decide Fights**: Higher-threat contracts roll visible affixes that the Base AI handles badly and the right Gambit handles well, so programming, not only hardware, decides Tier II+ fights (`docs/roadmap.md` M2.9).
-*   **Target Priority**: Each drone has one target-priority setting (nearest, or one enemy type first). It is not a Gambit slot (`docs/roadmap.md` M2.9).
+*   **Target Priority**: Each drone has one target-priority setting (nearest, or one enemy type first). It is not a Gambit slot, and it is set on the Gambits (Rogue OS) screen (`docs/core_mechanics.md` Section 7.4). Warden first is the strongest measured pick at Tier III.
 *   **Priority**: The vertical order of slots determines the importance of actions.
 *   **Action Fallbacks**: If an IF condition is met, but the THEN action cannot beexecuted (e.g., insufficient energy), the system skips the action and evaluatesthe next slot.
 *   **Synergies**: Players can assign roles. For example, a "Marker" shurikenapplies debuffs, while a "Striker" shuriken attacks only marked targets.
@@ -224,7 +224,7 @@ Determines the overall physical shape and combat specialization of the Shuriken.
 The Zenith Collective and their assimilated troops demand specific programming. Every archetype has one signature behavior with a visible tell that the Base AI handles badly and a Gambit answers. The Warden's pulse and Arc Lash are the model; the other three get theirs in `docs/roadmap.md` M2.9:
 
 *   **Zenith EMP-Wardens**: Utilize specialized AoE pulses that strip shields and stun drones, backed by a short-range Arc Lash that zaps the nearest drone and hits stunned drones twice as hard.
-*   **Phalanx Tanks**: Heavily armored frontline screen that moves ahead of its allies. Its planned signature behavior projects a shield over nearby allies, answered by setting a drone's target priority to Phalanx first (`docs/roadmap.md` M2.9).
+*   **Phalanx Tanks**: Heavily armored frontline screen that moves ahead of its allies. It has `200` base HP (reduced from `400` so Tier III is winnable) and `20` armor. Its planned signature behavior, a shield over nearby allies, is not built; until it exists, setting a drone's target priority to Phalanx first is a measured net loss (`docs/roadmap.md` M2.9).
 
 ## 7.1 Enemy AI Behavior & Combat Protocols
 Zenith forces utilize advanced tactical protocols:

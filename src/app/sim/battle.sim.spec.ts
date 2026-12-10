@@ -1,15 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, it } from 'vitest';
 import { AVAILABLE_ACTIONS, AVAILABLE_TRIGGERS, DEFAULT_SHURIKEN, HARDWARE_INVENTORY, createDefaultRoutines } from '../data/hardware-inventory.data';
+import { TARGET_PRIORITY_VALUES, TargetPriority, isTargetPriority } from '../models/combat-model';
 import { GambitRoutine } from '../models/gambit-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
 import { CombatEngineService } from '../services/combat-engine.service';
 import { CombatStore } from '../services/combat-store';
-import { SensorService } from '../services/sensor.service';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
-import { CombatEntity } from '../models/combat-model';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WaveManagerService } from '../services/wave-manager.service';
 import { generateArenaLayout } from '../utils/arena-layout.utils';
@@ -40,6 +39,8 @@ interface SimDroneSpec {
    * with a Follower and no Leader is rejected). Omitted means 'SOLO'. Leaders need a `semiAI` part.
    */
   role?: 'SOLO' | 'MASTER' | 'SLAVE';
+  /** Target priority setting (core_mechanics.md Section 7.4). Omitted means 'NEAREST'. */
+  targetPriority?: TargetPriority;
   /** 'default' (createDefaultRoutines), 'none', or ordered [triggerId, actionId] pairs. */
   gambits?: 'default' | 'none' | [string, string][];
 }
@@ -62,6 +63,8 @@ interface SimConfig {
   /** What-if part stat patches: slot -> part id -> field -> value. */
   overrides?: Partial<Record<PartSlot, Record<string, Record<string, number>>>>;
   whatIf?: SimWhatIf;
+  /** Shifts the run index used for seeds, so a number tuned on offset 0 can be confirmed on unseen fights. */
+  seedOffset?: number;
 }
 
 /**
@@ -69,8 +72,6 @@ interface SimConfig {
  * for one sim invocation so a candidate change can be measured before any production number moves.
  */
 interface SimWhatIf {
-  /** Player drones rank hostiles of these archetypes first (in order), nearest as the tie-break. */
-  targetPriority?: string[];
   /** Replaces the whole wave plan, keyed by board difficulty then primary enemy template id. */
   wavePlans?: Record<string, Record<string, string[][]>>;
   /** Patches enemy template stats, keyed by archetype then stat field. */
@@ -108,6 +109,10 @@ function buildShuriken(spec: SimDroneSpec, index: number, masterId: string | und
     if (!(slot in PART_CATALOG)) throw new Error(`Unknown slot "${slot}" in parts. Valid slots: ${Object.keys(PART_CATALOG).join(', ')}`);
     (drone as unknown as Record<string, unknown>)[slot] = findById(PART_CATALOG[slot], partId, slot);
   }
+  if (spec.targetPriority !== undefined && !isTargetPriority(spec.targetPriority)) {
+    throw new Error(`Unknown targetPriority "${spec.targetPriority}". Valid: ${TARGET_PRIORITY_VALUES.join(', ')}`);
+  }
+  drone.targetPriority = spec.targetPriority ?? 'NEAREST';
   drone.coordinationMode = spec.role ?? 'SOLO';
   if (spec.role === 'SLAVE') drone.masterId = masterId;
   return drone;
@@ -142,7 +147,7 @@ function buildRoutines(spec: SimDroneSpec): GambitRoutine[] {
 }
 
 /** Applies the what-if levers by patching shared runtime data and service instances for this process only. */
-function applyWhatIf(whatIf: SimWhatIf | undefined, waves: WaveManagerService, sensors: SensorService): void {
+function applyWhatIf(whatIf: SimWhatIf | undefined, waves: WaveManagerService): void {
   if (!whatIf) return;
   for (const [archetype, patch] of Object.entries(whatIf.enemyStats ?? {})) {
     const template = ENEMY_TEMPLATES[archetype];
@@ -169,20 +174,6 @@ function applyWhatIf(whatIf: SimWhatIf | undefined, waves: WaveManagerService, s
     const originalBuildWavePlan = waves.buildWavePlan.bind(waves);
     waves.buildWavePlan = (mission, successfulRuns) =>
       whatIf.wavePlans?.[mission.difficulty]?.[mission.enemyTypeId] ?? originalBuildWavePlan(mission, successfulRuns);
-  }
-  const priority = whatIf.targetPriority;
-  if (priority && priority.length > 0) {
-    const originalGetEnemiesInRadar = sensors.getEnemiesInRadar.bind(sensors);
-    sensors.getEnemiesInRadar = (entity, entities, obstacles) => {
-      const detected = originalGetEnemiesInRadar(entity, entities, obstacles);
-      if (entity.type !== 'PLAYER') return detected;
-      const rank = (candidate: CombatEntity): number => {
-        const index = priority.indexOf(candidate.archetype ?? '');
-        return index >= 0 ? index : priority.length;
-      };
-      // Array.sort is stable, so the nearest-first order from the sensor survives as the tie-break.
-      return [...detected].sort((first, second) => rank(first) - rank(second));
-    };
   }
 }
 
@@ -214,7 +205,7 @@ describe('battle simulator', () => {
     const store = TestBed.inject(CombatStore);
     const stats = TestBed.inject(ShurikenStatsService);
     const waves = TestBed.inject(WaveManagerService);
-    applyWhatIf(config.whatIf, waves, TestBed.inject(SensorService));
+    applyWhatIf(config.whatIf, waves);
 
     for (const build of config.builds) {
       for (const boardSlot of config.boardSlots) {
@@ -225,9 +216,10 @@ describe('battle simulator', () => {
           // Stratified draw: run r fights profile r mod 4, so every cell has the board's exact enemy mix.
           const profile = RESISTANCE_PROFILES[run % RESISTANCE_PROFILES.length];
           const enemyTypeId = contractEnemyTypeId(boardSlot, profile.type);
-          const arenaSeed = 1000 + run * 7919;
+          const seedIndex = run + (config.seedOffset ?? 0);
+          const arenaSeed = 1000 + seedIndex * 7919;
           // Same seed per run index across builds: loadouts face the same crit/evasion/jitter stream (common random numbers).
-          const combatSeed = 5000 + run * 104729;
+          const combatSeed = 5000 + seedIndex * 104729;
           const mission: MissionContract = {
             id: `sim-${boardSlot}-${run}`,
             targetName: 'Simulation',
