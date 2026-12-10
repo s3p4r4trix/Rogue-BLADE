@@ -336,6 +336,7 @@ export class ShurikenStatsService {
         baseEffectiveReactionTime: baseStats.effectiveReactionTime
       },
       state: 'PATROLLING',
+      targetPriority: shuriken.targetPriority ?? 'NEAREST',
       squadRole: effectiveRole,
       masterId: effectiveRole === 'SLAVE' ? shuriken.masterId : undefined,
       iffAccuracy:

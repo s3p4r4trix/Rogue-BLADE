@@ -1,7 +1,22 @@
 import { Injectable } from '@angular/core';
-import { CombatEntity, AABB, Vector2D } from '../models/combat-model';
+import { CombatEntity, AABB, TargetPriority, Vector2D } from '../models/combat-model';
 import { VectorMath } from '../utils/vector-math.utils';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+
+/**
+ * Moves hostiles of the preferred archetype to the front of a nearest-first candidate list.
+ * WHY: the engine locks `candidates[0]`; a stable partition keeps nearest-first as the tie-break and
+ * the fallback when no preferred hostile is in the sensor's reach, so the setting never blinds a drone.
+ */
+export function applyTargetPriority(
+  nearestFirst: CombatEntity[],
+  priority: TargetPriority | undefined
+): CombatEntity[] {
+  if (!priority || priority === 'NEAREST') return nearestFirst;
+  const preferred = nearestFirst.filter((candidate) => candidate.archetype === priority);
+  if (preferred.length === 0) return nearestFirst;
+  return [...preferred, ...nearestFirst.filter((candidate) => candidate.archetype !== priority)];
+}
 
 @Injectable({ providedIn: 'root' })
 export class SensorService {
@@ -99,6 +114,9 @@ export class SensorService {
       .filter((entry): entry is { candidate: CombatEntity; dist: number } => entry !== null);
 
     detected.sort((a, b) => a.dist - b.dist);
-    return detected.map((entry) => entry.candidate);
+    const orderedCandidates = detected.map((entry) => entry.candidate);
+    return entity.type === 'PLAYER'
+      ? applyTargetPriority(orderedCandidates, entity.targetPriority)
+      : orderedCandidates;
   }
 }

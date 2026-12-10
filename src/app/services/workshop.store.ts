@@ -22,6 +22,7 @@ import {
   loadUnlockedBayCount,
   loadUnlockedComponents
 } from '../data/hardware-inventory.data';
+import { TargetPriority, isTargetPriority } from '../models/combat-model';
 import { Action, GambitRoutine, Trigger } from '../models/gambit-model';
 import { Shuriken, SquadRole } from '../models/hardware-model';
 import { SAVE_KEYS, safeGetItem, safeSetItem } from '../utils/storage.utils';
@@ -213,6 +214,18 @@ export const WorkshopStore = signalStore(
         patchState(store, { availableShurikens: updated });
       },
 
+      /**
+       * Sets which hostile archetype a drone locks first (core_mechanics.md Section 7.4). A setting,
+       * not a Gambit slot, so it costs no processor capacity. Illegal values are ignored.
+       */
+      setTargetPriority(shurikenId: string, priority: TargetPriority): void {
+        if (!isTargetPriority(priority)) return;
+        const updated = store
+          .availableShurikens()
+          .map((shuriken) => (shuriken.id === shurikenId ? { ...shuriken, targetPriority: priority } : shuriken));
+        patchState(store, { availableShurikens: updated });
+      },
+
       equipComponent<K extends keyof Shuriken>(
         shurikenId: string,
         slot: K,
@@ -335,7 +348,7 @@ export const WorkshopStore = signalStore(
         const starter = createStarterShuriken(1);
         const previousBayOne = store.availableShurikens().find((drone) => drone.id === starter.id);
         const bayOne = previousBayOne
-          ? { ...starter, name: previousBayOne.name, stats: { ...previousBayOne.stats }, creationDate: previousBayOne.creationDate }
+          ? { ...starter, name: previousBayOne.name, stats: { ...previousBayOne.stats }, creationDate: previousBayOne.creationDate, targetPriority: previousBayOne.targetPriority ?? 'NEAREST' }
           : starter;
         const currentMap = store.routinesMap();
         patchState(store, {

@@ -8,6 +8,10 @@
     },
     {
       "name": "Tier III reference",
+      "drones": [{ "targetPriority": "EMP_WARDEN", "parts": { "blade": "blade-energy", "processor": "proc-cortex", "energyCell": "cell-voltiac", "reactor": "react-antimatter", "sensor": "sens-em", "hull": "hull-durasteel" } }]
+    },
+    {
+      "name": "Tier III reference (nearest-first)",
       "drones": [{ "parts": { "blade": "blade-energy", "processor": "proc-cortex", "energyCell": "cell-voltiac", "reactor": "react-antimatter", "sensor": "sens-em", "hull": "hull-durasteel" } }]
     }
   ]

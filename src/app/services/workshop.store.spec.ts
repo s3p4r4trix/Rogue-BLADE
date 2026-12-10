@@ -56,6 +56,20 @@ describe('WorkshopStore', () => {
   });
 
   /**
+   * WHY: The target-priority setting is persisted per drone and must reject values the sensor cannot
+   * rank, so a bad call never corrupts a save or a hostile lock.
+   */
+  it('sets targetPriority on one drone and ignores illegal values or unknown drones', () => {
+    const droneId = store.activeShuriken().id;
+    store.setTargetPriority(droneId, 'EMP_WARDEN');
+    expect(store.activeShuriken().targetPriority).toBe('EMP_WARDEN');
+    store.setTargetPriority(droneId, 'BOGUS');
+    expect(store.activeShuriken().targetPriority).toBe('EMP_WARDEN');
+    store.setTargetPriority('no-such-drone', 'PHALANX_TANK');
+    expect(store.activeShuriken().targetPriority).toBe('EMP_WARDEN');
+  });
+
+  /**
    * WHY: Non-starter hardware must stay locked until earned through Genesis Chamber research;
    * migrateHardware() must never leak Tier II/III parts into a fresh save.
    */
@@ -458,6 +472,7 @@ describe('WorkshopStore', () => {
       store.setCoordination('shuriken-02', 'SLAVE', 'shuriken-01');
       store.setActiveShuriken('shuriken-01');
       store.addRoutine();
+      store.setTargetPriority('shuriken-01', 'EMP_WARDEN');
       store.setActiveShuriken('shuriken-03');
       const routinesBefore = store.routinesMap();
 
@@ -471,6 +486,8 @@ describe('WorkshopStore', () => {
       expect(bayOne.hull.id).toBe(DEFAULT_SHURIKEN.hull!.id);
       expect(bayOne.semiAI).toBeNull();
       expect(bayOne.coordinationMode).toBe('SOLO');
+      // WHY: target priority is a program setting like routines, so a wipe must not silently reset it.
+      expect(bayOne.targetPriority).toBe('EMP_WARDEN');
       expect(store.activeShurikenId()).toBe('shuriken-01');
       expect(store.unlockedBayCount()).toBe(3);
       expect(store.emptyBayNumbers()).toEqual([2, 3]);

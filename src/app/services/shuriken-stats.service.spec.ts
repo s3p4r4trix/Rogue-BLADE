@@ -160,6 +160,17 @@ describe('ShurikenStatsService & DamageMath', () => {
   });
 
   /**
+   * WHY: The Workshop setting only matters if it reaches the combat entity the sensor reads; an
+   * unset field must default to NEAREST so old saves fight exactly as before.
+   */
+  it('carries targetPriority onto the player CombatEntity and defaults to NEAREST', () => {
+    const withPriority = service.createPlayerCombatEntity(createShuriken({ targetPriority: 'EMP_WARDEN' }), [], { x: 0, y: 0 });
+    const withoutPriority = service.createPlayerCombatEntity(createShuriken(), [], { x: 0, y: 0 });
+    expect(withPriority.targetPriority).toBe('EMP_WARDEN');
+    expect(withoutPriority.targetPriority).toBe('NEAREST');
+  });
+
+  /**
    * WHY: Piercing Dash is locked to the Dagger chassis (core_mechanics.md Section 7.2). On Sphere +
    * Hammer its guaranteed crit and full armor ignore one-shot Tier I hostiles, so a dash rule on
    * any other chassis must be dropped before combat, and kept on a Dagger.

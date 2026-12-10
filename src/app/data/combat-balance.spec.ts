@@ -150,7 +150,13 @@ describe('Tier weapon damage scaling (core_mechanics.md Section 6.3)', () => {
 
 describe('Balance guardrails across every strike build', () => {
   const heavyPrimaries = ['GUARDIAN_UNIT', 'PHALANX_TANK'];
-  const tierOnePrimaries = ['GUARDIAN_UNIT', 'PHALANX_TANK', 'EMP_WARDEN'];
+  /**
+   * Tier I primaries the board can offer. The Phalanx is excluded on purpose: its base HP is 175
+   * (core_mechanics.md Section 6.3, Phalanx rebalance) so Tier III is winnable, and the contract
+   * board only offers it from Tier III (`contractEnemyTypeId`). A Tier I Phalanx would be one-shot
+   * by a Hammer crit, so keep it off Tier I (also locked in the roadmap M3 Threat Bar item).
+   */
+  const tierOnePrimaries = ['GUARDIAN_UNIT', 'EMP_WARDEN'];
 
   /**
    * WHY: The playtest complaint. Starter Slashing hits did 1 damage to every heavy hostile, so

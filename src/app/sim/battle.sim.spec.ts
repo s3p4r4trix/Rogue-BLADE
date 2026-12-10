@@ -1,11 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, it } from 'vitest';
 import { AVAILABLE_ACTIONS, AVAILABLE_TRIGGERS, DEFAULT_SHURIKEN, HARDWARE_INVENTORY, createDefaultRoutines } from '../data/hardware-inventory.data';
+import { TARGET_PRIORITY_VALUES, TargetPriority, isTargetPriority } from '../models/combat-model';
 import { GambitRoutine } from '../models/gambit-model';
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
 import { CombatEngineService } from '../services/combat-engine.service';
 import { CombatStore } from '../services/combat-store';
+import { COMBAT_CONFIG } from '../constants/combat-config';
+import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WaveManagerService } from '../services/wave-manager.service';
 import { generateArenaLayout } from '../utils/arena-layout.utils';
@@ -36,6 +39,8 @@ interface SimDroneSpec {
    * with a Follower and no Leader is rejected). Omitted means 'SOLO'. Leaders need a `semiAI` part.
    */
   role?: 'SOLO' | 'MASTER' | 'SLAVE';
+  /** Target priority setting (core_mechanics.md Section 7.4). Omitted means 'NEAREST'. */
+  targetPriority?: TargetPriority;
   /** 'default' (createDefaultRoutines), 'none', or ordered [triggerId, actionId] pairs. */
   gambits?: 'default' | 'none' | [string, string][];
 }
@@ -57,6 +62,24 @@ interface SimConfig {
   tickSeconds: number;
   /** What-if part stat patches: slot -> part id -> field -> value. */
   overrides?: Partial<Record<PartSlot, Record<string, Record<string, number>>>>;
+  whatIf?: SimWhatIf;
+  /** Shifts the run index used for seeds, so a number tuned on offset 0 can be confirmed on unseen fights. */
+  seedOffset?: number;
+}
+
+/**
+ * Prototype levers for balance what-ifs. Nothing here ships: each field patches runtime data
+ * for one sim invocation so a candidate change can be measured before any production number moves.
+ */
+interface SimWhatIf {
+  /** Replaces the whole wave plan, keyed by board difficulty then primary enemy template id. */
+  wavePlans?: Record<string, Record<string, string[][]>>;
+  /** Patches enemy template stats, keyed by archetype then stat field. */
+  enemyStats?: Record<string, Record<string, number>>;
+  /** Patches the damage effectiveness matrix: damage type -> armor type -> multiplier. */
+  effectiveness?: Record<string, Record<string, number>>;
+  /** Patches tier scaling: difficulty -> field -> value. */
+  tierScaling?: Record<string, Record<string, number>>;
 }
 
 const PART_CATALOG: Record<PartSlot, { id: string }[]> = {
@@ -81,11 +104,20 @@ function findById<T extends { id: string }>(list: readonly T[], id: string, what
 
 /** Builds a Shuriken from a spec. Each drone gets its own stats object so fights never share state. */
 function buildShuriken(spec: SimDroneSpec, index: number, masterId: string | undefined): Shuriken {
+  const allowedDroneKeys = ['parts', 'role', 'gambits', 'targetPriority'];
+  for (const key of Object.keys(spec)) {
+    // WHY: a misspelled key such as "targetPriorty" would silently run the default and print a normal-looking result.
+    if (!allowedDroneKeys.includes(key)) throw new Error(`Unknown drone key "${key}". Allowed: ${allowedDroneKeys.join(', ')}`);
+  }
   const drone = { ...DEFAULT_SHURIKEN, id: `sim-${index}`, name: `Sim ${index + 1}`, stats: { ...DEFAULT_SHURIKEN.stats } } as Shuriken;
   for (const [slot, partId] of Object.entries(spec.parts ?? {}) as [PartSlot, string][]) {
     if (!(slot in PART_CATALOG)) throw new Error(`Unknown slot "${slot}" in parts. Valid slots: ${Object.keys(PART_CATALOG).join(', ')}`);
     (drone as unknown as Record<string, unknown>)[slot] = findById(PART_CATALOG[slot], partId, slot);
   }
+  if (spec.targetPriority !== undefined && !isTargetPriority(spec.targetPriority)) {
+    throw new Error(`Unknown targetPriority "${spec.targetPriority}". Valid: ${TARGET_PRIORITY_VALUES.join(', ')}`);
+  }
+  drone.targetPriority = spec.targetPriority ?? 'NEAREST';
   drone.coordinationMode = spec.role ?? 'SOLO';
   if (spec.role === 'SLAVE') drone.masterId = masterId;
   return drone;
@@ -119,6 +151,44 @@ function buildRoutines(spec: SimDroneSpec): GambitRoutine[] {
   }));
 }
 
+/** Applies the what-if levers by patching shared runtime data and service instances for this process only. */
+function applyWhatIf(whatIf: SimWhatIf | undefined, waves: WaveManagerService): void {
+  if (!whatIf) return;
+  const allowedWhatIfKeys = ['wavePlans', 'enemyStats', 'effectiveness', 'tierScaling'];
+  for (const key of Object.keys(whatIf)) {
+    // WHY: a typo or a removed lever (the old whatIf.targetPriority) must fail loudly, not run an unpatched baseline.
+    if (!allowedWhatIfKeys.includes(key)) {
+      throw new Error(`Unknown whatIf key "${key}". Allowed: ${allowedWhatIfKeys.join(', ')}. Target priority is now a per-drone field.`);
+    }
+  }
+  for (const [archetype, patch] of Object.entries(whatIf.enemyStats ?? {})) {
+    const template = ENEMY_TEMPLATES[archetype];
+    if (!template) throw new Error(`whatIf.enemyStats: unknown archetype "${archetype}"`);
+    for (const [field, value] of Object.entries(patch)) {
+      if (!(field in template.stats)) throw new Error(`whatIf.enemyStats: ${archetype} has no stat "${field}"`);
+      (template.stats as unknown as Record<string, number>)[field] = value;
+    }
+  }
+  for (const [damageType, row] of Object.entries(whatIf.effectiveness ?? {})) {
+    const matrixRow = COMBAT_CONFIG.EFFECTIVENESS_MATRIX[damageType];
+    if (!matrixRow) throw new Error(`whatIf.effectiveness: unknown damage type "${damageType}"`);
+    Object.assign(matrixRow, row);
+  }
+  for (const [difficulty, patch] of Object.entries(whatIf.tierScaling ?? {})) {
+    const scaling = (COMBAT_CONFIG.TIER_SCALING as unknown as Record<string, Record<string, number>>)[difficulty];
+    if (!scaling) throw new Error(`whatIf.tierScaling: unknown difficulty "${difficulty}"`);
+    for (const field of Object.keys(patch)) {
+      if (!(field in scaling)) throw new Error(`whatIf.tierScaling: no field "${field}"`);
+    }
+    Object.assign(scaling, patch);
+  }
+  if (whatIf.wavePlans) {
+    const originalBuildWavePlan = waves.buildWavePlan.bind(waves);
+    waves.buildWavePlan = (mission, successfulRuns) =>
+      whatIf.wavePlans?.[mission.difficulty]?.[mission.enemyTypeId] ?? originalBuildWavePlan(mission, successfulRuns);
+  }
+}
+
 describe('battle simulator', () => {
   it('plays every configured cell', { timeout: 6 * 60 * 60 * 1000 }, () => {
     const nodeProcess = (globalThis as unknown as {
@@ -147,6 +217,7 @@ describe('battle simulator', () => {
     const store = TestBed.inject(CombatStore);
     const stats = TestBed.inject(ShurikenStatsService);
     const waves = TestBed.inject(WaveManagerService);
+    applyWhatIf(config.whatIf, waves);
 
     for (const build of config.builds) {
       for (const boardSlot of config.boardSlots) {
@@ -157,9 +228,10 @@ describe('battle simulator', () => {
           // Stratified draw: run r fights profile r mod 4, so every cell has the board's exact enemy mix.
           const profile = RESISTANCE_PROFILES[run % RESISTANCE_PROFILES.length];
           const enemyTypeId = contractEnemyTypeId(boardSlot, profile.type);
-          const arenaSeed = 1000 + run * 7919;
+          const seedIndex = run + (config.seedOffset ?? 0);
+          const arenaSeed = 1000 + seedIndex * 7919;
           // Same seed per run index across builds: loadouts face the same crit/evasion/jitter stream (common random numbers).
-          const combatSeed = 5000 + run * 104729;
+          const combatSeed = 5000 + seedIndex * 104729;
           const mission: MissionContract = {
             id: `sim-${boardSlot}-${run}`,
             targetName: 'Simulation',
@@ -191,6 +263,7 @@ describe('battle simulator', () => {
             settled: store.isFinished(),
             win: store.isFinished() && store.success(),
             seconds: Math.round(elapsed * 10) / 10,
+            wavesCleared: store.wavesCleared(),
             hullLost: drones.map((entity) => 1 - Math.max(0, entity.stats.hp) / entity.stats.maxHp),
             died: drones.map((entity) => entity.stats.hp <= 0)
           });

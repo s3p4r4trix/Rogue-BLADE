@@ -5,6 +5,7 @@ import { GambitSlot } from '../components/gambit-slot';
 import { Inventory } from '../components/inventory';
 import { PageHeader } from '../components/page-header';
 import { SquadBayControls } from '../components/squad-bay-controls';
+import { TargetPriority } from '../models/combat-model';
 import { WorkshopStore } from '../services/workshop.store';
 
 @Component({
@@ -38,6 +39,20 @@ import { WorkshopStore } from '../services/workshop.store';
                   <span data-testid="over-capacity-note" class="text-amber-300">({{ overCapacityCount() }} inactive over limit)</span>
                 }
               </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border border-emerald-500/30 bg-black/40 px-3 py-2.5">
+              <label for="target-priority" class="text-sm font-semibold text-emerald-300">Target first</label>
+              <select id="target-priority"
+                      data-testid="target-priority"
+                      class="min-h-[44px] bg-black border border-emerald-700/70 text-emerald-100 text-sm px-2"
+                      [value]="activeShuriken().targetPriority ?? 'NEAREST'"
+                      (change)="setTargetPriority($any($event.target).value)">
+                @for (option of targetPriorityOptions; track option.value) {
+                  <option [value]="option.value" [selected]="(activeShuriken().targetPriority ?? 'NEAREST') === option.value">{{ option.label }}</option>
+                }
+              </select>
+              <span class="text-sm text-slate-300">Uses no slot. Falls back to nearest when the pick is out of sensor reach.</span>
             </div>
 
             <ol class="space-y-3" data-testid="priority-flow-rail">
@@ -115,6 +130,20 @@ export class RoutineCompiler {
   readonly activeShuriken = this.workshopStore.activeShuriken;
   /** Phone-only: the reference list starts collapsed so the rules are the first thing shown. */
   readonly referenceOpen = signal(false);
+
+  /** Target-priority choices shown in the selector; labels are player-facing hostile names. */
+  readonly targetPriorityOptions: { value: TargetPriority; label: string }[] = [
+    { value: 'NEAREST', label: 'Nearest (default)' },
+    { value: 'EMP_WARDEN', label: 'EMP Warden' },
+    { value: 'SCYTHE_DRONE', label: 'Scythe Drone' },
+    { value: 'GUARDIAN_UNIT', label: 'Guardian Unit' },
+    { value: 'PHALANX_TANK', label: 'Phalanx Tank' }
+  ];
+
+  /** Persists the active drone's target priority. */
+  setTargetPriority(priority: TargetPriority): void {
+    this.workshopStore.setTargetPriority(this.activeShuriken().id, priority);
+  }
 
   readonly processorCapacity = computed(
     () => this.activeShuriken().processor?.routineCapacity || 2

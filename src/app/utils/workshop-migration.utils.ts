@@ -8,6 +8,7 @@ import {
   createDefaultRoutines
 } from '../data/hardware-inventory.data';
 import { GambitRoutine } from '../models/gambit-model';
+import { TargetPriority, isTargetPriority } from '../models/combat-model';
 import { Shuriken, SquadRole } from '../models/hardware-model';
 
 export interface WorkshopMigrationResult {
@@ -49,6 +50,7 @@ export function migrateWorkshopSnapshot(
 
   const hydratedShurikens = shurikens.map((shuriken) => ({
     ...shuriken,
+    targetPriority: isTargetPriority(shuriken.targetPriority) ? shuriken.targetPriority : ('NEAREST' as TargetPriority),
     engine: refreshRequired(shuriken.engine, HARDWARE_INVENTORY.engines),
     hull: refreshRequired(shuriken.hull, HARDWARE_INVENTORY.hulls),
     energyCell: refreshRequired(shuriken.energyCell, HARDWARE_INVENTORY.energyCells),
