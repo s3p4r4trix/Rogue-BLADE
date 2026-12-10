@@ -132,7 +132,11 @@ export const COMBAT_CONFIG = {
     PATROL_SWEEP_RADIUS: 190,
     PATROL_ARRIVAL_RADIUS: 20,
     PATROL_WAYPOINT_SLOTS: 5,
-    PATROL_STEP_SLOTS: 2
+    PATROL_STEP_SLOTS: 2,
+    /** Seconds of no progress toward the patrol waypoint before the unit gives up on it (Sec 8.4 patrol watchdog). */
+    PATROL_STALL_TIMEOUT: 3,
+    /** Pixels the distance to the waypoint must shrink below its best so far to count as progress. */
+    PATROL_PROGRESS_MIN_GAIN: 10
   },
 
   /** Zenith enemy archetype movement parameters (core_mechanics.md Section 8.10). */

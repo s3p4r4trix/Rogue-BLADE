@@ -34,7 +34,19 @@ export class BaseAIService {
     entity: CombatEntity,
     context: BehaviorContext
   ): AIBehaviorResult {
-    const baseResult = this.evaluateStateMachine(entity, context);
+    let baseResult = this.evaluateStateMachine(entity, context);
+
+    // Patrol watchdog trackers describe one uninterrupted patrol leg. Drop them when the unit leaves PATROLLING,
+    // otherwise a stale best distance from before a chase makes the next leg look stalled after 3s (Sec 8.4).
+    if (
+      baseResult.entity.state !== 'PATROLLING' &&
+      (baseResult.entity.patrolBestDistance !== undefined || baseResult.entity.patrolStallTimer !== undefined)
+    ) {
+      baseResult = {
+        ...baseResult,
+        entity: { ...baseResult.entity, patrolBestDistance: undefined, patrolStallTimer: undefined }
+      };
+    }
 
     if (
       (baseResult.entity.chaosTimer || 0) > 0 &&
@@ -183,7 +195,28 @@ export class BaseAIService {
     };
 
     let waypoint = entity.waypoint;
-    if (!waypoint || VectorMath.dist(entity.position, waypoint) < cfg.PATROL_ARRIVAL_RADIUS) {
+
+    // Progress watchdog: a drone can keep moving yet never close on its waypoint (for example two squadmates
+    // whose waypoints lie across each other under cover, where ally separation and obstacle danger cancel out).
+    // The speed-based stuck escape never fires then, so patrol would repeat forever. Track the best distance
+    // and treat a stalled waypoint like an arrival so the unit advances to its next slot.
+    let patrolBestDistance = entity.patrolBestDistance ?? Infinity;
+    let patrolStallTimer = entity.patrolStallTimer ?? 0;
+    if (waypoint) {
+      const distanceToWaypoint = VectorMath.dist(entity.position, waypoint);
+      if (distanceToWaypoint < patrolBestDistance - cfg.PATROL_PROGRESS_MIN_GAIN) {
+        patrolBestDistance = distanceToWaypoint;
+        patrolStallTimer = 0;
+      } else {
+        // Guard: a non-finite deltaTime would poison the timer with NaN and disable the watchdog for good.
+        patrolStallTimer += Number.isFinite(context.deltaTime) ? context.deltaTime : 0;
+      }
+    }
+    const patrolStalled = patrolStallTimer >= cfg.PATROL_STALL_TIMEOUT;
+
+    if (!waypoint || patrolStalled || VectorMath.dist(entity.position, waypoint) < cfg.PATROL_ARRIVAL_RADIUS) {
+      patrolBestDistance = Infinity;
+      patrolStallTimer = 0;
       let baseSlot = getEntityPhaseIndex(entity.id, slots);
       if (waypoint) {
         let bestSlotDist = Infinity;
@@ -208,13 +241,14 @@ export class BaseAIService {
       waypoint = chosen;
     }
 
+    const patrolEntity: CombatEntity = { ...entity, waypoint, patrolBestDistance, patrolStallTimer };
     if (entity.stats.maxSpeed <= 0) {
-      return { entity: { ...entity, waypoint }, desiredVelocity: { x: 0, y: 0 } };
+      return { entity: patrolEntity, desiredVelocity: { x: 0, y: 0 } };
     }
 
     const dir = VectorMath.normalize(VectorMath.sub(waypoint, entity.position));
     return {
-      entity: { ...entity, waypoint },
+      entity: patrolEntity,
       desiredVelocity: VectorMath.mul(dir, entity.stats.maxSpeed)
     };
   }
