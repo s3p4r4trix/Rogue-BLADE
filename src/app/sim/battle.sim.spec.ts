@@ -6,6 +6,10 @@ import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
 import { CombatEngineService } from '../services/combat-engine.service';
 import { CombatStore } from '../services/combat-store';
+import { SensorService } from '../services/sensor.service';
+import { COMBAT_CONFIG } from '../constants/combat-config';
+import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
+import { CombatEntity } from '../models/combat-model';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WaveManagerService } from '../services/wave-manager.service';
 import { generateArenaLayout } from '../utils/arena-layout.utils';
@@ -57,6 +61,24 @@ interface SimConfig {
   tickSeconds: number;
   /** What-if part stat patches: slot -> part id -> field -> value. */
   overrides?: Partial<Record<PartSlot, Record<string, Record<string, number>>>>;
+  whatIf?: SimWhatIf;
+}
+
+/**
+ * Prototype levers for balance what-ifs. Nothing here ships: each field patches runtime data
+ * for one sim invocation so a candidate change can be measured before any production number moves.
+ */
+interface SimWhatIf {
+  /** Player drones rank hostiles of these archetypes first (in order), nearest as the tie-break. */
+  targetPriority?: string[];
+  /** Replaces the whole wave plan, keyed by board difficulty then primary enemy template id. */
+  wavePlans?: Record<string, Record<string, string[][]>>;
+  /** Patches enemy template stats, keyed by archetype then stat field. */
+  enemyStats?: Record<string, Record<string, number>>;
+  /** Patches the damage effectiveness matrix: damage type -> armor type -> multiplier. */
+  effectiveness?: Record<string, Record<string, number>>;
+  /** Patches tier scaling: difficulty -> field -> value. */
+  tierScaling?: Record<string, Record<string, number>>;
 }
 
 const PART_CATALOG: Record<PartSlot, { id: string }[]> = {
@@ -119,6 +141,51 @@ function buildRoutines(spec: SimDroneSpec): GambitRoutine[] {
   }));
 }
 
+/** Applies the what-if levers by patching shared runtime data and service instances for this process only. */
+function applyWhatIf(whatIf: SimWhatIf | undefined, waves: WaveManagerService, sensors: SensorService): void {
+  if (!whatIf) return;
+  for (const [archetype, patch] of Object.entries(whatIf.enemyStats ?? {})) {
+    const template = ENEMY_TEMPLATES[archetype];
+    if (!template) throw new Error(`whatIf.enemyStats: unknown archetype "${archetype}"`);
+    for (const [field, value] of Object.entries(patch)) {
+      if (!(field in template.stats)) throw new Error(`whatIf.enemyStats: ${archetype} has no stat "${field}"`);
+      (template.stats as unknown as Record<string, number>)[field] = value;
+    }
+  }
+  for (const [damageType, row] of Object.entries(whatIf.effectiveness ?? {})) {
+    const matrixRow = COMBAT_CONFIG.EFFECTIVENESS_MATRIX[damageType];
+    if (!matrixRow) throw new Error(`whatIf.effectiveness: unknown damage type "${damageType}"`);
+    Object.assign(matrixRow, row);
+  }
+  for (const [difficulty, patch] of Object.entries(whatIf.tierScaling ?? {})) {
+    const scaling = (COMBAT_CONFIG.TIER_SCALING as unknown as Record<string, Record<string, number>>)[difficulty];
+    if (!scaling) throw new Error(`whatIf.tierScaling: unknown difficulty "${difficulty}"`);
+    for (const field of Object.keys(patch)) {
+      if (!(field in scaling)) throw new Error(`whatIf.tierScaling: no field "${field}"`);
+    }
+    Object.assign(scaling, patch);
+  }
+  if (whatIf.wavePlans) {
+    const originalBuildWavePlan = waves.buildWavePlan.bind(waves);
+    waves.buildWavePlan = (mission, successfulRuns) =>
+      whatIf.wavePlans?.[mission.difficulty]?.[mission.enemyTypeId] ?? originalBuildWavePlan(mission, successfulRuns);
+  }
+  const priority = whatIf.targetPriority;
+  if (priority && priority.length > 0) {
+    const originalGetEnemiesInRadar = sensors.getEnemiesInRadar.bind(sensors);
+    sensors.getEnemiesInRadar = (entity, entities, obstacles) => {
+      const detected = originalGetEnemiesInRadar(entity, entities, obstacles);
+      if (entity.type !== 'PLAYER') return detected;
+      const rank = (candidate: CombatEntity): number => {
+        const index = priority.indexOf(candidate.archetype ?? '');
+        return index >= 0 ? index : priority.length;
+      };
+      // Array.sort is stable, so the nearest-first order from the sensor survives as the tie-break.
+      return [...detected].sort((first, second) => rank(first) - rank(second));
+    };
+  }
+}
+
 describe('battle simulator', () => {
   it('plays every configured cell', { timeout: 6 * 60 * 60 * 1000 }, () => {
     const nodeProcess = (globalThis as unknown as {
@@ -147,6 +214,7 @@ describe('battle simulator', () => {
     const store = TestBed.inject(CombatStore);
     const stats = TestBed.inject(ShurikenStatsService);
     const waves = TestBed.inject(WaveManagerService);
+    applyWhatIf(config.whatIf, waves, TestBed.inject(SensorService));
 
     for (const build of config.builds) {
       for (const boardSlot of config.boardSlots) {

@@ -117,12 +117,13 @@ async function runSimulator(config) {
 
 const options = parseArgs(process.argv.slice(2));
 const buildFile = JSON.parse(readFileSync(options.builds, 'utf8'));
-const unknownKeys = Object.keys(buildFile).filter((key) => key !== 'builds' && key !== 'overrides' && key !== '_comment');
-if (unknownKeys.length > 0) throw new Error(`Unknown key(s) in ${options.builds}: ${unknownKeys.join(', ')}. Allowed: builds, overrides.`);
+const unknownKeys = Object.keys(buildFile).filter((key) => key !== 'builds' && key !== 'overrides' && key !== 'whatIf' && key !== '_comment');
+if (unknownKeys.length > 0) throw new Error(`Unknown key(s) in ${options.builds}: ${unknownKeys.join(', ')}. Allowed: builds, overrides, whatIf.`);
 if (!Array.isArray(buildFile.builds) || buildFile.builds.length === 0) throw new Error(`${options.builds} has no builds.`);
 const config = {
   builds: buildFile.builds,
   overrides: buildFile.overrides,
+  whatIf: buildFile.whatIf,
   boardSlots: options.boardSlots,
   runs: options.runs,
   successfulRuns: SUCCESSFUL_RUNS,
@@ -143,6 +144,7 @@ if (options.out) writeFileSync(options.out, JSON.stringify({ protocol: config, c
 
 console.log(`\nProtocol: fresh run (successfulRuns = ${SUCCESSFUL_RUNS}), fights to settlement, ${config.runs} runs per cell, board enemy mix, Wilson 95%.`);
 if (config.overrides) console.log(`What-if overrides: ${JSON.stringify(config.overrides)}`);
+if (config.whatIf) console.log(`What-if levers: ${JSON.stringify(config.whatIf)}`);
 console.log('');
 const header = ['Build', 'Tier', 'Win [95%]', 'Any death [95%]', 'Hull lost', 'Avg s', 'Wins by enemy'];
 const rows = cells.map((cell) => {
