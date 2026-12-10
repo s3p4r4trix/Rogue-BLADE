@@ -7,6 +7,8 @@ import {
   computeDefeatSalvage,
   computeRepairScrapCost,
   getWinLoot,
+  getWinLootRange,
+  rollWinLoot,
   computeZenithDataReward,
   getDroneFabricationCost,
   isTotalSquadWipe,
@@ -73,14 +75,19 @@ describe('economy.utils', () => {
    */
   it('should price Bays 2–5 on the 200/500/1000/2000 curve with Scrap at half and no price elsewhere', () => {
     expect([2, 3, 4, 5].map((bay) => getDroneFabricationCost(bay))).toEqual([
-      { credits: 200, scrap: 100 },
-      { credits: 500, scrap: 250 },
-      { credits: 1000, scrap: 500 },
-      { credits: 2000, scrap: 1000 }
+      { credits: 200, scrap: 100, polymer: 25 },
+      { credits: 500, scrap: 250, polymer: 55 },
+      { credits: 1000, scrap: 500, polymer: 105 },
+      { credits: 2000, scrap: 1000, polymer: 188 }
     ]);
     for (const bay of [2, 3, 4, 5]) {
       const cost = getDroneFabricationCost(bay)!;
       expect(cost.scrap).toBe(cost.credits! / 2);
+    }
+    // 6.7.4: Polymer is 25% of each bay's research Polymer price (6.5), rounded.
+    for (const bay of [2, 3, 4, 5]) {
+      const researchPolymer = DEFAULT_RESEARCH_PROJECT_DEFINITIONS.find((project) => project.unlockedBayNumber === bay)!.cost.polymer!;
+      expect(getDroneFabricationCost(bay)!.polymer).toBe(Math.round(researchPolymer * 0.25));
     }
     expect(getDroneFabricationCost(1)).toBeNull();
     expect(getDroneFabricationCost(6)).toBeNull();
@@ -136,5 +143,30 @@ describe('economy.utils', () => {
     expect(computeDefeatSalvage('Tier I (Low)', 1)).toEqual({ credits: 10, scrap: 15 });
     expect(computeDefeatSalvage('Tier II (Moderate)', 1)).toEqual({ credits: 22, scrap: 25 });
     expect(computeDefeatSalvage('Tier III (High)', 1.4)).toEqual({ credits: 67, scrap: 77 });
+  });
+
+  /**
+   * WHY: 6.8.2 says the table is the mean. Over many rolls each currency must average the table value
+   * and never leave the +/-20% band, or research pacing (6.8.5) silently shifts.
+   */
+  it('should roll win loot inside the band with the table as the mean', () => {
+    let state = 12345;
+    const seeded = () => ((state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296);
+    const range = getWinLootRange('Tier II (Moderate)');
+    const runs = 20000;
+    const totals = { credits: 0, scrap: 0, polymer: 0 };
+    for (let run = 0; run < runs; run++) {
+      const loot = rollWinLoot('Tier II (Moderate)', seeded);
+      for (const key of ['credits', 'scrap', 'polymer'] as const) {
+        expect(loot[key]).toBeGreaterThanOrEqual(range.min[key]);
+        expect(loot[key]).toBeLessThanOrEqual(range.max[key]);
+        totals[key] += loot[key];
+      }
+    }
+    expect(totals.credits / runs).toBeCloseTo(150, 0);
+    expect(totals.scrap / runs).toBeCloseTo(100, 0);
+    expect(totals.polymer / runs).toBeCloseTo(30, 0);
+    expect(range.min.credits).toBe(120);
+    expect(range.max.polymer).toBe(36);
   });
 });

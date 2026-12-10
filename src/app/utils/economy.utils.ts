@@ -34,6 +34,16 @@ export function canAffordCost(resources: PlayerResources, cost: ResourceCost): b
   return RESOURCE_KEYS.every((key) => resources[key] >= (cost[key] ?? 0));
 }
 
+/** Compact price text for tight UI, e.g. `48 CR / 24 Scrap`; omits currencies the price does not use. */
+export function formatCostShort(cost: ResourceCost): string {
+  const parts: string[] = [];
+  if (cost.credits) parts.push(`${cost.credits} CR`);
+  if (cost.scrap) parts.push(`${cost.scrap} Scrap`);
+  if (cost.polymer) parts.push(`${cost.polymer} PLY`);
+  if (cost.zenithData) parts.push(`${cost.zenithData} ZD`);
+  return parts.join(' / ');
+}
+
 /** Flips a price into a deduction for `PlayerStore.addResources`. */
 export function negateCost(cost: ResourceCost): ResourceCost {
   const negated: ResourceCost = {};
@@ -83,6 +93,30 @@ export function sanitizeResources(raw: unknown): PlayerResources {
 /** Fixed win payout for a contract tier (core_mechanics.md Section 6.8.2); unknown tiers fall back to Tier I. */
 export function getWinLoot(difficulty: MissionDifficulty): TierLoot {
   return ECONOMY_CONFIG.WIN_LOOT_BY_TIER[difficulty] ?? ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier I (Low)'];
+}
+
+/**
+ * Rolls one win's payout (Section 6.8.2): every currency independently pays its table value times a
+ * uniform factor in `[1 - LOOT_VARIANCE, 1 + LOOT_VARIANCE]`, rounded to nearest so the mean stays the table.
+ * `random` is injectable so tests can pin the roll.
+ */
+export function rollWinLoot(difficulty: MissionDifficulty, random: () => number = Math.random): TierLoot {
+  const base = getWinLoot(difficulty);
+  const variance = ECONOMY_CONFIG.LOOT_VARIANCE;
+  const roll = (tableValue: number): number => Math.round(tableValue * (1 + variance * (2 * random() - 1)));
+  return { credits: roll(base.credits), scrap: roll(base.scrap), polymer: roll(base.polymer) };
+}
+
+/** Lowest and highest payout `rollWinLoot` can give per currency, for the contract card. */
+export function getWinLootRange(difficulty: MissionDifficulty): { min: TierLoot; max: TierLoot } {
+  const base = getWinLoot(difficulty);
+  const variance = ECONOMY_CONFIG.LOOT_VARIANCE;
+  const bound = (factor: number): TierLoot => ({
+    credits: Math.round(base.credits * factor),
+    scrap: Math.round(base.scrap * factor),
+    polymer: Math.round(base.polymer * factor)
+  });
+  return { min: bound(1 - variance), max: bound(1 + variance) };
 }
 
 /**
