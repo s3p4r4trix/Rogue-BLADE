@@ -39,6 +39,7 @@ The file `core_mechanics.md` is the living blueprint of the system.
 
 ## 3b. Pre-Review Gate
 *   **Self-interrogate before ready**: Run the `interrogate` skill on your own PR and fix verified findings before taking it out of draft. Reviews found real defects in 6 of 6 PRs on 2026-12-09 that the authors had missed.
+*   **Verify before merge**: Every PR that changes code runs the `verify` skill (live dev server, real UI journeys, persistent proof such as screenshots or proof.json) before it is taken out of draft. Attach or link the proof in the PR. No merge without it. Docs-only PRs are exempt. Required by Timmy on 2026-12-10.
 *   **Numbers need a protocol**: Any win-rate or survival figure written into docs states its setup (fights run to settlement, fresh-run state, run count, enemy mix from the mission generator) and its uncertainty.
 *   **Look before PR**: Visual or feel changes (arena layout, models, density) attach a multi-seed contact sheet to the first PR, not after a "looks boring" round trip.
 
