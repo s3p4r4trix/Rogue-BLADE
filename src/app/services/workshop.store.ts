@@ -508,7 +508,11 @@ export const WorkshopStore = signalStore(
       wipeSquad(): void {
         const salvageOffers = buildSalvageOffers(store.availableShurikens());
         scrapDroneSet(new Set(store.availableShurikens().map((drone) => drone.id)));
-        patchState(store, { partStash: {}, pendingSalvage: salvageOffers });
+        // A later wipe must not erase unclaimed offers: keep the old offers of drones with no new offer.
+        const unclaimedOffers = store.pendingSalvage().filter(
+          (old) => !salvageOffers.some((offer) => offer.droneId === old.droneId)
+        );
+        patchState(store, { partStash: {}, pendingSalvage: [...salvageOffers, ...unclaimedOffers] });
       },
 
       /**

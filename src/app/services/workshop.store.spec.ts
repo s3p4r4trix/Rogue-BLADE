@@ -886,6 +886,36 @@ describe('WorkshopStore', () => {
       expect(store.partStash()).toEqual({});
     });
 
+    /** WHY: interrogate finding. A second wipe before claiming must not erase the first wipe's offers. */
+    it('should keep unclaimed offers when a later wipe has nothing to offer', () => {
+      store.equipComponent('shuriken-01', 'blade', hammer);
+      store.wipeSquad();
+      expect(store.pendingSalvage().length).toBe(1);
+
+      store.wipeSquad();
+
+      expect(store.pendingSalvage().map((offer: any) => offer.droneId)).toEqual(['shuriken-01']);
+    });
+
+    /** WHY: a hand-edited save must not give one drone two offers or more offers than bays. */
+    it('should drop duplicate drone offers and cap the loaded list at the bay count', () => {
+      const hammerPart = { id: 'blade-hammer', name: 'Hammer Profile' };
+      const durasteelPart = { id: 'hull-durasteel', name: 'Durasteel' };
+      TestBed.resetTestingModule();
+      vi.stubGlobal('localStorage', createMemoryStorage({
+        [SAVE_KEYS.schemaVersion]: SAVE_SCHEMA_VERSION,
+        [SAVE_KEYS.pendingSalvage]: JSON.stringify([
+          { droneId: 'a', droneName: 'A', parts: [hammerPart] },
+          { droneId: 'a', droneName: 'A', parts: [durasteelPart] },
+          ...Array.from({ length: 20 }, (_, index) => ({ droneId: 'd' + index, droneName: 'D', parts: [hammerPart] }))
+        ])
+      }));
+      TestBed.configureTestingModule({ providers: [WorkshopStore] });
+      const offers = TestBed.inject(WorkshopStore).pendingSalvage();
+      expect(offers.length).toBeLessThanOrEqual(5);
+      expect(offers.filter((offer: any) => offer.droneId === 'a').length).toBe(1);
+    });
+
     /** WHY: closing the app before choosing must not lose the salvage. */
     it('should persist unclaimed offers across a reload', () => {
       store.equipComponent('shuriken-01', 'blade', hammer);

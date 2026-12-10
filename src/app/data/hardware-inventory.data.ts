@@ -296,8 +296,10 @@ export function loadPendingSalvage(): SalvageOffer[] {
   try {
     const parsed = JSON.parse(saved);
     if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((entry): SalvageOffer[] => {
-      if (!entry || typeof entry.droneId !== 'string' || !Array.isArray(entry.parts)) return [];
+    const seenDroneIds = new Set<string>();
+    return parsed.slice(0, COMBAT_CONFIG.SWARM.MAX_DRONE_BAYS).flatMap((entry): SalvageOffer[] => {
+      if (!entry || typeof entry.droneId !== 'string' || !Array.isArray(entry.parts) || seenDroneIds.has(entry.droneId)) return [];
+      seenDroneIds.add(entry.droneId);
       const parts = entry.parts.filter(
         (part: { id?: unknown; name?: unknown }) =>
           typeof part?.id === 'string' && typeof part?.name === 'string' && HARDWARE_PART_IDS.has(part.id) && !isStarterPart(part.id)
