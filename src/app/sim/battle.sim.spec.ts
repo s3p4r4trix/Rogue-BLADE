@@ -104,6 +104,11 @@ function findById<T extends { id: string }>(list: readonly T[], id: string, what
 
 /** Builds a Shuriken from a spec. Each drone gets its own stats object so fights never share state. */
 function buildShuriken(spec: SimDroneSpec, index: number, masterId: string | undefined): Shuriken {
+  const allowedDroneKeys = ['parts', 'role', 'gambits', 'targetPriority'];
+  for (const key of Object.keys(spec)) {
+    // WHY: a misspelled key such as "targetPriorty" would silently run the default and print a normal-looking result.
+    if (!allowedDroneKeys.includes(key)) throw new Error(`Unknown drone key "${key}". Allowed: ${allowedDroneKeys.join(', ')}`);
+  }
   const drone = { ...DEFAULT_SHURIKEN, id: `sim-${index}`, name: `Sim ${index + 1}`, stats: { ...DEFAULT_SHURIKEN.stats } } as Shuriken;
   for (const [slot, partId] of Object.entries(spec.parts ?? {}) as [PartSlot, string][]) {
     if (!(slot in PART_CATALOG)) throw new Error(`Unknown slot "${slot}" in parts. Valid slots: ${Object.keys(PART_CATALOG).join(', ')}`);
@@ -149,6 +154,13 @@ function buildRoutines(spec: SimDroneSpec): GambitRoutine[] {
 /** Applies the what-if levers by patching shared runtime data and service instances for this process only. */
 function applyWhatIf(whatIf: SimWhatIf | undefined, waves: WaveManagerService): void {
   if (!whatIf) return;
+  const allowedWhatIfKeys = ['wavePlans', 'enemyStats', 'effectiveness', 'tierScaling'];
+  for (const key of Object.keys(whatIf)) {
+    // WHY: a typo or a removed lever (the old whatIf.targetPriority) must fail loudly, not run an unpatched baseline.
+    if (!allowedWhatIfKeys.includes(key)) {
+      throw new Error(`Unknown whatIf key "${key}". Allowed: ${allowedWhatIfKeys.join(', ')}. Target priority is now a per-drone field.`);
+    }
+  }
   for (const [archetype, patch] of Object.entries(whatIf.enemyStats ?? {})) {
     const template = ENEMY_TEMPLATES[archetype];
     if (!template) throw new Error(`whatIf.enemyStats: unknown archetype "${archetype}"`);

@@ -472,6 +472,7 @@ describe('WorkshopStore', () => {
       store.setCoordination('shuriken-02', 'SLAVE', 'shuriken-01');
       store.setActiveShuriken('shuriken-01');
       store.addRoutine();
+      store.setTargetPriority('shuriken-01', 'EMP_WARDEN');
       store.setActiveShuriken('shuriken-03');
       const routinesBefore = store.routinesMap();
 
@@ -485,6 +486,8 @@ describe('WorkshopStore', () => {
       expect(bayOne.hull.id).toBe(DEFAULT_SHURIKEN.hull!.id);
       expect(bayOne.semiAI).toBeNull();
       expect(bayOne.coordinationMode).toBe('SOLO');
+      // WHY: target priority is a program setting like routines, so a wipe must not silently reset it.
+      expect(bayOne.targetPriority).toBe('EMP_WARDEN');
       expect(store.activeShurikenId()).toBe('shuriken-01');
       expect(store.unlockedBayCount()).toBe(3);
       expect(store.emptyBayNumbers()).toEqual([2, 3]);

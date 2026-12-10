@@ -348,7 +348,7 @@ export const WorkshopStore = signalStore(
         const starter = createStarterShuriken(1);
         const previousBayOne = store.availableShurikens().find((drone) => drone.id === starter.id);
         const bayOne = previousBayOne
-          ? { ...starter, name: previousBayOne.name, stats: { ...previousBayOne.stats }, creationDate: previousBayOne.creationDate }
+          ? { ...starter, name: previousBayOne.name, stats: { ...previousBayOne.stats }, creationDate: previousBayOne.creationDate, targetPriority: previousBayOne.targetPriority ?? 'NEAREST' }
           : starter;
         const currentMap = store.routinesMap();
         patchState(store, {

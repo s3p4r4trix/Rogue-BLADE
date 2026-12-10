@@ -421,7 +421,7 @@ A **total squad wipe** happens only when a strike is lost (`success = false`) AN
 Applied once during strike settlement, after career stats are recorded:
 1.  Defeat salvage `Credits` and `Scrap` (Section 6.4) is forfeited, not awarded. `Polymer` and `Zenith Data` earnings are still awarded.
 2.  `credits = 0`, `scrap = 0`.
-3.  Bay 1 keeps its id, name, and career stats, but its hardware resets to the free Starter Kit (Section 2.I), with `coordinationMode = SOLO`.
+3.  Bay 1 keeps its id, name, career stats, and `targetPriority` (a program setting, like its Gambit routines), but its hardware resets to the free Starter Kit (Section 2.I), with `coordinationMode = SOLO`.
 4.  Drones in Bays 2–5 are scrapped. The bays stay unlocked and empty.
 5.  The active drone becomes Bay 1.
 
