@@ -16,8 +16,8 @@
  *     (src/app/utils/contract-generation.utils.ts): run r fights resistance profile r mod 4.
  *   - Win and death rates print with Wilson 95% score intervals.
  *
- * Fights use Math.random for crits, evasion, and AI jitter, so two runs of the same config
- * differ inside their intervals. Reproducible runs need the seedable combat RNG (roadmap M4).
+ * Fights are seeded per run index (core_mechanics.md Section 8.18): rerunning the same config
+ * and code prints identical numbers. Changing a combat random draw shifts every outcome.
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';

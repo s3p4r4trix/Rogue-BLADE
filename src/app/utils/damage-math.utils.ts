@@ -40,13 +40,14 @@ export function kineticMomentumMultiplier(speed: number, weight: number): number
 
 /**
  * Single damage resolution pipeline for strikes, glancing blows, and projectiles.
- * Enforces core_mechanics.md Sections 4.3, 5.1, and 5.4.
+ * Enforces core_mechanics.md Sections 4.3, 5.1, and 5.4. `randomRoll` is required (no `Math.random`
+ * default) so a caller cannot silently bypass the seeded combat RNG.
  */
 export function resolveIncomingDamage(
   target: CombatEntity,
   grossDamage: number,
   damageType: DamageType,
-  randomRoll: number = Math.random(),
+  randomRoll: number,
   armorPenetration: number = 0
 ): DamageResolutionResult {
   if ((target.damageImmunityTimer || 0) > 0) {

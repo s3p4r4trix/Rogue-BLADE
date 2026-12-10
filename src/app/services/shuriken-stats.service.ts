@@ -1,3 +1,4 @@
+import { createCombatIdToken } from '../utils/combat-id.utils';
 import { Injectable } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { PART_VISUALS } from '../constants/arena-3d-config';
@@ -383,7 +384,7 @@ export class ShurikenStatsService {
     const scaledMaxShields = Math.floor((template.stats.maxShields || 0) * tierConfig.shieldMult * runScale);
 
     return {
-      id: `enemy-${crypto.randomUUID()}`,
+      id: `enemy-${createCombatIdToken()}`,
       name: template.name,
       type: 'ENEMY',
       position: { ...spawnPosition },

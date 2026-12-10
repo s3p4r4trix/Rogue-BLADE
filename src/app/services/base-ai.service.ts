@@ -1,3 +1,5 @@
+import { createCombatIdToken } from '../utils/combat-id.utils';
+import { CombatRandomService } from './combat-random.service';
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import {
@@ -25,6 +27,7 @@ import { SensorService } from './sensor.service';
 export class BaseAIService {
   private readonly sensorService = inject(SensorService);
   private readonly combatStore = inject(CombatStore);
+  private readonly combatRandom = inject(CombatRandomService);
 
   /**
    * Calculates default state-machine behavior without mutating the input entity or CombatStore projectiles.
@@ -517,7 +520,7 @@ export class BaseAIService {
         const velocity = VectorMath.mul(direction, COMBAT_CONFIG.PHYSICS.PROJECTILE_SPEED);
 
         const newProjectile: Projectile = {
-          id: `proj-${crypto.randomUUID()}`,
+          id: `proj-${createCombatIdToken()}`,
           position: { ...entity.position },
           velocity,
           damage: entity.stats.baseDamage,
@@ -911,7 +914,7 @@ export class BaseAIService {
     if (speed <= 0.01) return result;
 
     const jitterAngle =
-      (Math.sin(timeElapsed * 17 + result.entity.position.x * 0.05) + (Math.random() - 0.5)) * 0.6;
+      (Math.sin(timeElapsed * 17 + result.entity.position.x * 0.05) + (this.combatRandom.next() - 0.5)) * 0.6;
     const baseAngle = Math.atan2(result.desiredVelocity.y, result.desiredVelocity.x);
     const nextAngle = baseAngle + jitterAngle;
 

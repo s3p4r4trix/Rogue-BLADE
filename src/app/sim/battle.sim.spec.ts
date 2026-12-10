@@ -158,6 +158,8 @@ describe('battle simulator', () => {
           const profile = RESISTANCE_PROFILES[run % RESISTANCE_PROFILES.length];
           const enemyTypeId = contractEnemyTypeId(boardSlot, profile.type);
           const arenaSeed = 1000 + run * 7919;
+          // Same seed per run index across builds: loadouts face the same crit/evasion/jitter stream (common random numbers).
+          const combatSeed = 5000 + run * 104729;
           const mission: MissionContract = {
             id: `sim-${boardSlot}-${run}`,
             targetName: 'Simulation',
@@ -175,7 +177,7 @@ describe('battle simulator', () => {
           const players = squad.map((drone, index) =>
             stats.createPlayerCombatEntity(drone, buildRoutines(build.drones[index]), { x: startX + index * 120, y: 720 }, squad)
           );
-          engine.initializeEncounter(players, mission, config.successfulRuns, generateArenaLayout(arenaSeed).obstacles);
+          engine.initializeEncounter(players, mission, config.successfulRuns, generateArenaLayout(arenaSeed).obstacles, undefined, combatSeed);
 
           let elapsed = 0;
           const timeLimit = durationSeconds + config.settleCapSeconds;
