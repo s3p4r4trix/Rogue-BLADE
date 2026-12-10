@@ -65,6 +65,7 @@ Every value in this table is asserted against the code by `src/app/data/docs-syn
 | `ZENITH_DATA_PER_KILL` | 1 |
 | `ZENITH_DATA_PER_WAVE` | 2 |
 | `REPAIR_SCRAP_PER_HP` | 0.5 |
+| `LOOT_VARIANCE` | 0.2 |
 | `FABRICATION_CREDITS_PER_ZD` | 4 |
 | `FABRICATION_SCRAP_PER_ZD` | 2 |
 | `TIER_I_WIN_CREDITS` | 60 |
@@ -476,6 +477,7 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 | IV | 600 | 400 | 110 |
 
 *   Tier IV values are placeholders: there is no Tier IV reference build to measure against (see Section 6.8.7).
+*   **Per-win variance (decided 2026-12-10):** the table is the **mean**. Each win rolls every currency on its own: `payout = round(tableValue * (1 + u))` with `u` uniform in `[-LOOT_VARIANCE, +LOOT_VARIANCE]` and `LOOT_VARIANCE = 0.20`. Rounding to nearest keeps the mean at the table value, so the research pace in 6.8.5 holds on average; over `200` strikes the spread of the total is about `1%` (one strike has a standard deviation of about `11.5%` per currency). The roll happens at settlement, not when the contract is generated, so the board card shows the range (for example Tier I Credits `48-72`) and rerolling contracts cannot farm rich payouts. Defeat salvage uses the table mean, not a roll. Rolls are independent per currency, so a win can pay lean Credits and rich Polymer.
 *   **Defeat salvage** keeps the Section 6.4 shape with the new base: `credits = floor(max(10, floor(0.15 * winCredits)) * defeatWaveMult)`, `scrap = floor(max(15, floor(0.25 * winScrap)) * defeatWaveMult)`, where `winCredits` and `winScrap` come from the fixed table above (not from the per-contract `scrapMin` and `creditsBonus` that code derives today), no Polymer. A wipe still forfeits both (Section 6.7.3).
 *   The Auto-Scrap Filter still converts a share of Polymer into Scrap. It lowers Polymer income by its conversion rate, so the research target below assumes the filter is off.
 

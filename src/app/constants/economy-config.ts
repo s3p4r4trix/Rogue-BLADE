@@ -40,6 +40,11 @@ export const ECONOMY_CONFIG = {
     'Tier III (High)': { credits: 320, scrap: 220, polymer: 60 },
     'Tier IV (Extreme)': { credits: 600, scrap: 400, polymer: 110 }
   } as Readonly<Record<MissionDifficulty, TierLoot>>,
+  /**
+   * Per-win payout variance (Section 6.8.2): each currency pays its table value times a uniform
+   * factor in [1 - v, 1 + v], so the table stays the mean while no two wins pay the same.
+   */
+  LOOT_VARIANCE: 0.2,
   /** Defeat salvage shape (Section 6.8.2): a share of the win payout, never below a floor. */
   DEFEAT_SALVAGE: {
     CREDITS_SHARE: 0.15,

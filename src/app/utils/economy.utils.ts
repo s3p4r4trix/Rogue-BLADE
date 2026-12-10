@@ -96,6 +96,30 @@ export function getWinLoot(difficulty: MissionDifficulty): TierLoot {
 }
 
 /**
+ * Rolls one win's payout (Section 6.8.2): every currency independently pays its table value times a
+ * uniform factor in `[1 - LOOT_VARIANCE, 1 + LOOT_VARIANCE]`, rounded to nearest so the mean stays the table.
+ * `random` is injectable so tests can pin the roll.
+ */
+export function rollWinLoot(difficulty: MissionDifficulty, random: () => number = Math.random): TierLoot {
+  const base = getWinLoot(difficulty);
+  const variance = ECONOMY_CONFIG.LOOT_VARIANCE;
+  const roll = (tableValue: number): number => Math.round(tableValue * (1 + variance * (2 * random() - 1)));
+  return { credits: roll(base.credits), scrap: roll(base.scrap), polymer: roll(base.polymer) };
+}
+
+/** Lowest and highest payout `rollWinLoot` can give per currency, for the contract card. */
+export function getWinLootRange(difficulty: MissionDifficulty): { min: TierLoot; max: TierLoot } {
+  const base = getWinLoot(difficulty);
+  const variance = ECONOMY_CONFIG.LOOT_VARIANCE;
+  const bound = (factor: number): TierLoot => ({
+    credits: Math.round(base.credits * factor),
+    scrap: Math.round(base.scrap * factor),
+    polymer: Math.round(base.polymer * factor)
+  });
+  return { min: bound(1 - variance), max: bound(1 + variance) };
+}
+
+/**
  * Defeat salvage for a lost strike (Section 6.8.2): a share of the tier's win payout, floored,
  * then scaled by cleared waves. Polymer is never salvaged.
  */

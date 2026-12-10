@@ -7,6 +7,8 @@ import {
   computeDefeatSalvage,
   computeRepairScrapCost,
   getWinLoot,
+  getWinLootRange,
+  rollWinLoot,
   computeZenithDataReward,
   getDroneFabricationCost,
   isTotalSquadWipe,
@@ -136,5 +138,30 @@ describe('economy.utils', () => {
     expect(computeDefeatSalvage('Tier I (Low)', 1)).toEqual({ credits: 10, scrap: 15 });
     expect(computeDefeatSalvage('Tier II (Moderate)', 1)).toEqual({ credits: 22, scrap: 25 });
     expect(computeDefeatSalvage('Tier III (High)', 1.4)).toEqual({ credits: 67, scrap: 77 });
+  });
+
+  /**
+   * WHY: 6.8.2 says the table is the mean. Over many rolls each currency must average the table value
+   * and never leave the +/-20% band, or research pacing (6.8.5) silently shifts.
+   */
+  it('should roll win loot inside the band with the table as the mean', () => {
+    let state = 12345;
+    const seeded = () => ((state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296);
+    const range = getWinLootRange('Tier II (Moderate)');
+    const runs = 20000;
+    const totals = { credits: 0, scrap: 0, polymer: 0 };
+    for (let run = 0; run < runs; run++) {
+      const loot = rollWinLoot('Tier II (Moderate)', seeded);
+      for (const key of ['credits', 'scrap', 'polymer'] as const) {
+        expect(loot[key]).toBeGreaterThanOrEqual(range.min[key]);
+        expect(loot[key]).toBeLessThanOrEqual(range.max[key]);
+        totals[key] += loot[key];
+      }
+    }
+    expect(totals.credits / runs).toBeCloseTo(150, 0);
+    expect(totals.scrap / runs).toBeCloseTo(100, 0);
+    expect(totals.polymer / runs).toBeCloseTo(30, 0);
+    expect(range.min.credits).toBe(120);
+    expect(range.max.polymer).toBe(36);
   });
 });

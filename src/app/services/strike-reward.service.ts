@@ -9,6 +9,7 @@ import {
   computeRepairScrapCost,
   computeZenithDataReward,
   getWinLoot,
+  rollWinLoot,
   isTotalSquadWipe
 } from '../utils/economy.utils';
 import { getDroneVitalStatus } from '../utils/squad-display.utils';
@@ -44,7 +45,7 @@ export class StrikeRewardService {
 
     // Fixed loot per tier (core_mechanics.md Section 6.8.2): contract, squad power, and run history
     // no longer change the payout. A defeat pays only a salvage share of it, never Polymer.
-    const winLoot = getWinLoot(mission.difficulty);
+    const winLoot = success ? rollWinLoot(mission.difficulty) : getWinLoot(mission.difficulty);
     const rawLoot = success
       ? { polymer: winLoot.polymer, scrap: winLoot.scrap, credits: winLoot.credits, zenithData: 0 }
       : { polymer: 0, ...computeDefeatSalvage(mission.difficulty, defeatWaveMult), zenithData: 0 };
