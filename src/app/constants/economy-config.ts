@@ -24,6 +24,13 @@ export const ECONOMY_CONFIG = {
    */
   REPAIR_SCRAP_PER_HP: 0.5,
   /**
+   * Run-bound price of one part copy per Zenith Data of its research blueprint (Section 6.8.4).
+   * Pricing off the blueprint keeps every part ranked the way research already ranks it, with no
+   * second price table to maintain.
+   */
+  FABRICATION_CREDITS_PER_ZD: 4,
+  FABRICATION_SCRAP_PER_ZD: 2,
+  /**
    * Fixed loot per won strike (Section 6.8.2). It never reads squad power or run history, so
    * better gear pays off in survival, not income. Tier IV is a placeholder with no reference build.
    */

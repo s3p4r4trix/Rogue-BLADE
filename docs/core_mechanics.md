@@ -65,6 +65,8 @@ Every value in this table is asserted against the code by `src/app/data/docs-syn
 | `ZENITH_DATA_PER_KILL` | 1 |
 | `ZENITH_DATA_PER_WAVE` | 2 |
 | `REPAIR_SCRAP_PER_HP` | 0.5 |
+| `FABRICATION_CREDITS_PER_ZD` | 4 |
+| `FABRICATION_SCRAP_PER_ZD` | 2 |
 | `TIER_I_WIN_CREDITS` | 60 |
 | `TIER_I_WIN_SCRAP` | 40 |
 | `TIER_I_WIN_POLYMER` | 12 |
@@ -454,9 +456,9 @@ An unlocked, empty Bay `n` (`2 <= n <= unlockedBayCount`) is filled by fabricati
 *   A fabricated drone restores the bay's saved Gambit routines if any exist; otherwise it gets the default routines.
 *   Zenith Data Fabricator discounts (up to 40%) arrive with Workshop NPC Meta-Upgrades and are not applied yet.
 
-### 6.8 Economy Pacing Rework (PR 1 implemented; PR 2 pending)
+### 6.8 Economy Pacing Rework (implemented)
 
-> **Status:** the owner signed off every number on 2026-12-10. **PR 1 is in code:** fixed loot (6.8.2), repair, persistent hull HP and scrapping destroyed drones (6.8.3), and the Zenith Data constants (6.8.5). **PR 2 is not in code yet:** the Part Stash and per-drone fabrication (6.8.4) and the save migration (6.8.6). Until PR 2 lands, parts are still shared across drones as before. Sections 6.2 and 6.7.1 are replaced; Section 6.4 keeps its wave plans and its defeat multiplier.
+> **Status:** the owner signed off every number on 2026-12-10, and all of it is in code: fixed loot (6.8.2), repair, persistent hull HP and scrapping (6.8.3), the Part Stash and per-drone fabrication (6.8.4), the Zenith Data constants (6.8.5), and the save migration (6.8.6). Sections 6.2 and 6.7.1 are replaced; Section 6.4 keeps its wave plans and its defeat multiplier. Sections 6.8.1 and 6.8.7 stay as the design rationale and open risks.
 
 #### 6.8.1 Why the current economy cannot pace
 *   **Loot snowballs with gear.** Before the rework, `baseLoot = squadPower * tierMultiplier`. A starter drone has `squadPower` of about `420` (`2*25 + 22*15 + 80*0.5`, estimated from Section 6.1), so a Tier I win pays about `85-135` Polymer. A Tier III reference build (Energy Blade, Cortex, Durasteel) has `squadPower` of about `1,900` (estimated, Section 6.1), so one fresh-run Tier III win (`2.5x`) pays about `2,400-3,800` Polymer against a full research tree price of `5,070` Polymer. Better gear pays far more, the loop the Fixed Loot decision removes.
@@ -492,6 +494,8 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 *   `fabricationCredits(part) = FABRICATION_CREDITS_PER_ZD * blueprintZenithData`, `fabricationScrap(part) = FABRICATION_SCRAP_PER_ZD * blueprintZenithData`, with `FABRICATION_CREDITS_PER_ZD = 4` and `FABRICATION_SCRAP_PER_ZD = 2`. Pricing off the blueprint's Zenith Data keeps every part ranked the way research already ranks it, with no second price table to maintain.
 *   Examples: Carbon-Composite (`12` ZD) `48 CR / 24 Scrap`; Hammer Profile (`15`) `60 / 30`; Durasteel (`36`) `144 / 72`; Energy Blade (`90`) `360 / 180`; Neutronium-Cast (`100`) `400 / 200`; Antimatter Reactor (`110`) `440 / 220`. The Tier III reference build (Energy Blade, Cortex CPU, Voltiac Cell, Antimatter Reactor, EM Scanner, Durasteel) costs about `1,310 CR / 656 Scrap`, which is four Tier III wins of Credits.
 *   No refunds: unequipped copies stay in the stash until used or lost to a wipe.
+*   **Implementation:** `WorkshopStore.partStash` maps component id to unequipped copies (starter parts are never stored). `equipPart` is the only player-facing equip path: equipping a non-starter part takes one copy from the stash and fails when there is none; the part it replaces returns to the stash (starter parts return nothing). `PartFabricationService` charges `fabricationCredits` and `fabricationScrap` and adds one copy; it never charges when the part is a starter part, has no blueprint price, or the player is short. The Workshop picker shows stash copies per part, or the price when none is held, and one tap fabricates and equips. Chassis (Form Design) is a part like any other. Scrapping a drone or a wipe destroys the copies it carries and empties the stash on a wipe. The raw `equipComponent` stays as an internal primitive for tests and the simulator and ignores the stash.
+*   **Required slots never go empty:** only `shield` and `semiAI` may be unequipped to the stash. `equipPart` rejects `null` for every other slot.
 *   Drone Bay fabrication stays as in Section 6.7.4.
 
 #### 6.8.5 Research income target
@@ -503,8 +507,8 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 *   **Tier mix is a guess.** The Threat Bar (M3) decides the real mix. Restate the target per tier once it ships.
 
 #### 6.8.6 Save migration
-*   Bump `SAVE_SCHEMA_VERSION` from `'m3-1'` and add `'m3-1'` to the `ensureSaveSchemaVersion` migrate list alongside `'mvp-1'`, `'m2-1'`, and `'m2-2'`. **Required:** any version not on that list with data present hits `clearAllSavedData()`, so a bare bump wipes every existing save (reproduced by seeding an `m3-1` save and running the function with the version changed). The migration must have a spec that loads an `m3-1` fixture and asserts nothing is lost.
-*   Every drone gets its current full `maxHp` as stored `hp`.
+*   `SAVE_SCHEMA_VERSION` becomes `'m3-2'` and `'m3-1'` joins on the `ensureSaveSchemaVersion` migrate list alongside `'mvp-1'`, `'m2-1'`, and `'m2-2'`. **Required:** any version not on that list with data present hits `clearAllSavedData()`, so a bare bump wipes every existing save (reproduced by seeding an `m3-1` save and running the function with the version changed). The migration has a spec that loads an `m3-1` fixture and asserts nothing is lost. The stash is persisted under `rogueBlade_partStash`; the migration only writes it when the key is absent, so it can never grant the spares twice.
+*   Hull HP needs no migration: an absent `hp` already loads as a full hull (Section 6.8.3).
 *   **One instance per equipped slot, plus one spare per blueprint (decided 2026-12-10).** Saves today equip the same part on several drones, so each drone keeps one instance of every part it has equipped. On top of that the Part Stash gets **one spare copy of every unlocked blueprint**, so a migrated player can rebuild or swap one drone without paying at once. No build is broken. This replaces the earlier rule that the stash starts empty. Cost to the design: every migrated save gets a free spare of each unlocked part (at most the full catalog, a one-time gift), and the stash must hold the spare even for a blueprint that is also equipped.
 *   **Required slots never go empty.** Only `shield` and `semiAI` can be unequipped to the stash. Equipping into a required slot returns the old part to the stash (a starter part returns nothing, since starter parts are unlimited).
 *   Credits, Scrap, Polymer, and Zenith Data balances are kept as they are. A save sitting on a large old-formula Polymer balance finishes research faster than a fresh player. This is accepted, because clamping a balance would take progress the player already earned.

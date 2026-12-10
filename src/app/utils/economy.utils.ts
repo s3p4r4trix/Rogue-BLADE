@@ -34,6 +34,16 @@ export function canAffordCost(resources: PlayerResources, cost: ResourceCost): b
   return RESOURCE_KEYS.every((key) => resources[key] >= (cost[key] ?? 0));
 }
 
+/** Compact price text for tight UI, e.g. `48 CR / 24 Scrap`; omits currencies the price does not use. */
+export function formatCostShort(cost: ResourceCost): string {
+  const parts: string[] = [];
+  if (cost.credits) parts.push(`${cost.credits} CR`);
+  if (cost.scrap) parts.push(`${cost.scrap} Scrap`);
+  if (cost.polymer) parts.push(`${cost.polymer} PLY`);
+  if (cost.zenithData) parts.push(`${cost.zenithData} ZD`);
+  return parts.join(' / ');
+}
+
 /** Flips a price into a deduction for `PlayerStore.addResources`. */
 export function negateCost(cost: ResourceCost): ResourceCost {
   const negated: ResourceCost = {};

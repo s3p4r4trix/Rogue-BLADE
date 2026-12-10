@@ -267,6 +267,54 @@ describe('WorkshopStore', () => {
   });
 
   /**
+   * WHY: core_mechanics.md 6.8.6. An m3-1 save must keep every drone with its equipped parts and
+   * get one spare of every unlocked non-starter blueprint in the stash, exactly once, and lose nothing.
+   */
+  it('should migrate an m3-1 save with one spare per unlocked blueprint and keep every drone as it was', () => {
+    const drones = [
+      { ...createStarterShuriken(1), hull: HARDWARE_INVENTORY.hulls[2], hp: 120 },
+      { ...createStarterShuriken(2), hull: HARDWARE_INVENTORY.hulls[2] }
+    ];
+    const m31 = createMemoryStorage({
+      [SAVE_KEYS.schemaVersion]: 'm3-1',
+      [SAVE_KEYS.unlockedComponents]: JSON.stringify([...STARTER_UNLOCKED_COMPONENT_IDS, 'hull-durasteel', 'blade-hammer', 'bay-2', 'not-a-part']),
+      [SAVE_KEYS.shurikens]: JSON.stringify(drones),
+      [SAVE_KEYS.resources]: JSON.stringify({ credits: 10, polymer: 20, scrap: 30, zenithData: 40 })
+    });
+    vi.stubGlobal('localStorage', m31);
+
+    ensureSaveSchemaVersion();
+
+    expect(m31.getItem(SAVE_KEYS.schemaVersion)).toBe(SAVE_SCHEMA_VERSION);
+    expect(JSON.parse(m31.getItem(SAVE_KEYS.partStash)!)).toEqual({ 'hull-durasteel': 1, 'blade-hammer': 1 });
+    // Nothing is lost: both drones still carry Durasteel, balances and the hp survive untouched.
+    const savedDrones = JSON.parse(m31.getItem(SAVE_KEYS.shurikens)!);
+    expect(savedDrones.map((drone: any) => drone.hull.id)).toEqual(['hull-durasteel', 'hull-durasteel']);
+    expect(savedDrones[0].hp).toBe(120);
+    expect(JSON.parse(m31.getItem(SAVE_KEYS.resources)!)).toEqual({ credits: 10, polymer: 20, scrap: 30, zenithData: 40 });
+
+    // A second run must not grant the spares again after the player used one.
+    m31.setItem(SAVE_KEYS.partStash, JSON.stringify({ 'blade-hammer': 1 }));
+    m31.setItem(SAVE_KEYS.schemaVersion, 'm3-1');
+    ensureSaveSchemaVersion();
+    expect(JSON.parse(m31.getItem(SAVE_KEYS.partStash)!)).toEqual({ 'blade-hammer': 1 });
+  });
+
+  /** WHY: a fresh install or an m3-2 save must load its stash; corrupt entries must not poison it. */
+  it('should load a persisted stash and discard corrupt entries', () => {
+    TestBed.resetTestingModule();
+    vi.stubGlobal(
+      'localStorage',
+      createMemoryStorage({
+        [SAVE_KEYS.schemaVersion]: SAVE_SCHEMA_VERSION,
+        [SAVE_KEYS.partStash]: JSON.stringify({ 'hull-carbon': 2, 'hull-scrap': 3, 'ghost-part': 1, 'blade-hammer': -4, 'eng-hauler': 'x' })
+      })
+    );
+    TestBed.configureTestingModule({ providers: [WorkshopStore] });
+    expect(TestBed.inject(WorkshopStore).partStash()).toEqual({ 'hull-carbon': 2 });
+  });
+
+  /**
    * WHY: Guardrails must reject NaN/float bay numbers, cap loaded slaves at 4, hydrate stats,
    * wipe partial unversioned saves, survive corrupt routinesMap/shurikens, reconcile stale activeId,
    * hydrate canonical Trigger/Action objects, and validate requiredSensor in isSystemValid.
@@ -702,6 +750,70 @@ describe('WorkshopStore', () => {
       const before = store.availableShurikens();
       store.scrapDrones(['shuriken-09']);
       expect(store.availableShurikens()).toBe(before);
+    });
+  });
+
+  describe('Part Stash (core_mechanics.md 6.8.4)', () => {
+    const carbon = HARDWARE_INVENTORY.hulls.find((hull) => hull.id === 'hull-carbon')!;
+    const hauler = HARDWARE_INVENTORY.engines.find((engine) => engine.id === 'eng-hauler')!;
+
+    /** WHY: equipping a non-starter part must consume a stash copy, and fail without one. */
+    it('should refuse a part with no stash copy and consume one when present', () => {
+      expect(store.equipPart('shuriken-01', 'hull', carbon)).toBe(false);
+      expect(store.availableShurikens()[0].hull.id).toBe('hull-scrap');
+
+      store.addPartToStash('hull-carbon');
+      expect(store.equipPart('shuriken-01', 'hull', carbon)).toBe(true);
+      expect(store.availableShurikens()[0].hull.id).toBe('hull-carbon');
+      expect(store.partStash()).toEqual({});
+    });
+
+    /** WHY: the replaced part must return to the stash (no refunds, but no loss either); starter parts return nothing. */
+    it('should return a replaced non-starter part to the stash and drop starter parts', () => {
+      store.addPartToStash('hull-carbon');
+      store.equipPart('shuriken-01', 'hull', carbon);
+      expect(store.partStash()).toEqual({});
+
+      expect(store.equipPart('shuriken-01', 'hull', DEFAULT_SHURIKEN.hull)).toBe(true);
+      expect(store.partStash()).toEqual({ 'hull-carbon': 1 });
+    });
+
+    /** WHY: required slots never go empty; only shield and semiAI can be unequipped into the stash. */
+    it('should reject emptying a required slot and allow emptying shield and semiAI', () => {
+      expect(store.equipPart('shuriken-01', 'hull', null)).toBe(false);
+      expect(store.availableShurikens()[0].hull).not.toBeNull();
+
+      const semiAI = HARDWARE_INVENTORY.semiAIs[0];
+      store.addPartToStash(semiAI.id);
+      store.equipPart('shuriken-01', 'semiAI', semiAI);
+      expect(store.equipPart('shuriken-01', 'semiAI', null)).toBe(true);
+      expect(store.partStash()[semiAI.id]).toBe(1);
+    });
+
+    /** WHY: starter parts are unlimited, so swapping to one needs no stash entry and never stores one. */
+    it('should never store starter parts', () => {
+      store.addPartToStash('hull-scrap');
+      expect(store.partStash()).toEqual({});
+    });
+
+    /** WHY: copies are per drone. One copy cannot sit on two drones at once. */
+    it('should not let one copy equip two drones', () => {
+      store.unlockDroneBay(2);
+      store.fabricateDrone(2);
+      store.addPartToStash('eng-hauler');
+      expect(store.equipPart('shuriken-01', 'engine', hauler)).toBe(true);
+      expect(store.equipPart('shuriken-02', 'engine', hauler)).toBe(false);
+    });
+
+    /** WHY: a total wipe empties the run-bound stash; a partial scrap keeps it (only the drone's parts are lost). */
+    it('should empty the stash on a wipe but keep it when a single drone is scrapped', () => {
+      store.addPartToStash('hull-carbon', 2);
+      store.unlockDroneBay(2);
+      store.fabricateDrone(2);
+      store.scrapDrones(['shuriken-02']);
+      expect(store.partStash()).toEqual({ 'hull-carbon': 2 });
+      store.wipeSquad();
+      expect(store.partStash()).toEqual({});
     });
   });
 });

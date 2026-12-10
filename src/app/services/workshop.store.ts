@@ -18,6 +18,7 @@ import {
   createStarterShuriken,
   parseBayNumber,
   loadSavedRoutinesMap,
+  loadPartStash,
   loadShurikens,
   loadUnlockedBayCount,
   loadUnlockedComponents
@@ -26,6 +27,7 @@ import { TargetPriority, isTargetPriority } from '../models/combat-model';
 import { Action, GambitRoutine, Trigger } from '../models/gambit-model';
 import { Shuriken, SquadRole } from '../models/hardware-model';
 import { computeMaxHullHp, resolveHullHp } from '../utils/drone-hull.utils';
+import { isStarterPart } from '../data/hardware-inventory.data';
 import { SAVE_KEYS, safeGetItem, safeSetItem } from '../utils/storage.utils';
 import { migrateWorkshopSnapshot } from '../utils/workshop-migration.utils';
 
@@ -42,6 +44,11 @@ export interface WorkshopState {
    * total squad wipe empties Bays 2–5 without re-locking them (core_mechanics.md Section 6.7).
    */
   unlockedBayCount: number;
+  /**
+   * Run-bound Part Stash (core_mechanics.md Section 6.8.4): component id to unequipped copies.
+   * Starter parts are unlimited and never stored. A total wipe empties it.
+   */
+  partStash: Record<string, number>;
 }
 
 function buildInitialWorkshopState(): WorkshopState {
@@ -62,7 +69,8 @@ function buildInitialWorkshopState(): WorkshopState {
     activeShurikenId: resolvedActiveId,
     routinesMap: loadedRoutines,
     selectedInfoItem: null,
-    unlockedBayCount: loadUnlockedBayCount(loadedShurikens)
+    unlockedBayCount: loadUnlockedBayCount(loadedShurikens),
+    partStash: loadPartStash()
   };
 }
 
@@ -215,6 +223,46 @@ export const WorkshopStore = signalStore(
       });
     };
 
+    /**
+     * Raw equip with no stash rules: pins hull HP before a hull or engine swap so swaps never heal,
+     * and demotes a Leader that loses its AI module. Player-facing equips go through `equipPart`.
+     */
+    const equipComponentRaw = <K extends keyof Shuriken>(
+      shurikenId: string,
+      slot: K,
+      component: Shuriken[K]
+    ): void => {
+      const demotingMaster = slot === 'semiAI' && component === null;
+      const updated = store.availableShurikens().map((shuriken) => {
+        if (shuriken.id === shurikenId) {
+          const next = { ...shuriken, [slot]: component };
+          if (
+            (slot === 'hull' || slot === 'engine') &&
+            computeMaxHullHp(shuriken.hull, shuriken.engine) > 0 &&
+            computeMaxHullHp(next.hull, next.engine) > 0
+          ) {
+            // Swapping hull or engine never heals (Section 6.8.3): pin the current HP before the
+            // maximum changes, so a bigger hull leaves its deficit to repair and a smaller one clamps. Skipped while no hull is fitted before or after (max 0), so a temporary unequip cannot pin HP to 0.
+            const previousMaxHp = computeMaxHullHp(shuriken.hull, shuriken.engine);
+            next.hp = Math.min(
+              resolveHullHp(shuriken, previousMaxHp),
+              computeMaxHullHp(next.hull, next.engine)
+            );
+          }
+          if (demotingMaster && next.coordinationMode === 'MASTER') {
+            next.coordinationMode = 'SOLO';
+            next.masterId = undefined;
+          }
+          return next;
+        }
+        if (demotingMaster && shuriken.coordinationMode === 'SLAVE' && shuriken.masterId === shurikenId) {
+          return { ...shuriken, coordinationMode: 'SOLO' as SquadRole, masterId: undefined };
+        }
+        return shuriken;
+      });
+      patchState(store, { availableShurikens: updated });
+    };
+
     return {
       /**
        * Hydrates saved Shurikens to canonical inventory definitions and keeps starter unlocks clean.
@@ -260,40 +308,8 @@ export const WorkshopStore = signalStore(
         patchState(store, { availableShurikens: updated });
       },
 
-      equipComponent<K extends keyof Shuriken>(
-        shurikenId: string,
-        slot: K,
-        component: Shuriken[K]
-      ): void {
-        const demotingMaster = slot === 'semiAI' && component === null;
-        const updated = store.availableShurikens().map((shuriken) => {
-          if (shuriken.id === shurikenId) {
-            const next = { ...shuriken, [slot]: component };
-            if (
-              (slot === 'hull' || slot === 'engine') &&
-              computeMaxHullHp(shuriken.hull, shuriken.engine) > 0 &&
-              computeMaxHullHp(next.hull, next.engine) > 0
-            ) {
-              // Swapping hull or engine never heals (Section 6.8.3): pin the current HP before the
-              // maximum changes, so a bigger hull leaves its deficit to repair and a smaller one clamps. Skipped while no hull is fitted before or after (max 0), so a temporary unequip cannot pin HP to 0.
-              const previousMaxHp = computeMaxHullHp(shuriken.hull, shuriken.engine);
-              next.hp = Math.min(
-                resolveHullHp(shuriken, previousMaxHp),
-                computeMaxHullHp(next.hull, next.engine)
-              );
-            }
-            if (demotingMaster && next.coordinationMode === 'MASTER') {
-              next.coordinationMode = 'SOLO';
-              next.masterId = undefined;
-            }
-            return next;
-          }
-          if (demotingMaster && shuriken.coordinationMode === 'SLAVE' && shuriken.masterId === shurikenId) {
-            return { ...shuriken, coordinationMode: 'SOLO' as SquadRole, masterId: undefined };
-          }
-          return shuriken;
-        });
-        patchState(store, { availableShurikens: updated });
+      equipComponent<K extends keyof Shuriken>(shurikenId: string, slot: K, component: Shuriken[K]): void {
+        equipComponentRaw(shurikenId, slot, component);
       },
 
       /**
@@ -387,12 +403,56 @@ export const WorkshopStore = signalStore(
       },
 
       /**
+       * Equips a part the way a player does (Section 6.8.4): a non-starter part must come out of the
+       * Part Stash, and the part it replaces goes back in. Only `shield` and `semiAI` may be emptied.
+       * Returns false and changes nothing when the part is not in the stash, the slot may not be
+       * empty, or the drone is unknown. Use `equipComponent` only for tests and the simulator.
+       */
+      equipPart<K extends keyof Shuriken>(shurikenId: string, slot: K, component: Shuriken[K]): boolean {
+        const drone = store.availableShurikens().find((candidate) => candidate.id === shurikenId);
+        if (!drone) return false;
+        const incoming = component as { id: string } | null;
+        const outgoing = drone[slot] as { id: string } | null;
+        if (incoming === null && slot !== 'shield' && slot !== 'semiAI') return false;
+        if (incoming?.id === outgoing?.id) return false;
+        const stash = { ...store.partStash() };
+        if (incoming && !isStarterPart(incoming.id)) {
+          if ((stash[incoming.id] ?? 0) < 1) return false;
+          stash[incoming.id] -= 1;
+          if (stash[incoming.id] === 0) delete stash[incoming.id];
+        }
+        if (outgoing && !isStarterPart(outgoing.id)) {
+          stash[outgoing.id] = (stash[outgoing.id] ?? 0) + 1;
+        }
+        patchState(store, { partStash: stash });
+        equipComponentRaw(shurikenId, slot, component);
+        return true;
+      },
+
+      /** Adds `count` copies of a non-starter part to the stash. Payment is the caller's job (PartFabricationService). */
+      addPartToStash(componentId: string, count = 1): void {
+        if (isStarterPart(componentId) || !Number.isInteger(count) || count < 1) return;
+        const stash = store.partStash();
+        patchState(store, { partStash: { ...stash, [componentId]: (stash[componentId] ?? 0) + count } });
+      },
+
+      /** Removes one copy from the stash (used to undo a fabrication whose equip was refused). */
+      removePartFromStash(componentId: string): void {
+        const stash = { ...store.partStash() };
+        if ((stash[componentId] ?? 0) < 1) return;
+        stash[componentId] -= 1;
+        if (stash[componentId] === 0) delete stash[componentId];
+        patchState(store, { partStash: stash });
+      },
+
+      /**
        * Total squad wipe (core_mechanics.md Section 6.7.3). Bay 1 keeps its identity and career
        * stats but returns to the free Starter Kit; Bays 2–5 are emptied but stay unlocked.
        * Routines and blueprints are permanent, so they are left untouched.
        */
       wipeSquad(): void {
         scrapDroneSet(new Set(store.availableShurikens().map((drone) => drone.id)));
+        patchState(store, { partStash: {} });
       },
 
       /**
@@ -529,7 +589,8 @@ export const WorkshopStore = signalStore(
           activeShurikenId: defaults[0].id,
           routinesMap,
           selectedInfoItem: null,
-          unlockedBayCount: 1
+          unlockedBayCount: 1,
+          partStash: {}
         });
       },
 
@@ -556,6 +617,7 @@ export const WorkshopStore = signalStore(
         safeSetItem(SAVE_KEYS.routinesMap, JSON.stringify(store.routinesMap()));
         safeSetItem(SAVE_KEYS.activeShuriken, store.activeShurikenId());
         safeSetItem(SAVE_KEYS.unlockedBays, String(store.unlockedBayCount()));
+        safeSetItem(SAVE_KEYS.partStash, JSON.stringify(store.partStash()));
       });
     }
   })

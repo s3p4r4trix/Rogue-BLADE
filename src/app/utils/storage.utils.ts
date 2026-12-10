@@ -2,8 +2,9 @@
  * Schema version for local persistence.
  * Bumping this triggers non-destructive migration from 'mvp-1'/'m2-1'/'m2-2' or resets unversioned saves.
  * 'm3-1' adds `zenithData` to resources and the persisted `unlockedBays` count (two-tier economy).
+ * 'm3-2' adds the run-bound Part Stash (`partStash`, core_mechanics.md Section 6.8.4).
  */
-export const SAVE_SCHEMA_VERSION = 'm3-1';
+export const SAVE_SCHEMA_VERSION = 'm3-2';
 
 export const SAVE_KEYS = {
   schemaVersion: 'rogueBlade_saveVersion',
@@ -19,7 +20,8 @@ export const SAVE_KEYS = {
   audioSettings: 'rogueBlade_audioSettings',
   projects: 'rogueBlade_projects',
   activeResearch: 'rogueBlade_activeResearch',
-  unlockedBays: 'rogueBlade_unlockedBays'
+  unlockedBays: 'rogueBlade_unlockedBays',
+  partStash: 'rogueBlade_partStash'
 } as const;
 
 export const ALL_SAVE_KEYS: string[] = Object.values(SAVE_KEYS);
