@@ -689,6 +689,14 @@ describe('WorkshopStore', () => {
       expect(store.activeShurikenId()).toBe('shuriken-01');
     });
 
+    /** WHY: interrogate finding. Unequipping the hull (max 0) must not pin a full drone's HP to 0 for the re-equip. */
+    it('should not zero hull HP while the hull is temporarily unequipped', () => {
+      store.equipComponent('shuriken-01', 'hull', null);
+      store.equipComponent('shuriken-01', 'hull', DEFAULT_SHURIKEN.hull);
+      const drone = store.availableShurikens()[0];
+      expect(drone.hp ?? starterMaxHp).toBe(starterMaxHp);
+    });
+
     /** WHY: Unknown ids must be a no-op so a stale settlement can never wipe a healthy hangar. */
     it('should ignore unknown ids when scrapping', () => {
       const before = store.availableShurikens();

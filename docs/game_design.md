@@ -98,7 +98,7 @@ The game is optimized for short "on-the-go" sessions. The loop is divided intotw
 *   Phase 1: The Resistance Base (Active - Management & Tactics)
     *   Routine Building: Configuring "If-Then" logic blocks (Rogue System).
     *   Hardware Tuning & Reverse-Engineering: Customizing engines, materials,blades, cells, sensors, and chassis forms.
-    *   Maintenance: Choosing between passive (Nanites) or active (Scrap) repair. Hull damage persists between strikes (see `docs/roadmap.md` M3, Persistent Hull Damage; not shipped yet).
+    *   Maintenance: Choosing between passive (Nanites) or active (Scrap) repair. Hull damage persists between strikes (`core_mechanics.md` Section 6.8.3; repaired for Scrap in the Workshop).
     *   Workshop Management: Progression through rescuing NPCs (Mechanics,Hackers) and unlocking the Genesis Chamber.
 *   Phase 2: The Liberation Strike (Passive - Observe & Learn)
     *   Path Selection: Choosing a route through the occupied city (Patrols,Alien Depots, SOS-Signals, Bosses) similar to "Slay the Spire."

@@ -269,9 +269,13 @@ export const WorkshopStore = signalStore(
         const updated = store.availableShurikens().map((shuriken) => {
           if (shuriken.id === shurikenId) {
             const next = { ...shuriken, [slot]: component };
-            if (slot === 'hull' || slot === 'engine') {
+            if (
+              (slot === 'hull' || slot === 'engine') &&
+              computeMaxHullHp(shuriken.hull, shuriken.engine) > 0 &&
+              computeMaxHullHp(next.hull, next.engine) > 0
+            ) {
               // Swapping hull or engine never heals (Section 6.8.3): pin the current HP before the
-              // maximum changes, so a bigger hull leaves its deficit to repair and a smaller one clamps.
+              // maximum changes, so a bigger hull leaves its deficit to repair and a smaller one clamps. Skipped while no hull is fitted before or after (max 0), so a temporary unequip cannot pin HP to 0.
               const previousMaxHp = computeMaxHullHp(shuriken.hull, shuriken.engine);
               next.hp = Math.min(
                 resolveHullHp(shuriken, previousMaxHp),
