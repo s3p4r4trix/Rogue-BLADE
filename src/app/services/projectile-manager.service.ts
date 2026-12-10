@@ -1,3 +1,5 @@
+import { CombatRandomService } from './combat-random.service';
+import { createCombatIdToken } from '../utils/combat-id.utils';
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, DamageType, Projectile, Vector2D } from '../models/combat-model';
@@ -14,6 +16,7 @@ import { CombatStore } from './combat-store';
 @Injectable({ providedIn: 'root' })
 export class ProjectileManagerService {
   private readonly store = inject(CombatStore);
+  private readonly combatRandom = inject(CombatRandomService);
 
   /**
    * Updates coordinates of active projectiles, resolving collisions against walls,
@@ -194,7 +197,12 @@ export class ProjectileManagerService {
     }
   ): 'IMMUNE' | 'EVADED' | number {
     const target = updatedEntities[targetIndex];
-    const damageResult = resolveIncomingDamage(target, hit.grossDamage, hit.damageType);
+    const damageResult = resolveIncomingDamage(
+      target,
+      hit.grossDamage,
+      hit.damageType,
+      this.combatRandom.next()
+    );
 
     if (damageResult.blockedByImmunity) {
       return 'IMMUNE';
@@ -328,7 +336,7 @@ export class ProjectileManagerService {
     });
 
     this.store.addPulse({
-      id: `pulse-${crypto.randomUUID()}`,
+      id: `pulse-${createCombatIdToken()}`,
       x: source.position.x,
       y: source.position.y,
       radius: 0,

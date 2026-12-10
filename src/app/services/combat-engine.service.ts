@@ -21,6 +21,7 @@ import { ProjectileManagerService } from './projectile-manager.service';
 import { RoutineService } from './routine.service';
 import { SensorService } from './sensor.service';
 import { SteeringService } from './steering.service';
+import { CombatRandomService } from './combat-random.service';
 import { SwarmCoordinatorService } from './swarm-coordinator.service';
 import { WaveManagerService } from './wave-manager.service';
 
@@ -50,6 +51,7 @@ export class CombatEngineService {
   private readonly collisionResolverService = inject(CollisionResolverService);
   private readonly projectileManagerService = inject(ProjectileManagerService);
   private readonly swarmCoordinator = inject(SwarmCoordinatorService);
+  private readonly combatRandom = inject(CombatRandomService);
   private readonly waveManager = inject(WaveManagerService);
 
   private activeMission: MissionContract | null = null;
@@ -65,8 +67,11 @@ export class CombatEngineService {
     mission: MissionContract,
     successfulRuns: number,
     obstacles: AABB[],
-    customWavePlan?: string[][]
+    customWavePlan?: string[][],
+    combatSeed?: number
   ): void {
+    // Seeds before any draw so a replay sees the same stream; omitted keeps live play unseeded.
+    this.combatRandom.seed(combatSeed ?? null);
     this.store.reset();
     this.lastOverdriveStep = 0;
     this.store.setOverdriveStartSeconds(mission.durationSeconds || 60);

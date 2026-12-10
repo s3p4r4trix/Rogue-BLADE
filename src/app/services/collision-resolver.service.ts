@@ -1,3 +1,4 @@
+import { CombatRandomService } from './combat-random.service';
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, Vector2D } from '../models/combat-model';
@@ -14,6 +15,7 @@ import { CombatStore } from './combat-store';
 @Injectable({ providedIn: 'root' })
 export class CollisionResolverService {
   private readonly store = inject(CombatStore);
+  private readonly combatRandom = inject(CombatRandomService);
 
   /**
    * Calculates the post-impact tangential deflection velocity vector.
@@ -127,7 +129,8 @@ export class CollisionResolverService {
                 const damageResult = resolveIncomingDamage(
                   defender,
                   bladeImpact.grossDamage * this.store.overdriveDamageMult(),
-                  attacker.stats.damageType
+                  attacker.stats.damageType,
+                  this.combatRandom.next()
                 );
 
                 if (damageResult.blockedByImmunity) {
@@ -274,7 +277,7 @@ export class CollisionResolverService {
               1.0,
               attacker.stats.critChance + (isPiercingDash ? 1.0 : 0)
             );
-            const isCriticalHit = Math.random() <= effectiveCritChance;
+            const isCriticalHit = this.combatRandom.next() <= effectiveCritChance;
             let grossDamage =
               attacker.stats.baseDamage * (isCriticalHit ? attacker.stats.critMultiplier : 1.0);
 
@@ -297,7 +300,7 @@ export class CollisionResolverService {
               target,
               bladeImpact.grossDamage * this.store.overdriveDamageMult(),
               attacker.stats.damageType,
-              Math.random(),
+              this.combatRandom.next(),
               armorPenetration
             );
             let nextAttackerTelemetry = attacker.telemetry;

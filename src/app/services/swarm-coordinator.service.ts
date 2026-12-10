@@ -1,3 +1,4 @@
+import { CombatRandomService } from './combat-random.service';
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { BehaviorContext, CombatEntity } from '../models/combat-model';
@@ -16,6 +17,7 @@ export type FocusFireResolution =
 @Injectable({ providedIn: 'root' })
 export class SwarmCoordinatorService {
   private readonly store = inject(CombatStore);
+  private readonly combatRandom = inject(CombatRandomService);
 
   /**
    * Counts active player drones (alive and not WITHDRAWN).
@@ -156,7 +158,7 @@ export class SwarmCoordinatorService {
       return { valid: false };
     }
 
-    const roll = (randomRoll ?? Math.random()) * 100;
+    const roll = (randomRoll ?? this.combatRandom.next()) * 100;
     const accuracy = master.iffAccuracy ?? 100;
 
     if (roll <= accuracy) {
