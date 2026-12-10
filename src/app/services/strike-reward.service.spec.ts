@@ -366,7 +366,7 @@ describe('StrikeRewardService', () => {
   });
 
   /**
-   * WHY: core_mechanics.md 6.8.2. Loot is a fixed table keyed by tier only, so a contract's
+   * WHY: core_mechanics.md 6.8.2. Loot is a table keyed by tier only (random pinned to the mean here), so a contract's
    * history or the squad's gear can never inflate a payout again.
    */
   it.each([

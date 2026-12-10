@@ -1,7 +1,7 @@
 import { MissionDifficulty } from '../models/mission-model';
 import { ResourceCost } from '../models/player-model';
 
-/** Fixed payout of one won strike at a tier (core_mechanics.md Section 6.8.2). */
+/** Mean payout of one won strike at a tier (each win varies around it by LOOT_VARIANCE) (core_mechanics.md Section 6.8.2). */
 export interface TierLoot {
   readonly credits: number;
   readonly scrap: number;
@@ -31,7 +31,7 @@ export const ECONOMY_CONFIG = {
   FABRICATION_CREDITS_PER_ZD: 4,
   FABRICATION_SCRAP_PER_ZD: 2,
   /**
-   * Fixed loot per won strike (Section 6.8.2). It never reads squad power or run history, so
+   * Mean loot per won strike (Section 6.8.2); each win rolls around it by LOOT_VARIANCE. It never reads squad power or run history, so
    * better gear pays off in survival, not income. Tier IV is a placeholder with no reference build.
    */
   WIN_LOOT_BY_TIER: {

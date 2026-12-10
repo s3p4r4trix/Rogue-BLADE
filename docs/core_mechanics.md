@@ -330,11 +330,11 @@ Mission resistance scales with mission tier and successful run history. Loot is 
 ### 6.1 Squad Power Calculation
 
 *   **Formula:** `squadPower = (routineCapacity * 25) + (baseDamage * 15) + (maxHP * 0.5)`
-*   **Averaging:** The average over all available shurikens. Nothing reads it for rewards since Section 6.2 became a fixed table.
+*   **Averaging:** The average over all available shurikens. Nothing reads it for rewards since Section 6.2 became a per-tier table.
 
 ### 6.2 Contract Loot (Fixed Per Tier)
 
-Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. The old `baseLoot = squadPower * tierMultiplier` formula is deleted (Section 6.8.1 explains why). Each win pays the fixed table in Section 6.8.2, keyed only by the contract's tier. `squadPower` (Section 6.1) no longer feeds any reward.
+Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. The old `baseLoot = squadPower * tierMultiplier` formula is deleted (Section 6.8.1 explains why). Each win pays the Section 6.8.2 table as its mean, keyed only by the contract's tier, with ±20% variance per currency. `squadPower` (Section 6.1) no longer feeds any reward.
 
 ### 6.3 Archetype-Preserving Enemy Scaling
 
@@ -367,7 +367,7 @@ Enemy durability scales from each template's baseline in `ENEMY_TEMPLATES` (`SCY
     2. Run a `1.5s` transition beat during which normal energy and shield regeneration tick.
     3. Increment `currentWave` and spawn the next wave at far-edge arena slots.
     4. Any `WITHDRAWN` player drones remain withdrawn for the remainder of the strike.
-*   **Multi-Wave Rewards:** Victory loot is the fixed per-tier table (Sections 6.2 and 6.8.2). Defeat salvage scales with completed waves: `defeatWaveMult = 1 + (wavesCleared * 0.20)` (`WAVE_DEFEAT_SALVAGE_BONUS = 0.20`), on the base given in Section 6.8.2.
+*   **Multi-Wave Rewards:** Victory loot is the per-tier table with ±20% variance (Sections 6.2 and 6.8.2). Defeat salvage scales with completed waves: `defeatWaveMult = 1 + (wavesCleared * 0.20)` (`WAVE_DEFEAT_SALVAGE_BONUS = 0.20`), on the base given in Section 6.8.2.
 
 ### 6.5 Drone Bay 2–5 & Semi-AI Genesis Chamber Progression
 
@@ -467,7 +467,7 @@ An unlocked, empty Bay `n` (`2 <= n <= unlockedBayCount`) is filled by fabricati
 *   **Hull damage is currently free.** Measured in `npm run sim` (fresh run, 100 runs per cell, board enemy mix, Wilson 95%): the starter drone wins Tier I `98%` [93%-99%] but loses `46%` of its hull per fight; the Tier II reference loses `67%` at Tier II; the Tier III reference loses `90%` at Tier III. Once hull damage persists, repair is the main upkeep cost from the first strike.
 
 #### 6.8.2 Fixed loot per win
-Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win pays the fixed amounts below. `Credits` and `Scrap` are run-bound, `Polymer` is permanent (Section 6.7).
+Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win pays the amounts below as a mean, varied ±20% per currency (see the variance bullet). `Credits` and `Scrap` are run-bound, `Polymer` is permanent (Section 6.7).
 
 | Tier | Credits | Scrap | Polymer |
 | :--- | :---: | :---: | :---: |
