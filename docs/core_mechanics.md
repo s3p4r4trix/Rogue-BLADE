@@ -478,9 +478,9 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 *   Drone Bay fabrication stays as in Section 6.7.4.
 
 #### 6.8.5 Research income target
-*   **Target:** unlocking all `29` projects takes about `12` hours, with Polymer and Zenith Data both gating. **Assumption, unmeasured:** one strike cycle (board, launch, fight, report, repair, rebuild) takes about `3` minutes (fights themselves take `5-60 s` in the sim, the rest is Workshop time nobody has measured). The target is therefore `240` strikes, and the owner should re-time it in a playtest.
+*   **Target (decided 2026-12-10):** unlocking all `29` projects takes about `200` strikes, with Polymer and Zenith Data both gating. Hours are only a note: the strike cycle (board, launch, fight, report, repair, rebuild) is unmeasured, and at `3` minutes `200` strikes is about `10` hours (`7` at `2` minutes, `16` at `5`). The sim verifies strikes, not hours.
 *   Polymer is the fixed per-win table above. Zenith Data constants drop to `ZENITH_DATA_PER_KILL = 1` and `ZENITH_DATA_PER_WAVE = 2`, which pays about `3.5 / 8 / 13.5` ZD per Tier I / II / III win.
-*   **Projected strikes to finish** with a Tier I/II/III strike mix of `40% / 35% / 25%` and an `80%` win rate: Zenith Data about `1,417 / (0.4*3.5 + 0.35*8 + 0.25*13.5) = 1,417 / 7.6` = `187` strikes, Polymer about `5,070 / (0.8 * (0.4*12 + 0.35*30 + 0.25*60)) = 5,070 / 24.2` = `210` strikes. That is `9.4-10.5` hours at `3` minutes, near the `12` hour target, with both currencies gating within `12%` of each other. Failed strikes earn Zenith Data but no Polymer, so Polymer is the slightly later gate.
+*   **Projected strikes to finish** with a Tier I/II/III strike mix of `40% / 35% / 25%` and an `80%` win rate: Zenith Data about `1,417 / (0.4*3.5 + 0.35*8 + 0.25*13.5) = 1,417 / 7.6` = `187` strikes, Polymer about `5,070 / (0.8 * (0.4*12 + 0.35*30 + 0.25*60)) = 5,070 / 24.2` = `210` strikes. That is `187-209` strikes, on the `200` strike target, with both currencies gating within `12%` of each other. Failed strikes earn Zenith Data but no Polymer, so Polymer is the slightly later gate.
 *   **Tier mix is a guess.** The Threat Bar (M3) decides the real mix. Restate the target in strikes per tier once it ships.
 
 #### 6.8.6 Save migration
@@ -492,7 +492,7 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 1.  **Tier III is not survivable yet.** The Tier III reference wins Tier III only `33%` [25%-43%] with `67%` any-death. With destroyed-drone scrapping, about two in three Tier III strikes would destroy a build worth `~1,310 CR` for a `320 CR` win. Tier III is a net loss at every price in this document until the M2.9 balance pass lifts that win rate, so the economy rework should not ship Tier III as farmable before then.
 2.  **The Tier I reference dies at Tier II and III (`0%` wins, `100%` hull lost).** Persistent damage plus scrapping punishes a player who takes a contract above their build far harder than today. The Threat Bar's sliding window (M3) is what keeps new runs on Tier I, so the two items should land close together.
 3.  **Loot no longer rewards gear.** Fixed loot removes the snowball, but also makes a well-built drone no richer per strike than a starter drone. Gear pays off only in survival and win rate, not income.
-4.  **The `12 h` target rests on a guessed `3`-minute cycle.** A `2`-minute cycle gives about `7` hours, a `5`-minute cycle about `16`.
+4.  **Hours are unmeasured.** The target is in strikes. Real Workshop time per strike decides how many hours that is.
 5.  **Sim reference builds shift.** Reference builds (`scripts/sim/reference-builds.json`) are stat sets, not priced builds. After this lands, price them in Credits and re-pick the Tier II and III references as builds a player can afford at that point in a run.
 
 7\. Movement & Physics Logic (The Base AI & Gambit Overrides)
