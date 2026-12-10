@@ -439,6 +439,62 @@ An unlocked, empty Bay `n` (`2 <= n <= unlockedBayCount`) is filled by fabricati
 *   A fabricated drone restores the bay's saved Gambit routines if any exist; otherwise it gets the default routines.
 *   Zenith Data Fabricator discounts (up to 40%) arrive with Workshop NPC Meta-Upgrades and are not applied yet.
 
+### 6.8 Economy Pacing Rework (PROPOSED, not implemented)
+
+> **Status:** design for review. Every number below is a proposal awaiting the owner's sign-off; none is in code, and none is in the machine-checked table in Section 2 until the code lands. It implements the five M3 pacing decisions (`docs/roadmap.md`, Locked M3 Decisions). Sections 6.2 (loot), 6.4 (defeat salvage), and 6.7.1 (Zenith Data constants) are replaced by this section when the code ships.
+
+#### 6.8.1 Why the current economy cannot pace
+*   **Loot snowballs with gear.** Today `baseLoot = squadPower * tierMultiplier`. A starter drone has `squadPower` of about `420` (`2*25 + 22*15 + 80*0.5`, estimated from Section 6.1), so a Tier I win pays about `85-135` Polymer. A Tier III reference build (Energy Blade, Cortex, Durasteel) has `squadPower` of about `1,900` (estimated, Section 6.1), so one fresh-run Tier III win (`2.5x`) pays about `2,400-3,800` Polymer against a full research tree price of `5,070` Polymer. Better gear pays far more, the loop the Fixed Loot decision removes.
+*   **Polymer never gates.** The whole tree costs `5,070` Polymer and `1,417` Zenith Data. At about `17` Zenith Data per win (kills `*2` plus waves `*5`, averaged over a Tier I/II/III mix) Zenith Data alone unlocks everything in about `83` strikes, and Polymer is cleared within a handful of mid-tier wins.
+*   **Hull damage is currently free.** Measured in `npm run sim` (fresh run, 100 runs per cell, board enemy mix, Wilson 95%): the starter drone wins Tier I `98%` [93%-99%] but loses `46%` of its hull per fight; the Tier II reference loses `67%` at Tier II; the Tier III reference loses `90%` at Tier III. Once hull damage persists, repair is the main upkeep cost from the first strike.
+
+#### 6.8.2 Fixed loot per win
+Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win pays the fixed amounts below. `Credits` and `Scrap` are run-bound, `Polymer` is permanent (Section 6.7).
+
+| Tier | Credits | Scrap | Polymer |
+| :--- | :---: | :---: | :---: |
+| I | 60 | 40 | 12 |
+| II | 150 | 100 | 30 |
+| III | 320 | 220 | 60 |
+| IV | 600 | 400 | 110 |
+
+*   Tier IV values are placeholders: there is no Tier IV reference build to measure against (see Section 6.8.7).
+*   **Defeat salvage** keeps the Section 6.4 shape with the new base: `credits = max(10, floor(0.15 * winCredits)) * defeatWaveMult`, `scrap = max(15, floor(0.25 * winScrap)) * defeatWaveMult`, no Polymer. A wipe still forfeits both (Section 6.7.3).
+*   The Auto-Scrap Filter still converts a share of Polymer into Scrap. It lowers Polymer income by its conversion rate, so the research target below assumes the filter is off.
+
+#### 6.8.3 Repairs
+*   Hull HP persists between strikes. A new run, a fabricated drone, and a migrated save start at full HP.
+*   `repairScrapCost = ceil((maxHp - hp) * REPAIR_SCRAP_PER_HP)` with `REPAIR_SCRAP_PER_HP = 0.5`.
+*   Repair is per drone, in the Workshop, all at once or partial by HP. It fails without a partial charge when Scrap is short.
+*   **Why `0.5`:** a flat per-HP price is fair across hulls because enemies deal absolute damage, not a share of hull. The measured starter loss is about `37` HP per Tier I fight (`0.46 * 80`), costing about `18` Scrap against `40` Scrap of loot, so a farmed Tier I strike nets about `+22`. The Tier II reference loses about `54` HP (`27` Scrap vs `100` loot). The Tier III reference on Durasteel loses about `270` HP (`135` Scrap vs `220` loot). Repair therefore consumes `45%` / `27%` / `61%` of the Scrap loot a win pays, which makes upkeep felt without making a win unprofitable.
+*   **Destroyed drone:** at `hp <= 0` after a strike the squad survives, the drone and every equipped part is scrapped (Section 6.8.5 for the refill).
+
+#### 6.8.4 Part Stash and per-drone fabrication
+*   A researched blueprint grants only the right to fabricate. Each fabricated copy is a **part instance** in the run-bound Part Stash. Equipping moves a copy from the stash onto a drone, unequipping moves it back. A wipe empties the stash and every drone's parts.
+*   Starter-kit parts need no blueprint, cost nothing, and have an unlimited copy count (zero-softlock rule, Section 2.I).
+*   `fabricationCredits(part) = FABRICATION_CREDITS_PER_ZD * blueprintZenithData`, `fabricationScrap(part) = FABRICATION_SCRAP_PER_ZD * blueprintZenithData`, with `FABRICATION_CREDITS_PER_ZD = 4` and `FABRICATION_SCRAP_PER_ZD = 2`. Pricing off the blueprint's Zenith Data keeps every part ranked the way research already ranks it, with no second price table to maintain.
+*   Examples: Carbon-Composite (`12` ZD) `48 CR / 24 Scrap`; Hammer Profile (`15`) `60 / 30`; Durasteel (`36`) `144 / 72`; Energy Blade (`90`) `360 / 180`; Neutronium-Cast (`100`) `400 / 200`; Antimatter Reactor (`110`) `440 / 220`. The Tier III reference build (Energy Blade, Cortex CPU, Voltiac Cell, Antimatter Reactor, EM Scanner, Durasteel) costs about `1,310 CR / 656 Scrap`, which is four Tier III wins of Credits.
+*   No refunds: unequipped copies stay in the stash until used or lost to a wipe.
+*   Drone Bay fabrication stays as in Section 6.7.4.
+
+#### 6.8.5 Research income target
+*   **Target:** unlocking all `29` projects takes about `12` hours, with Polymer and Zenith Data both gating. **Assumption, unmeasured:** one strike cycle (board, launch, fight, report, repair, rebuild) takes about `3` minutes (fights themselves take `5-60 s` in the sim, the rest is Workshop time nobody has measured). The target is therefore `240` strikes, and the owner should re-time it in a playtest.
+*   Polymer is the fixed per-win table above. Zenith Data constants drop to `ZENITH_DATA_PER_KILL = 1` and `ZENITH_DATA_PER_WAVE = 2`, which pays about `3.5 / 8 / 13.5` ZD per Tier I / II / III win.
+*   **Projected strikes to finish** with a Tier I/II/III strike mix of `40% / 35% / 25%` and an `80%` win rate: Zenith Data about `1,417 / (0.4*3.5 + 0.35*8 + 0.25*13.5) = 1,417 / 7.6` = `187` strikes, Polymer about `5,070 / (0.8 * (0.4*12 + 0.35*30 + 0.25*60)) = 5,070 / 24.2` = `210` strikes. That is `9.4-10.5` hours at `3` minutes, near the `12` hour target, with both currencies gating within `12%` of each other. Failed strikes earn Zenith Data but no Polymer, so Polymer is the slightly later gate.
+*   **Tier mix is a guess.** The Threat Bar (M3) decides the real mix. Restate the target in strikes per tier once it ships.
+
+#### 6.8.6 Save migration
+*   Bump `SAVE_SCHEMA_VERSION`. Every drone in an existing save gets full hull HP.
+*   The Part Stash is created holding **one free copy of each part currently equipped on any drone**, so no existing build is broken. Every other unlocked blueprint starts with zero copies.
+*   Credits, Scrap, Polymer, and Zenith Data balances are kept as they are. A save sitting on a large old-formula Polymer balance finishes research faster than a fresh player. This is accepted, because clamping a balance would take progress the player already earned.
+
+#### 6.8.7 Risks the owner should weigh before approving
+1.  **Tier III is not survivable yet.** The Tier III reference wins Tier III only `33%` [25%-43%] with `67%` any-death. With destroyed-drone scrapping, about two in three Tier III strikes would destroy a build worth `~1,310 CR` for a `320 CR` win. Tier III is a net loss at every price in this document until the M2.9 balance pass lifts that win rate, so the economy rework should not ship Tier III as farmable before then.
+2.  **The Tier I reference dies at Tier II and III (`0%` wins, `100%` hull lost).** Persistent damage plus scrapping punishes a player who takes a contract above their build far harder than today. The Threat Bar's sliding window (M3) is what keeps new runs on Tier I, so the two items should land close together.
+3.  **Loot no longer rewards gear.** Fixed loot removes the snowball, but also makes a well-built drone no richer per strike than a starter drone. Gear pays off only in survival and win rate, not income.
+4.  **The `12 h` target rests on a guessed `3`-minute cycle.** A `2`-minute cycle gives about `7` hours, a `5`-minute cycle about `16`.
+5.  **Sim reference builds shift.** Reference builds (`scripts/sim/reference-builds.json`) are stat sets, not priced builds. After this lands, price them in Credits and re-pick the Tier II and III references as builds a player can afford at that point in a run.
+
 7\. Movement & Physics Logic (The Base AI & Gambit Overrides)
 -------------------------------------------------------------
 
