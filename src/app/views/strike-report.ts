@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, OnInit, effect, inject,
 import { Router, RouterLink } from '@angular/router';
 import { CombatArenaComponent } from '../components/combat-arena';
 import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
+import { SalvagePicker } from '../components/salvage-picker';
 import { DroneOutcome, SquadRole, StrikeSettlement } from '../models/combat-model';
 import { GambitActionId } from '../models/gambit-model';
 import { CameraMode } from '../models/visual-rig-model';
@@ -23,7 +24,7 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
 @Component({
   selector: 'app-strike-report',
   standalone: true,
-  imports: [CommonModule, RouterLink, CombatArenaComponent, CombatTelemetryPanel],
+  imports: [CommonModule, RouterLink, CombatArenaComponent, CombatTelemetryPanel, SalvagePicker],
   host: {
     '(document:keydown)': 'onDocumentKeydown($event)',
   },
@@ -176,8 +177,8 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
                   and the drones in Bays 2 to 5.
                 </p>
                 <p class="text-rose-200/90">
-                  Kept: Zenith Data, Polymer, unlocked bays, blueprints, and Gambits.
-                  Bay 1 is back on the free Starter Kit. Rebuild Bays 2 to 5 in Research.
+                  Kept: Zenith Data, Polymer, unlocked bays, blueprints, Gambits, and the parts you salvage below.
+                  Bay 1 is back on the free Starter Kit. Rebuilding Bays 2 to 5 in Research also costs Polymer.
                 </p>
               </div>
             }
@@ -198,6 +199,10 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
                 Hull damage stays until repaired. Full repair of the surviving drones costs
                 <span class="sx-readout text-white">{{ result.repairScrapDue }}</span> Scrap, in the Workshop.
               </p>
+            }
+
+            @if (result.squadWiped) {
+              <app-salvage-picker />
             }
 
             <div class="space-y-2.5">

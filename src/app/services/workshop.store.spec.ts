@@ -816,4 +816,90 @@ describe('WorkshopStore', () => {
       expect(store.partStash()).toEqual({});
     });
   });
+
+  describe('wipe salvage (core_mechanics.md 6.7.3 step 7)', () => {
+    const hammer = HARDWARE_INVENTORY.blades.find((blade) => blade.id === 'blade-hammer')!;
+    const durasteel = HARDWARE_INVENTORY.hulls.find((hull) => hull.id === 'hull-durasteel')!;
+    const hauler = HARDWARE_INVENTORY.engines.find((engine) => engine.id === 'eng-hauler')!;
+
+    /** Builds a 4-drone hangar where every drone carries a distinct non-starter part. */
+    const buildWipeReadyHangar = () => {
+      for (const bay of [2, 3, 4]) {
+        store.unlockDroneBay(bay);
+        store.fabricateDrone(bay);
+      }
+      store.equipComponent('shuriken-01', 'blade', hammer);
+      store.equipComponent('shuriken-02', 'hull', durasteel);
+      store.equipComponent('shuriken-03', 'engine', hauler);
+      store.equipComponent('shuriken-03', 'hull', durasteel);
+    };
+
+    /** WHY: a wipe offers each drone's non-starter parts (distinct), nothing for starter-only drones, and empties the stash. */
+    it('should offer each drone its non-starter parts and empty the stash', () => {
+      buildWipeReadyHangar();
+      store.addPartToStash('hull-carbon', 2);
+
+      store.wipeSquad();
+
+      const offers = store.pendingSalvage();
+      expect(offers.map((offer: any) => offer.droneId)).toEqual(['shuriken-01', 'shuriken-02', 'shuriken-03']);
+      expect(offers[2].parts.map((part: any) => part.id).sort()).toEqual(['eng-hauler', 'hull-durasteel']);
+      expect(store.partStash()).toEqual({});
+    });
+
+    /** WHY: the owner's rule is one part per drone and at most 3 in total; any violation rejects the whole claim. */
+    it('should accept one pick per drone up to 3 and reject anything else without changing state', () => {
+      buildWipeReadyHangar();
+      store.equipComponent('shuriken-04', 'blade', hammer);
+      store.wipeSquad();
+
+      expect(store.claimSalvage([{ droneId: 'shuriken-03', partId: 'hull-durasteel' }, { droneId: 'shuriken-03', partId: 'eng-hauler' }])).toBe(false);
+      expect(store.claimSalvage([{ droneId: 'shuriken-01', partId: 'hull-durasteel' }])).toBe(false);
+      expect(store.claimSalvage([
+        { droneId: 'shuriken-01', partId: 'blade-hammer' },
+        { droneId: 'shuriken-02', partId: 'hull-durasteel' },
+        { droneId: 'shuriken-03', partId: 'eng-hauler' },
+        { droneId: 'shuriken-04', partId: 'blade-hammer' }
+      ])).toBe(false);
+      expect(store.partStash()).toEqual({});
+      expect(store.pendingSalvage().length).toBe(4);
+
+      expect(store.claimSalvage([
+        { droneId: 'shuriken-01', partId: 'blade-hammer' },
+        { droneId: 'shuriken-03', partId: 'eng-hauler' },
+        { droneId: 'shuriken-04', partId: 'blade-hammer' }
+      ])).toBe(true);
+      expect(store.partStash()).toEqual({ 'blade-hammer': 2, 'eng-hauler': 1 });
+      expect(store.pendingSalvage()).toEqual([]);
+    });
+
+    /** WHY: skipping keeps nothing, and a squad of starter-only drones offers nothing. */
+    it('should clear on skip and offer nothing for starter-only drones', () => {
+      store.wipeSquad();
+      expect(store.pendingSalvage()).toEqual([]);
+
+      store.equipComponent('shuriken-01', 'blade', hammer);
+      store.wipeSquad();
+      expect(store.pendingSalvage().length).toBe(1);
+      store.skipSalvage();
+      expect(store.pendingSalvage()).toEqual([]);
+      expect(store.partStash()).toEqual({});
+    });
+
+    /** WHY: closing the app before choosing must not lose the salvage. */
+    it('should persist unclaimed offers across a reload', () => {
+      store.equipComponent('shuriken-01', 'blade', hammer);
+      store.wipeSquad();
+      TestBed.flushEffects();
+      const storage = (globalThis as any).localStorage;
+      const saved = storage.getItem(SAVE_KEYS.pendingSalvage);
+      TestBed.resetTestingModule();
+      vi.stubGlobal('localStorage', createMemoryStorage({
+        [SAVE_KEYS.schemaVersion]: SAVE_SCHEMA_VERSION,
+        [SAVE_KEYS.pendingSalvage]: saved
+      }));
+      TestBed.configureTestingModule({ providers: [WorkshopStore] });
+      expect(TestBed.inject(WorkshopStore).pendingSalvage().map((offer: any) => offer.parts[0].id)).toEqual(['blade-hammer']);
+    });
+  });
 });

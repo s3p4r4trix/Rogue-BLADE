@@ -11,7 +11,8 @@ import {
   SemiAI,
   Sensor,
   ShieldGenerator,
-  Shuriken
+  Shuriken,
+  SalvageOffer
 } from '../models/hardware-model';
 import {
   ALL_SAVE_KEYS,
@@ -285,6 +286,27 @@ function migratePartStash(): void {
     }
   }
   safeSetItem(SAVE_KEYS.partStash, JSON.stringify(buildMigrationStash(unlockedIds)));
+}
+
+/** Loads unclaimed wipe salvage offers; empty when absent or malformed. */
+export function loadPendingSalvage(): SalvageOffer[] {
+  ensureSaveSchemaVersion();
+  const saved = safeGetItem(SAVE_KEYS.pendingSalvage);
+  if (!saved) return [];
+  try {
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry): SalvageOffer[] => {
+      if (!entry || typeof entry.droneId !== 'string' || !Array.isArray(entry.parts)) return [];
+      const parts = entry.parts.filter(
+        (part: { id?: unknown; name?: unknown }) =>
+          typeof part?.id === 'string' && typeof part?.name === 'string' && HARDWARE_PART_IDS.has(part.id) && !isStarterPart(part.id)
+      );
+      return parts.length > 0 ? [{ droneId: entry.droneId, droneName: String(entry.droneName ?? entry.droneId), parts }] : [];
+    });
+  } catch {
+    return [];
+  }
 }
 
 /** Loads the run-bound Part Stash (component id to unequipped copies); empty when absent or corrupt. */

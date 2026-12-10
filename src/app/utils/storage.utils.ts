@@ -21,7 +21,8 @@ export const SAVE_KEYS = {
   projects: 'rogueBlade_projects',
   activeResearch: 'rogueBlade_activeResearch',
   unlockedBays: 'rogueBlade_unlockedBays',
-  partStash: 'rogueBlade_partStash'
+  partStash: 'rogueBlade_partStash',
+  pendingSalvage: 'rogueBlade_pendingSalvage'
 } as const;
 
 export const ALL_SAVE_KEYS: string[] = Object.values(SAVE_KEYS);

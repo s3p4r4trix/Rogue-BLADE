@@ -19,13 +19,15 @@ import {
   parseBayNumber,
   loadSavedRoutinesMap,
   loadPartStash,
+  loadPendingSalvage,
   loadShurikens,
   loadUnlockedBayCount,
   loadUnlockedComponents
 } from '../data/hardware-inventory.data';
 import { TargetPriority, isTargetPriority } from '../models/combat-model';
 import { Action, GambitRoutine, Trigger } from '../models/gambit-model';
-import { Shuriken, SquadRole } from '../models/hardware-model';
+import { SalvageOffer, Shuriken, SquadRole } from '../models/hardware-model';
+import { ECONOMY_CONFIG } from '../constants/economy-config';
 import { computeMaxHullHp, resolveHullHp } from '../utils/drone-hull.utils';
 import { isStarterPart } from '../data/hardware-inventory.data';
 import { SAVE_KEYS, safeGetItem, safeSetItem } from '../utils/storage.utils';
@@ -49,6 +51,30 @@ export interface WorkshopState {
    * Starter parts are unlimited and never stored. A total wipe empties it.
    */
   partStash: Record<string, number>;
+  /** Wipe salvage the player has not claimed yet (Section 6.7.3 step 7); persisted so a reload cannot lose it. */
+  pendingSalvage: SalvageOffer[];
+}
+
+/** Slots that can hold a salvageable part. */
+const SALVAGE_SLOTS = ['engine', 'hull', 'energyCell', 'sensor', 'blade', 'formDesign', 'processor', 'shield', 'reactor', 'semiAI'] as const;
+
+/**
+ * Builds the salvage offers of a hangar about to be wiped: per drone, each distinct non-starter part
+ * it carries. Drones with only starter parts offer nothing (core_mechanics.md Section 6.7.3 step 7).
+ */
+function buildSalvageOffers(hangar: readonly Shuriken[]): SalvageOffer[] {
+  return hangar.flatMap((drone) => {
+    const seen = new Set<string>();
+    const parts: { id: string; name: string }[] = [];
+    for (const slot of SALVAGE_SLOTS) {
+      const part = drone[slot] as { id: string; name: string } | null;
+      if (part && !isStarterPart(part.id) && !seen.has(part.id)) {
+        seen.add(part.id);
+        parts.push({ id: part.id, name: part.name });
+      }
+    }
+    return parts.length > 0 ? [{ droneId: drone.id, droneName: drone.name, parts }] : [];
+  });
 }
 
 function buildInitialWorkshopState(): WorkshopState {
@@ -70,7 +96,8 @@ function buildInitialWorkshopState(): WorkshopState {
     routinesMap: loadedRoutines,
     selectedInfoItem: null,
     unlockedBayCount: loadUnlockedBayCount(loadedShurikens),
-    partStash: loadPartStash()
+    partStash: loadPartStash(),
+    pendingSalvage: loadPendingSalvage()
   };
 }
 
@@ -436,6 +463,34 @@ export const WorkshopStore = signalStore(
         patchState(store, { partStash: { ...stash, [componentId]: (stash[componentId] ?? 0) + count } });
       },
 
+      /**
+       * Claims wipe salvage (Section 6.7.3 step 7): each pick adds one copy to the stash. At most one
+       * pick per offered drone and `WIPE_SALVAGE_MAX_PARTS` in total; picks that break a rule, or
+       * name a part its drone did not offer, are rejected as a whole and nothing changes.
+       * Always clears the pending offers on success. Returns false when rejected.
+       */
+      claimSalvage(picks: readonly { droneId: string; partId: string }[]): boolean {
+        const offers = store.pendingSalvage();
+        if (picks.length > ECONOMY_CONFIG.WIPE_SALVAGE_MAX_PARTS) return false;
+        const pickedDrones = new Set<string>();
+        for (const pick of picks) {
+          const offer = offers.find((candidate) => candidate.droneId === pick.droneId);
+          if (!offer || pickedDrones.has(pick.droneId) || !offer.parts.some((part) => part.id === pick.partId)) {
+            return false;
+          }
+          pickedDrones.add(pick.droneId);
+        }
+        const stash = { ...store.partStash() };
+        for (const pick of picks) stash[pick.partId] = (stash[pick.partId] ?? 0) + 1;
+        patchState(store, { partStash: stash, pendingSalvage: [] });
+        return true;
+      },
+
+      /** Gives up the wipe salvage without keeping anything. */
+      skipSalvage(): void {
+        patchState(store, { pendingSalvage: [] });
+      },
+
       /** Removes one copy from the stash (used to undo a fabrication whose equip was refused). */
       removePartFromStash(componentId: string): void {
         const stash = { ...store.partStash() };
@@ -451,8 +506,9 @@ export const WorkshopStore = signalStore(
        * Routines and blueprints are permanent, so they are left untouched.
        */
       wipeSquad(): void {
+        const salvageOffers = buildSalvageOffers(store.availableShurikens());
         scrapDroneSet(new Set(store.availableShurikens().map((drone) => drone.id)));
-        patchState(store, { partStash: {} });
+        patchState(store, { partStash: {}, pendingSalvage: salvageOffers });
       },
 
       /**
@@ -590,7 +646,8 @@ export const WorkshopStore = signalStore(
           routinesMap,
           selectedInfoItem: null,
           unlockedBayCount: 1,
-          partStash: {}
+          partStash: {},
+          pendingSalvage: []
         });
       },
 
@@ -618,6 +675,7 @@ export const WorkshopStore = signalStore(
         safeSetItem(SAVE_KEYS.activeShuriken, store.activeShurikenId());
         safeSetItem(SAVE_KEYS.unlockedBays, String(store.unlockedBayCount()));
         safeSetItem(SAVE_KEYS.partStash, JSON.stringify(store.partStash()));
+        safeSetItem(SAVE_KEYS.pendingSalvage, JSON.stringify(store.pendingSalvage()));
       });
     }
   })

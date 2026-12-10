@@ -75,14 +75,19 @@ describe('economy.utils', () => {
    */
   it('should price Bays 2–5 on the 200/500/1000/2000 curve with Scrap at half and no price elsewhere', () => {
     expect([2, 3, 4, 5].map((bay) => getDroneFabricationCost(bay))).toEqual([
-      { credits: 200, scrap: 100 },
-      { credits: 500, scrap: 250 },
-      { credits: 1000, scrap: 500 },
-      { credits: 2000, scrap: 1000 }
+      { credits: 200, scrap: 100, polymer: 25 },
+      { credits: 500, scrap: 250, polymer: 55 },
+      { credits: 1000, scrap: 500, polymer: 105 },
+      { credits: 2000, scrap: 1000, polymer: 188 }
     ]);
     for (const bay of [2, 3, 4, 5]) {
       const cost = getDroneFabricationCost(bay)!;
       expect(cost.scrap).toBe(cost.credits! / 2);
+    }
+    // 6.7.4: Polymer is 25% of each bay's research Polymer price (6.5), rounded.
+    for (const bay of [2, 3, 4, 5]) {
+      const researchPolymer = DEFAULT_RESEARCH_PROJECT_DEFINITIONS.find((project) => project.unlockedBayNumber === bay)!.cost.polymer!;
+      expect(getDroneFabricationCost(bay)!.polymer).toBe(Math.round(researchPolymer * 0.25));
     }
     expect(getDroneFabricationCost(1)).toBeNull();
     expect(getDroneFabricationCost(6)).toBeNull();

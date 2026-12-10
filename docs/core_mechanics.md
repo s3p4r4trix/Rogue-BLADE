@@ -65,6 +65,11 @@ Every value in this table is asserted against the code by `src/app/data/docs-syn
 | `ZENITH_DATA_PER_KILL` | 1 |
 | `ZENITH_DATA_PER_WAVE` | 2 |
 | `REPAIR_SCRAP_PER_HP` | 0.5 |
+| `WIPE_SALVAGE_MAX_PARTS` | 3 |
+| `DRONE_REBUILD_POLYMER_BAY_2` | 25 |
+| `DRONE_REBUILD_POLYMER_BAY_3` | 55 |
+| `DRONE_REBUILD_POLYMER_BAY_4` | 105 |
+| `DRONE_REBUILD_POLYMER_BAY_5` | 188 |
 | `LOOT_VARIANCE` | 0.2 |
 | `FABRICATION_CREDITS_PER_ZD` | 4 |
 | `FABRICATION_SCRAP_PER_ZD` | 2 |
@@ -441,6 +446,8 @@ Applied once during strike settlement, after career stats are recorded:
 3.  Bay 1 keeps its id, name, career stats, and `targetPriority` (a program setting, like its Gambit routines), but its hardware resets to the free Starter Kit (Section 2.I), with `coordinationMode = SOLO`.
 4.  Drones in Bays 2–5 are scrapped. The bays stay unlocked and empty.
 5.  The active drone becomes Bay 1.
+6.  The Part Stash is emptied (decided 2026-12-10).
+7.  **Wipe salvage (decided 2026-12-10):** before step 4 destroys them, every drone in the hangar offers the non-starter parts it carries (one entry per distinct part, any slot). The player picks **at most one part per drone and at most `WIPE_SALVAGE_MAX_PARTS = 3` parts in total**; each picked part goes into the empty stash as one copy. The offers are stored (`pendingSalvage`, persisted) until the player claims or skips, so closing the app cannot lose the choice. Drones with only starter parts offer nothing. Why the cap: one part per drone on a five-drone squad keeps most of a Tier III build (Section 6.8.7 point 7). Blueprints, unlocked bays, Polymer, and Zenith Data are untouched.
 
 #### 6.7.4 In-Run Drone Fabrication (Escalating Squad Curve)
 An unlocked, empty Bay `n` (`2 <= n <= unlockedBayCount`) is filled by fabricating a fresh Starter Kit drone. Cost is paid in run-bound currency on a steep curve so a 5-drone squad is a peak-run milestone:
@@ -453,6 +460,7 @@ An unlocked, empty Bay `n` (`2 <= n <= unlockedBayCount`) is filled by fabricati
 | Bay 5 | 2000 | 1000 |
 
 *   `fabricationScrap(n) = fabricationCredits(n) / 2`.
+*   **Polymer rebuild cost (decided 2026-12-10):** every drone fabrication in Bay 2-5 also costs permanent `Polymer`, `25%` of that bay's research Polymer price (Section 6.5), rounded: Bay 2 `25`, Bay 3 `55`, Bay 4 `105`, Bay 5 `188`. It applies to every fabrication of those bays, so rebuilding after a destroyed drone or a wipe costs Polymer, which slows research. The rule does not separate a first build from a rebuild (the game does not track which bay was ever built); owner can ask for that later. Bay 1 stays free (zero-softlock rule). Why Polymer: it is the one currency a wipe does not erase, so losing a drone costs lasting progress as well as the run's Credits. At `60` Polymer per Tier III win (Section 6.8.2) Bay 5 is about three wins of Polymer.
 *   Fabrication fails without partial charge when the bay is locked, already filled, or the player cannot pay both costs.
 *   A fabricated drone restores the bay's saved Gambit routines if any exist; otherwise it gets the default routines.
 *   Zenith Data Fabricator discounts (up to 40%) arrive with Workshop NPC Meta-Upgrades and are not applied yet.
@@ -491,7 +499,7 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 *   **Destroyed drone:** at `hp <= 0` after a strike (win or loss) the squad survives, the drone and every equipped part is scrapped. Bay 1 refills at once with a free Starter Kit drone at full HP (Section 6.7.3 step 3, zero-softlock rule). Bays 2-5 stay empty and refill at the Section 6.7.4 fabrication cost. As in `wipeSquad` today, scrapping clears any MASTER/SLAVE link to the lost drone and moves `activeShurikenId` to Bay 1 if the lost drone was active.
 
 #### 6.8.4 Part Stash and per-drone fabrication
-*   A researched blueprint grants only the right to fabricate. Each fabricated copy is a **part instance** in the run-bound Part Stash. Equipping moves a copy from the stash onto a drone, unequipping moves it back. A wipe empties the stash and every drone's parts.
+*   A researched blueprint grants only the right to fabricate. Each fabricated copy is a **part instance** in the run-bound Part Stash. Equipping moves a copy from the stash onto a drone, unequipping moves it back. A wipe empties the stash and every drone's parts, except the salvage of Section 6.7.3 step 7.
 *   Starter-kit parts need no blueprint, cost nothing, and have an unlimited copy count (zero-softlock rule, Section 2.I).
 *   `fabricationCredits(part) = FABRICATION_CREDITS_PER_ZD * blueprintZenithData`, `fabricationScrap(part) = FABRICATION_SCRAP_PER_ZD * blueprintZenithData`, with `FABRICATION_CREDITS_PER_ZD = 4` and `FABRICATION_SCRAP_PER_ZD = 2`. Pricing off the blueprint's Zenith Data keeps every part ranked the way research already ranks it, with no second price table to maintain.
 *   Examples: Carbon-Composite (`12` ZD) `48 CR / 24 Scrap`; Hammer Profile (`15`) `60 / 30`; Durasteel (`36`) `144 / 72`; Energy Blade (`90`) `360 / 180`; Neutronium-Cast (`100`) `400 / 200`; Antimatter Reactor (`110`) `440 / 220`. The Tier III reference build (Energy Blade, Cortex CPU, Voltiac Cell, Antimatter Reactor, EM Scanner, Durasteel) costs about `1,310 CR / 656 Scrap`, which is four Tier III wins of Credits.
@@ -522,7 +530,8 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 4.  **Hours are unmeasured.** The target is in strikes. Real Workshop time per strike decides how many hours that is.
 5.  **Tier I and II farming is unbounded until the Threat Bar ships.** A Tier III-capable build farming Tier II won `100/100` with about `17` Scrap of hull lost against `100` Scrap of loot, and finishes research in about `170-180` strikes. Fixed loot cannot stop that; only the Threat Bar's sliding window does, so the two items should land close together.
 6.  **Tier I plan is deferred to the Threat Bar PR (decided 2026-12-10; see Section 6.8.5).** This section keeps the one-hostile plan as its measured baseline. Delete the `successfulRuns >= 1` Scythe, or keep the second hostile for everyone? Keeping it lowers the starter's Tier I win to `87%` with `13%` any-death, which with scrapping means a solo wipe in about one Tier I strike in eight.
-7.  **Sim reference builds shift.** Reference builds (`scripts/sim/reference-builds.json`) are stat sets, not priced builds. After this lands, price them in Credits and re-pick the Tier II and III references as builds a player can afford at that point in a run.
+7.  **Wipe salvage and rebuild cost (decided 2026-12-10).** Salvage is capped at `3` parts because a five-drone squad's best parts are most of a Tier III build. The Polymer rebuild price is a guess from Polymer income, not measured in play: the owner found same-tier loot and one-spare saves too soft in testing, so retune with real sessions.
+8.  **Sim reference builds shift.** Reference builds (`scripts/sim/reference-builds.json`) are stat sets, not priced builds. After this lands, price them in Credits and re-pick the Tier II and III references as builds a player can afford at that point in a run.
 
 7\. Movement & Physics Logic (The Base AI & Gambit Overrides)
 -------------------------------------------------------------
