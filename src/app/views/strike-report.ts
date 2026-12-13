@@ -174,7 +174,7 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
                 <p>
                   Lost <span class="sx-readout text-white">{{ result.creditsLost }}</span> Credits,
                   <span class="sx-readout text-white">{{ result.scrapLost }}</span> Scrap, all fitted parts,
-                  and the drones in Bays 2 to 5.
+                  and the drones in Bays 2 to 5. The bays themselves stay unlocked.
                 </p>
                 <p class="text-rose-200/90">
                   Kept: Zenith Data, Polymer, unlocked bays, blueprints, Gambits, and the parts you salvage below.
