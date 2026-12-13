@@ -39,3 +39,6 @@ Every balance number in `docs/core_mechanics.md`, `README.md`, a PR, or a reply 
 *   **Scope**: Only tiers the contract board offers (I-III) can be measured. Tier IV numbers need a board rule for Tier IV first.
 *   **Where it runs**: The simulator is a vitest spec (`src/app/sim/battle.sim.spec.ts`) because `CombatEngineService` needs an Angular injection context. The `sim` target in `angular.json` runs only `*.sim.spec.ts`, and the `test` target excludes them, so `npm run check` never runs a sim.
 
+
+## 4. Third-Party Agent Skills
+Vendored skills live in `.agents/skills/` (symlinked from `.claude/skills/`). Provenance, pinned commits, what was excluded and why: `.agents/skills/THIRD_PARTY.md`. Project rules and `docs/core_mechanics.md` override any vendored skill. `verify` and `interrogate` stay the mandatory PR gates; vendored skills are optional aids. Update a vendored skill only by re-vendoring from its pinned source and re-reading the diff.
