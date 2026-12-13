@@ -82,7 +82,7 @@ describe('PlayerStore two-tier economy', () => {
   });
 
   /** WHY: a damaged persisted counter must not break the board with NaN or a negative tier. */
-  it.each(['abc', '-4', ''])('should treat a damaged threat value %j as zero', (raw) => {
+  it.each(['abc', '-4', '', '12abc', '1e3', '3.9', ' 7 ', '1e+22', '9007199254740993'])('should treat a damaged threat value %j as zero', (raw) => {
     vi.stubGlobal('localStorage', createMemoryStorage({ [SAVE_KEYS.schemaVersion]: SAVE_SCHEMA_VERSION, [SAVE_KEYS.threatLevel]: raw }));
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [PlayerStore] });

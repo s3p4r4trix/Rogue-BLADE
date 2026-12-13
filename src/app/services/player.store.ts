@@ -67,8 +67,10 @@ function loadStats(): PlayerStats {
  */
 function loadThreatLevel(): number {
   ensureSaveSchemaVersion();
-  const parsed = Number.parseInt(safeGetItem(SAVE_KEYS.threatLevel) ?? '', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  const raw = safeGetItem(SAVE_KEYS.threatLevel) ?? '';
+  // Strict digits only: a lenient parse turned '12abc' into 12 and the persisted '1e+22' into 1.
+  const parsed = /^\d+$/.test(raw) ? Number(raw) : 0;
+  return Number.isSafeInteger(parsed) ? parsed : 0;
 }
 
 export interface PlayerState {
