@@ -147,8 +147,11 @@ export class StrikeRewardService {
       creditsLost = this.playerStore.resources().credits;
       scrapLost = this.playerStore.resources().scrap;
       this.playerStore.wipeRunResources();
+      this.playerStore.resetThreat();
       this.workshopStore.wipeSquad();
     } else {
+      // Every settled strike that leaves a drone alive (win, loss, or retreat) adds one Threat Bar tick (Section 6.0).
+      this.playerStore.tickThreat();
       // Settled hull HP is stored raw; the destroyed ones are scrapped with their parts and Bay 1
       // refills with a free Starter Kit drone (Section 6.8.3).
       for (const survivor of survivorHulls) {

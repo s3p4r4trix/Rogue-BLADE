@@ -13,7 +13,7 @@ import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WaveManagerService } from '../services/wave-manager.service';
 import { generateArenaLayout } from '../utils/arena-layout.utils';
 import {
-  CONTRACT_BOARD_TIERS,
+  MISSION_TIERS,
   RESISTANCE_PROFILES,
   contractDurationSeconds,
   contractEnemyTypeId
@@ -56,7 +56,6 @@ interface SimConfig {
   /** Board slots to fight: 0 = Tier I, 1 = Tier II, 2 = Tier III. */
   boardSlots: number[];
   runs: number;
-  successfulRuns: number;
   /** Seconds past the contract length before a fight counts as unsettled. */
   settleCapSeconds: number;
   tickSeconds: number;
@@ -184,8 +183,8 @@ function applyWhatIf(whatIf: SimWhatIf | undefined, waves: WaveManagerService): 
   }
   if (whatIf.wavePlans) {
     const originalBuildWavePlan = waves.buildWavePlan.bind(waves);
-    waves.buildWavePlan = (mission, successfulRuns) =>
-      whatIf.wavePlans?.[mission.difficulty]?.[mission.enemyTypeId] ?? originalBuildWavePlan(mission, successfulRuns);
+    waves.buildWavePlan = (mission) =>
+      whatIf.wavePlans?.[mission.difficulty]?.[mission.enemyTypeId] ?? originalBuildWavePlan(mission);
   }
 }
 
@@ -221,13 +220,13 @@ describe('battle simulator', () => {
 
     for (const build of config.builds) {
       for (const boardSlot of config.boardSlots) {
-        const difficulty = CONTRACT_BOARD_TIERS[boardSlot];
-        const durationSeconds = contractDurationSeconds(boardSlot, config.successfulRuns);
+        const difficulty = MISSION_TIERS[boardSlot];
+        const durationSeconds = contractDurationSeconds(difficulty);
         const runs: unknown[] = [];
         for (let run = 0; run < config.runs; run++) {
           // Stratified draw: run r fights profile r mod 4, so every cell has the board's exact enemy mix.
           const profile = RESISTANCE_PROFILES[run % RESISTANCE_PROFILES.length];
-          const enemyTypeId = contractEnemyTypeId(boardSlot, profile.type);
+          const enemyTypeId = contractEnemyTypeId(difficulty, profile.type);
           const seedIndex = run + (config.seedOffset ?? 0);
           const arenaSeed = 1000 + seedIndex * 7919;
           // Same seed per run index across builds: loadouts face the same crit/evasion/jitter stream (common random numbers).
@@ -248,7 +247,7 @@ describe('battle simulator', () => {
           const players = squad.map((drone, index) =>
             stats.createPlayerCombatEntity(drone, buildRoutines(build.drones[index]), { x: startX + index * 120, y: 720 }, squad)
           );
-          engine.initializeEncounter(players, mission, config.successfulRuns, generateArenaLayout(arenaSeed).obstacles, undefined, combatSeed);
+          engine.initializeEncounter(players, mission, generateArenaLayout(arenaSeed).obstacles, undefined, combatSeed);
 
           let elapsed = 0;
           const timeLimit = durationSeconds + config.settleCapSeconds;

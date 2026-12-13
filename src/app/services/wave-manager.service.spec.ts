@@ -36,35 +36,34 @@ describe('WaveManagerService', () => {
   });
 
   /**
-   * WHY: Tier I starts with 1 hostile on run 0 and adds a SCYTHE_DRONE escort from run 1+;
+   * WHY: Tier I always has 1 hostile (the veteran SCYTHE_DRONE escort is deleted, core_mechanics.md Sec 6.0);
    * Tiers II–IV build mixed multi-wave Zenith compositions matching core_mechanics.md Sec 6.4.
    */
   it('should build tiered wave compositions across Tiers I–IV', () => {
     const tier1 = createMission({ difficulty: 'Tier I (Low)', enemyTypeId: 'GUARDIAN_UNIT' });
-    expect(service.buildWavePlan(tier1, 0)).toEqual([['GUARDIAN_UNIT']]);
-    expect(service.buildWavePlan(tier1, 1)).toEqual([['GUARDIAN_UNIT', 'SCYTHE_DRONE']]);
+    expect(service.buildWavePlan(tier1)).toEqual([['GUARDIAN_UNIT']]);
 
     const tier2Guardian = createMission({ difficulty: 'Tier II (Moderate)', enemyTypeId: 'GUARDIAN_UNIT' });
-    expect(service.buildWavePlan(tier2Guardian, 2)).toEqual([
+    expect(service.buildWavePlan(tier2Guardian)).toEqual([
       ['GUARDIAN_UNIT', 'SCYTHE_DRONE'],
       ['GUARDIAN_UNIT', 'EMP_WARDEN']
     ]);
 
     const tier2Scythe = createMission({ difficulty: 'Tier II (Moderate)', enemyTypeId: 'SCYTHE_DRONE' });
-    expect(service.buildWavePlan(tier2Scythe, 2)).toEqual([
+    expect(service.buildWavePlan(tier2Scythe)).toEqual([
       ['SCYTHE_DRONE', 'SCYTHE_DRONE'],
       ['SCYTHE_DRONE', 'GUARDIAN_UNIT']
     ]);
 
     const tier3 = createMission({ difficulty: 'Tier III (High)', enemyTypeId: 'SCYTHE_DRONE' });
-    expect(service.buildWavePlan(tier3, 3)).toEqual([
+    expect(service.buildWavePlan(tier3)).toEqual([
       ['SCYTHE_DRONE', 'SCYTHE_DRONE'],
       ['SCYTHE_DRONE', 'GUARDIAN_UNIT', 'SCYTHE_DRONE'],
       ['SCYTHE_DRONE', 'PHALANX_TANK', 'EMP_WARDEN']
     ]);
 
     const tier4 = createMission({ difficulty: 'Tier IV (Extreme)', enemyTypeId: 'EMP_WARDEN' });
-    expect(service.buildWavePlan(tier4, 5)).toEqual([
+    expect(service.buildWavePlan(tier4)).toEqual([
       ['EMP_WARDEN', 'GUARDIAN_UNIT', 'SCYTHE_DRONE'],
       ['EMP_WARDEN', 'PHALANX_TANK', 'EMP_WARDEN'],
       ['PHALANX_TANK', 'EMP_WARDEN', 'EMP_WARDEN']
@@ -75,9 +74,9 @@ describe('WaveManagerService', () => {
    * WHY: spawnWaveEntities must place hostiles along far-edge y=90 slots, disambiguate
    * duplicate templates with #1/#2 suffixes, and scale HP/shields by tier and runScale.
    */
-  it('should spawn far-edge slots, number duplicate templates, and apply tier/run scaling', () => {
+  it('should spawn far-edge slots, number duplicate templates, and apply tier scaling', () => {
     const tier2 = createMission({ difficulty: 'Tier II (Moderate)', enemyTypeId: 'SCYTHE_DRONE' });
-    const twoDupes = service.spawnWaveEntities(tier2, 5, ['SCYTHE_DRONE', 'SCYTHE_DRONE']);
+    const twoDupes = service.spawnWaveEntities(tier2, ['SCYTHE_DRONE', 'SCYTHE_DRONE']);
 
     expect(twoDupes).toHaveLength(2);
     expect(twoDupes[0].position).toEqual({ x: 310, y: 90 });
@@ -85,13 +84,12 @@ describe('WaveManagerService', () => {
     expect(twoDupes[0].name).toMatch(/#1$/);
     expect(twoDupes[1].name).toMatch(/#2$/);
 
-    // Tier II hpMult=1.4, runScale = min(1.5, 1.0 + 5*0.02) = 1.1
+    // Tier II hpMult=1.4, and no run scaling (core_mechanics.md Section 6.0)
     const baseHp = ENEMY_TEMPLATES['SCYTHE_DRONE'].stats.maxHp;
-    expect(twoDupes[0].stats.maxHp).toBe(Math.floor(baseHp * 1.4 * 1.1));
+    expect(twoDupes[0].stats.maxHp).toBe(Math.floor(baseHp * 1.4));
 
     const threeMixed = service.spawnWaveEntities(
       createMission({ difficulty: 'Tier III (High)' }),
-      0,
       ['SCYTHE_DRONE', 'PHALANX_TANK', 'EMP_WARDEN']
     );
     expect(threeMixed.map((e) => e.position.y)).toEqual([90, 90, 90]);

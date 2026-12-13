@@ -103,7 +103,7 @@ describe('Destructible Cover (Section 8.16.10) engine integration', () => {
 
   /** Parks the drone far away and starts an encounter with no hostiles. */
   const startRange = (obstacles: AABB[], drone = createDrone({ x: 400, y: 740 }, { x: 0, y: 0 }, { maxSpeed: 0 })): void => {
-    engine.initializeEncounter([drone], mission, 0, obstacles, [[]]);
+    engine.initializeEncounter([drone], mission, obstacles, [[]]);
   };
 
   beforeEach(() => {

@@ -55,7 +55,6 @@ export class CombatEngineService {
   private readonly waveManager = inject(WaveManagerService);
 
   private activeMission: MissionContract | null = null;
-  private activeSuccessfulRuns = 0;
   private wavePlan: string[][] = [];
   private lastOverdriveStep = 0;
 
@@ -65,7 +64,6 @@ export class CombatEngineService {
   public initializeEncounter(
     playerEntities: CombatEntity[],
     mission: MissionContract,
-    successfulRuns: number,
     obstacles: AABB[],
     customWavePlan?: string[][],
     combatSeed?: number
@@ -78,13 +76,11 @@ export class CombatEngineService {
     this.store.setObstacles(obstacles);
 
     this.activeMission = mission;
-    this.activeSuccessfulRuns = successfulRuns;
-    this.wavePlan = customWavePlan ?? this.waveManager.buildWavePlan(mission, successfulRuns);
+    this.wavePlan = customWavePlan ?? this.waveManager.buildWavePlan(mission);
 
     const firstWaveTemplates = this.wavePlan[0] ?? [mission.enemyTypeId];
     const wave1Enemies = this.waveManager.spawnWaveEntities(
       mission,
-      successfulRuns,
       firstWaveTemplates
     );
 
@@ -464,7 +460,6 @@ export class CombatEngineService {
           this.activeMission && nextTemplates.length > 0
             ? this.waveManager.spawnWaveEntities(
                 this.activeMission,
-                this.activeSuccessfulRuns,
                 nextTemplates
               )
             : [];

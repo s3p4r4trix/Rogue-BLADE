@@ -407,7 +407,7 @@ describe('CombatArenaComponent (Hit-Stop, Pause & Glancing Blow Lifecycle)', () 
     fixture.detectChanges();
 
     expect(initializeSpy).toHaveBeenCalledTimes(1);
-    expect(initializeSpy.mock.calls[0][3]).toEqual(expectedLayout.obstacles);
+    expect(initializeSpy.mock.calls[0][2]).toEqual(expectedLayout.obstacles);
     const label = fixture.nativeElement.querySelector('[data-testid="arena-layout-label"]') as HTMLElement;
     expect(label.textContent?.trim()).toBe(
       `· ${ARENA_TEMPLATE_LABELS[expectedLayout.templateId]} layout, ${ARENA_DENSITY_LABELS[expectedLayout.density]}`
@@ -420,7 +420,7 @@ describe('CombatArenaComponent (Hit-Stop, Pause & Glancing Blow Lifecycle)', () 
     fixture.detectChanges();
     const rerolledSeed = Math.floor(0.123456 * 2 ** 32) >>> 0;
     expect(initializeSpy).toHaveBeenCalledTimes(2);
-    expect(initializeSpy.mock.calls[1][3]).toEqual(generateArenaLayout(rerolledSeed).obstacles);
+    expect(initializeSpy.mock.calls[1][2]).toEqual(generateArenaLayout(rerolledSeed).obstacles);
     expect(rerollButton.title).toBe(`Dev only. Seed ${rerolledSeed}`);
   });
 });

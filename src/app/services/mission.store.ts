@@ -3,7 +3,7 @@ import { signalStore, withState, withMethods, patchState, withHooks } from '@ngr
 import { MissionContract, MissionDifficulty } from '../models/mission-model';
 import { PlayerStore } from './player.store';
 import { WaveManagerService } from './wave-manager.service';
-import { CONTRACT_BOARD_TIERS, RESISTANCE_PROFILES, contractDurationSeconds, contractEnemyTypeId } from '../utils/contract-generation.utils';
+import { CONTRACT_BOARD_SLOTS, RESISTANCE_PROFILES, contractBoardTiers, contractDurationSeconds, contractEnemyTypeId } from '../utils/contract-generation.utils';
 
 /** ─── Mission Data Constants ─────────────────────────────────────────────── */
 
@@ -57,21 +57,17 @@ export const MissionStore = signalStore(
     /**
      * Internal: Generates a single mission contract for a board slot. Loot is fixed per tier (core_mechanics.md Section 6.8.2), so it is read from the tier at settlement, not stored on the contract.
      */
-    const generateSingleContract = (index: number): MissionContract => {
-      const playerStats = playerStore.stats();
-      const successfulRuns = playerStats.successfulRuns;
-
+    const generateSingleContract = (index: number, difficulty: MissionDifficulty): MissionContract => {
       const targetName = TARGETS[Math.floor(Math.random() * TARGETS.length)];
       const description = DESCRIPTIONS[Math.floor(Math.random() * DESCRIPTIONS.length)];
 
       // Logic: Pick a random resistance profile for variety.
       const resistanceProfile = RESISTANCE_PROFILES[Math.floor(Math.random() * RESISTANCE_PROFILES.length)];
 
-      const difficulty: MissionDifficulty = CONTRACT_BOARD_TIERS[index];
-      const durationSeconds = contractDurationSeconds(index, successfulRuns);
+      const durationSeconds = contractDurationSeconds(difficulty);
 
       // Logic: Enemy mapping is shared with the headless battle simulator.
-      const enemyTypeId = contractEnemyTypeId(index, resistanceProfile.type);
+      const enemyTypeId = contractEnemyTypeId(difficulty, resistanceProfile.type);
 
       return {
         id: `mission-${Date.now()}-${index}`,
@@ -101,16 +97,19 @@ export const MissionStore = signalStore(
       },
 
       /**
-       * Refreshes the available contract list with new randomized missions.
+       * Refreshes the available contract list with new randomized missions for the current Threat Bar window.
        */
       refreshContracts(): void {
         const newContracts: MissionContract[] = [];
         const usedTargets = new Set<string>();
 
-        for (let i = 0; i < 3; i++) {
+        // The Threat Bar window decides each slot's tier (core_mechanics.md Section 6.0).
+        const boardTiers = contractBoardTiers(playerStore.threatLevel());
+
+        for (let i = 0; i < CONTRACT_BOARD_SLOTS; i++) {
           let contract: MissionContract;
           do {
-            contract = generateSingleContract(i);
+            contract = generateSingleContract(i, boardTiers[i]);
           } while (usedTargets.has(contract.targetName));
 
           usedTargets.add(contract.targetName);

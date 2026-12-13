@@ -32,12 +32,12 @@ export class WaveManagerService {
   /**
    * Builds the ordered list of enemy template IDs for each sequential wave.
    */
-  public buildWavePlan(mission: MissionContract, successfulRuns: number): string[][] {
+  public buildWavePlan(mission: MissionContract): string[][] {
     const primary = mission.enemyTypeId || 'GUARDIAN_UNIT';
 
     switch (mission.difficulty) {
       case 'Tier I (Low)':
-        return successfulRuns >= 1 ? [[primary, 'SCYTHE_DRONE']] : [[primary]];
+        return [[primary]];
 
       case 'Tier II (Moderate)':
         return [
@@ -69,7 +69,6 @@ export class WaveManagerService {
    */
   public spawnWaveEntities(
     mission: MissionContract,
-    successfulRuns: number,
     templateIds: string[]
   ): CombatEntity[] {
     const positions = this.getSpawnPositions(templateIds.length);
@@ -82,7 +81,6 @@ export class WaveManagerService {
     return templateIds.map((templateId, index) => {
       const entity = this.statsService.createEnemyCombatEntity(
         mission,
-        successfulRuns,
         positions[index],
         templateId
       );

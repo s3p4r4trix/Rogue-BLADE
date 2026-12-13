@@ -531,7 +531,7 @@ describe('CombatEngineService Integration', () => {
       enemyTypeId: 'SCYTHE_DRONE'
     };
 
-    service.initializeEncounter([veteran], mission, 0, []);
+    service.initializeEncounter([veteran], mission, []);
 
     const initialized: CombatEntity[] = mockStore.setEntities.mock.calls[0][0];
     const player = initialized.find((e) => e.id === 'p1')!;

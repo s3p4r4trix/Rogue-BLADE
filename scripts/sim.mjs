@@ -9,7 +9,7 @@
  *   npm run sim -- --seedOffset 1000             # fresh seeds (run index shifted) to confirm a tuned number
  *
  * The protocol is fixed so every balance claim in the docs is comparable:
- *   - Fresh run (successfulRuns = 0): no run scaling, which the Threat Bar change deletes.
+ *   - No run scaling: since the Threat Bar (core_mechanics.md Section 6.0) tier is the only difficulty knob.
  *   - Every fight runs to settlement (win, wipe, or Overdrive kill). A fight still open
  *     SETTLE_CAP_SECONDS past the contract length is reported as unsettled and counted as a loss.
  *   - At least MIN_RUNS runs per cell. A cell is one build at one board tier.
@@ -25,7 +25,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { wilsonInterval } from './sim/wilson.mjs';
 
 const MIN_RUNS = 100;
-const SUCCESSFUL_RUNS = 0;
 const SETTLE_CAP_SECONDS = 1800;
 const TICK_SECONDS = 1 / 30;
 const TIER_TO_BOARD_SLOT = { I: 0, II: 1, III: 2 };
@@ -130,7 +129,6 @@ const config = {
   seedOffset: options.seedOffset,
   boardSlots: options.boardSlots,
   runs: options.runs,
-  successfulRuns: SUCCESSFUL_RUNS,
   settleCapSeconds: SETTLE_CAP_SECONDS,
   tickSeconds: TICK_SECONDS
 };
@@ -146,7 +144,7 @@ if (cells.length !== expectedCells) {
 }
 if (options.out) writeFileSync(options.out, JSON.stringify({ protocol: config, cells }, null, 1));
 
-console.log(`\nProtocol: fresh run (successfulRuns = ${SUCCESSFUL_RUNS}), fights to settlement, ${config.runs} runs per cell, board enemy mix, Wilson 95%.`);
+console.log(`\nProtocol: fresh run (no run scaling), fights to settlement, ${config.runs} runs per cell, board enemy mix, Wilson 95%.`);
 if (config.overrides) console.log(`What-if overrides: ${JSON.stringify(config.overrides)}`);
 if (config.whatIf) console.log(`What-if levers: ${JSON.stringify(config.whatIf)}`);
 console.log('');
