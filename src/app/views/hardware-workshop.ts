@@ -14,13 +14,18 @@ import { DroneDiagnosticsPanel } from '../components/drone-diagnostics-panel';
 import { PartPickerOption, PartSlotPicker } from '../components/part-slot-picker';
 import { PageHeader } from '../components/page-header';
 import { DroneTurntableComponent } from '../components/drone-turntable';
+import { SalvagePicker } from '../components/salvage-picker';
 import { DroneRepairBar } from '../components/drone-repair-bar';
 import { SquadBayControls } from '../components/squad-bay-controls';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { FormDesign, Shuriken } from '../models/hardware-model';
+import { PartFabricationService } from '../services/part-fabrication.service';
+import { PlayerStore } from '../services/player.store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
 import { computeStatDeltas } from '../utils/part-swap-preview.utils';
+import { isStarterPart } from '../data/hardware-inventory.data';
+import { formatCostShort } from '../utils/economy.utils';
 
 /** Shuriken slots edited through the part pickers (chassis and AI module have their own controls). */
 type PartSlotKey = 'engine' | 'hull' | 'blade' | 'energyCell' | 'reactor' | 'processor' | 'sensor' | 'shield';
@@ -50,7 +55,7 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
 @Component({
   selector: 'app-hardware-workshop',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageHeader, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls, PartSlotPicker, DroneRepairBar],
+  imports: [CommonModule, RouterLink, PageHeader, DroneDiagnosticsPanel, DroneTurntableComponent, SquadBayControls, PartSlotPicker, DroneRepairBar, SalvagePicker],
   template: `
     <div class="substrata-room-stage sx-accent-cyan text-cyan-100 p-4 sm:p-6">
       <div class="substrata-room-backdrop"
@@ -63,6 +68,8 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
                          summary="Pick a drone, choose its chassis, and equip parts. Changes save automatically." />
 
         <app-squad-bay-controls />
+
+        <app-salvage-picker />
 
         <app-drone-repair-bar />
 
@@ -116,7 +123,7 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
                             [attr.data-testid]="'chassis-card-' + card.form.shape"
                             [attr.aria-checked]="card.isEquipped"
                             [attr.tabindex]="card.isEquipped ? 0 : -1"
-                            [disabled]="!card.isUnlocked"
+                            [disabled]="!card.isUnlocked || card.unavailable"
                             (click)="selectFormDesign(shuriken.id, card.form)"
                             (keydown)="onChassisKeydown($event, shuriken.id, $index)"
                             class="group sx-well sx-btn relative p-2.5 text-left flex flex-col justify-between gap-1.5 min-h-[96px] min-w-0 disabled:opacity-45 disabled:cursor-not-allowed"
@@ -129,7 +136,7 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
                         <span class="block text-sm font-semibold truncate">{{ card.form.name }}</span>
                         <span class="block text-xs"
                               [ngClass]="card.isEquipped ? 'text-emerald-300' : 'text-slate-400'">
-                          {{ card.isEquipped ? 'Equipped' : card.isUnlocked ? 'Available' : 'Locked' }}
+                          {{ card.isEquipped ? 'Equipped' : !card.isUnlocked ? 'Locked' : card.stashCount > 0 ? 'In stash ×' + card.stashCount : card.priceText ? 'Fabricate · ' + card.priceText : 'Available' }}
                         </span>
                       </div>
 
@@ -234,6 +241,8 @@ const PART_SLOTS: readonly PartSlotDefinition[] = [
 export class HardwareWorkshop {
   readonly workshopStore = inject(WorkshopStore);
   private readonly statsService = inject(ShurikenStatsService);
+  private readonly partFabrication = inject(PartFabricationService);
+  private readonly playerStore = inject(PlayerStore);
 
   readonly inventory = HARDWARE_INVENTORY;
   readonly activeShuriken = this.workshopStore.activeShuriken;
@@ -275,12 +284,36 @@ export class HardwareWorkshop {
   readonly chassisCards = computed(() => {
     const unlockedIds = this.workshopStore.unlockedComponentIds();
     const equippedId = this.activeShuriken()?.formDesign?.id;
-    return this.inventory.formDesigns.map((form) => ({
-      form,
-      isUnlocked: unlockedIds.includes(form.id) || form.id === equippedId,
-      isEquipped: form.id === equippedId
-    }));
+    this.playerStore.resources();
+    return this.inventory.formDesigns.map((form) => {
+      const availability = this.partAvailability(form.id);
+      const isEquipped = form.id === equippedId;
+      return {
+        form,
+        isUnlocked: unlockedIds.includes(form.id) || isEquipped,
+        isEquipped,
+        stashCount: availability.stashCount,
+        priceText: availability.priceText,
+        unavailable: !isEquipped && availability.unavailable
+      };
+    });
   });
+
+  /**
+   * Stash copies, price, and whether a part can be taken at all right now (Section 6.8.4). Reads the
+   * stash and balance signals, so any computed that calls it recomputes when either changes.
+   */
+  private partAvailability(componentId: string): { stashCount: number; priceText: string | null; unavailable: boolean } {
+    if (isStarterPart(componentId)) return { stashCount: 0, priceText: null, unavailable: false };
+    const stashCount = this.workshopStore.partStash()[componentId] ?? 0;
+    if (stashCount > 0) return { stashCount, priceText: null, unavailable: false };
+    const cost = this.partFabrication.getCost(componentId);
+    return {
+      stashCount: 0,
+      priceText: cost ? formatCostShort(cost) : null,
+      unavailable: !this.partFabrication.canFabricate(componentId)
+    };
+  }
 
   /**
    * Active bay ID as its own computed. WHY: computed signals notify only when the value changes,
@@ -317,10 +350,15 @@ export class HardwareWorkshop {
             const candidateBuild = { ...shuriken, [slot.key]: candidate } as Shuriken;
             const candidateFleet = fleet.map((drone) => (drone.id === shuriken.id ? candidateBuild : drone));
             const candidateStats = this.statsService.calculateStats(candidateBuild, { fleet: candidateFleet });
+            const isEquippedOption = (candidate?.id ?? null) === (equipped?.id ?? null);
+            const availability = candidate ? this.partAvailability(candidate.id) : null;
             return {
               id: candidate?.id ?? '',
               name: candidate?.name ?? 'None',
-              isEquipped: (candidate?.id ?? null) === (equipped?.id ?? null),
+              isEquipped: isEquippedOption,
+              stashCount: availability?.stashCount,
+              priceText: availability?.priceText,
+              unavailable: !isEquippedOption && !!availability?.unavailable,
               deltas: computeStatDeltas(equippedStats, candidateStats),
               breaksBuild: equippedStats.isDeployable && !candidateStats.isDeployable,
             };
@@ -352,21 +390,21 @@ export class HardwareWorkshop {
       ? null
       : (this.inventory[definition.inventoryKey] as { id: string }[]).find((item) => item.id === componentId);
     if (component !== undefined && (component !== null || definition.allowsNone)) {
-      this.workshopStore.equipComponent(shurikenId, slot, component as Shuriken[PartSlotKey]);
+      this.partFabrication.equipOrFabricate(shurikenId, slot, component as Shuriken[PartSlotKey]);
     }
     this.openSlot.set(null);
   }
 
   /** Equips a canonical Chassis Form Design from the visual 5-chassis card strip. */
   selectFormDesign(shurikenId: string, form: FormDesign): void {
-    this.workshopStore.equipComponent(shurikenId, 'formDesign', form);
+    this.partFabrication.equipOrFabricate(shurikenId, 'formDesign', form);
   }
 
   /** Supports WAI-ARIA arrow/Home/End navigation across unlocked chassis radio cards. */
   onChassisKeydown(event: KeyboardEvent, shurikenId: string, currentIndex: number): void {
     const cards = this.chassisCards();
     const unlockedIndices = cards
-      .map((card, index) => (card.isUnlocked ? index : -1))
+      .map((card, index) => (card.isUnlocked && !card.unavailable ? index : -1))
       .filter((index) => index >= 0);
     if (unlockedIndices.length === 0) return;
 

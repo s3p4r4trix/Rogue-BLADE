@@ -184,3 +184,13 @@ export interface Shuriken {
    */
   hp?: number;
 }
+
+/**
+ * One drone's salvage offer after a squad wipe (core_mechanics.md Section 6.7.3 step 7): the
+ * non-starter parts it carried. The player may keep at most one of them.
+ */
+export interface SalvageOffer {
+  readonly droneId: string;
+  readonly droneName: string;
+  readonly parts: readonly { readonly id: string; readonly name: string }[];
+}

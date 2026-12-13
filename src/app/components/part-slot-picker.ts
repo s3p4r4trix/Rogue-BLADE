@@ -12,6 +12,12 @@ export interface PartPickerOption {
   readonly deltas: readonly StatDelta[];
   /** True when equipping this part would leave the drone unable to deploy (missing part, over the mass cap). */
   readonly breaksBuild: boolean;
+  /** Copies waiting in the Part Stash (core_mechanics.md Section 6.8.4); starter parts are unlimited and show none. */
+  readonly stashCount?: number;
+  /** Fabrication price shown when no copy is held, e.g. `48 CR / 24 Scrap`; null for starter parts and held copies. */
+  readonly priceText?: string | null;
+  /** True when no copy is held and the player cannot pay for one, so choosing it would do nothing. */
+  readonly unavailable?: boolean;
 }
 
 /**
@@ -56,16 +62,22 @@ export interface PartPickerOption {
             <button type="button"
                     role="radio"
                     [attr.aria-checked]="option.isEquipped"
+                    [disabled]="!!option.unavailable"
                     [attr.tabindex]="option.isEquipped || (!hasEquipped() && $first) ? 0 : -1"
                     [attr.data-testid]="'part-option-' + slotId() + '-' + (option.id || 'none')"
                     data-ui-cue="equip"
                     (click)="chosen.emit(option.id)"
-                    class="w-full min-h-[44px] px-3 py-2 text-left flex flex-col gap-1.5 hover:bg-cyan-950/40 focus-visible:bg-cyan-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300"
+                    class="w-full min-h-[44px] px-3 py-2 text-left flex flex-col gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-cyan-950/40 focus-visible:bg-cyan-950/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300"
                     [ngClass]="{ 'bg-cyan-950/50': option.isEquipped }">
               <span class="flex items-center justify-between gap-2">
                 <span class="text-sm font-semibold text-white">{{ option.name }}</span>
                 @if (option.isEquipped) {
                   <span class="sx-chip text-xs" [ngClass]="equippedBadgeClasses">Equipped</span>
+                } @else if ((option.stashCount ?? 0) > 0) {
+                  <span class="sx-chip text-xs border-cyan-500/60 text-cyan-200" [attr.data-testid]="'part-stash-' + (option.id || 'none')">In stash ×{{ option.stashCount }}</span>
+                } @else if (option.priceText) {
+                  <span class="sx-chip text-xs" [ngClass]="option.unavailable ? 'border-rose-500/60 text-rose-300' : 'border-amber-500/60 text-amber-200'"
+                        [attr.data-testid]="'part-price-' + option.id">Fabricate · {{ option.priceText }}</span>
                 }
               </span>
               @if (!option.isEquipped) {

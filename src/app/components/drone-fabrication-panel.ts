@@ -17,7 +17,7 @@ import { RESOURCE_KEYS, RESOURCE_LABELS } from '../utils/economy.utils';
         <div class="sx-divider">
           <h2 class="sx-title text-sm sm:text-base text-amber-300">Fabricate drones</h2>
           <p class="mt-1 text-sm text-slate-400">
-            Each empty bay takes a fresh Starter Kit drone. Paid in Credits and Scrap, which a squad wipe erases.
+            Each empty bay takes a fresh Starter Kit drone. Paid in Credits and Scrap (a squad wipe erases them) plus permanent Polymer.
           </p>
         </div>
         @for (offer of offers(); track offer.bayNumber) {

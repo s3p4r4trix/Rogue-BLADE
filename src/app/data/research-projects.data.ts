@@ -254,7 +254,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-bay-2',
     name: 'Drone Bay 2',
-    description: 'Permanently unlocks a second bay. Fabricate its drone each run with Credits and Scrap.',
+    description: 'Permanently unlocks a second bay. Fabricate its drone each run with Credits, Scrap, and some Polymer.',
     category: 'SQUAD',
     cost: { polymer: 100, zenithData: 25 },
     timeToCompleteSeconds: 8,
@@ -264,7 +264,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-bay-3',
     name: 'Drone Bay 3',
-    description: 'Permanently unlocks a third bay. Fabricate its drone each run with Credits and Scrap.',
+    description: 'Permanently unlocks a third bay. Fabricate its drone each run with Credits, Scrap, and some Polymer.',
     category: 'SQUAD',
     cost: { polymer: 220, zenithData: 60 },
     timeToCompleteSeconds: 12,
@@ -274,7 +274,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
   {
     id: 'res-bay-4',
     name: 'Drone Bay 4',
-    description: 'Permanently unlocks a fourth bay. Fabricate its drone each run with Credits and Scrap.',
+    description: 'Permanently unlocks a fourth bay. Fabricate its drone each run with Credits, Scrap, and some Polymer.',
     category: 'SQUAD',
     cost: { polymer: 420, zenithData: 110 },
     timeToCompleteSeconds: 15,

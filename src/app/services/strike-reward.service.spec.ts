@@ -28,6 +28,8 @@ describe('StrikeRewardService', () => {
   };
 
   beforeEach(() => {
+    // Pin the payout roll to the table value (factor 1.0); variance has its own tests.
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
     mockPlayerStore = {
       autoScrapTier: vi.fn(() => 0),
       addResources: vi.fn(),
@@ -364,7 +366,7 @@ describe('StrikeRewardService', () => {
   });
 
   /**
-   * WHY: core_mechanics.md 6.8.2. Loot is a fixed table keyed by tier only, so a contract's
+   * WHY: core_mechanics.md 6.8.2. Loot is a table keyed by tier only (random pinned to the mean here), so a contract's
    * history or the squad's gear can never inflate a payout again.
    */
   it.each([
@@ -378,6 +380,23 @@ describe('StrikeRewardService', () => {
     expect(settlement.creditsEarned).toBe(loot.credits);
     expect(settlement.scrapEarned).toBe(loot.scrap);
     expect(settlement.polymerEarned).toBe(loot.polymer);
+  });
+
+  /** WHY: 6.8.2 variance. Wins roll each currency in +/-20% of the table on their own, defeat salvage never rolls. */
+  it('should vary each currency independently within 20% and keep defeat salvage on the table mean', () => {
+    const rolls = [0, 1, 0.5]; // credits low, scrap high, polymer exact
+    vi.spyOn(Math, 'random').mockImplementation(() => rolls.shift() ?? 0.5);
+
+    const win = service.settleStrike(sampleMission, true, 20, [buildDrone('shuriken-01', 50)], 'Zenith');
+
+    expect(win.creditsEarned).toBe(48); // 60 * 0.8
+    expect(win.scrapEarned).toBe(48); // 40 * 1.2
+    expect(win.polymerEarned).toBe(12);
+
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const defeat = service.settleStrike(sampleMission, false, 20, [buildDrone('shuriken-01', 5)], 'Zenith');
+    expect(defeat.scrapEarned).toBe(15);
+    expect(defeat.creditsEarned).toBe(10);
   });
 
   /**

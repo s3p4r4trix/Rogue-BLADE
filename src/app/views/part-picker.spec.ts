@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DroneDiagnosticsPanel } from '../components/drone-diagnostics-panel';
 import { DroneTurntableComponent } from '../components/drone-turntable';
 import { SquadBayControls } from '../components/squad-bay-controls';
+import { PlayerStore } from '../services/player.store';
 import { WorkshopStore } from '../services/workshop.store';
 import { HardwareWorkshop } from './hardware-workshop';
 
@@ -28,6 +29,7 @@ describe('Workshop part picker', () => {
     workshop = TestBed.inject(WorkshopStore);
     workshop.resetWorkshop();
     workshop.unlockComponent('eng-screamer');
+    workshop.addPartToStash('eng-screamer');
     fixture = TestBed.createComponent(HardwareWorkshop);
     fixture.detectChanges();
     root = fixture.nativeElement as HTMLElement;
@@ -142,5 +144,40 @@ describe('Workshop part picker', () => {
     workshop.renameShuriken('shuriken-01', 'Viper_01');
     fixture.detectChanges();
     expect(slotToggle('engine').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  /**
+   * WHY: core_mechanics.md 6.8.4. A part with no stash copy shows its fabrication price, takes one
+   * tap to fabricate and equip, and charges the run-bound Credits and Scrap exactly once.
+   */
+  it('fabricates and equips a part with no stash copy, charging its price', () => {
+    const player = TestBed.inject(PlayerStore);
+    player.wipeRunResources();
+    workshop.unlockComponent('hull-carbon');
+    player.addResources({ credits: 100, scrap: 50 });
+    slotToggle('hull').click();
+    fixture.detectChanges();
+    const option = root.querySelector('[data-testid="part-option-hull-hull-carbon"]') as HTMLButtonElement;
+    expect(root.querySelector('[data-testid="part-price-hull-carbon"]')?.textContent).toContain('48 CR / 24 Scrap');
+    expect(option.disabled).toBe(false);
+
+    option.click();
+    fixture.detectChanges();
+
+    expect(workshop.activeShuriken().hull?.id).toBe('hull-carbon');
+    expect(player.resources().credits).toBe(52);
+    expect(player.resources().scrap).toBe(26);
+    // The replaced starter hull is unlimited, so nothing returns to the stash.
+    expect(workshop.partStash()).toEqual({ 'eng-screamer': 1 });
+  });
+
+  /** WHY: an option the player cannot pay for must be disabled, not silently do nothing. */
+  it('disables a part that is not in the stash and cannot be paid for', () => {
+    TestBed.inject(PlayerStore).wipeRunResources();
+    workshop.unlockComponent('hull-carbon');
+    slotToggle('hull').click();
+    fixture.detectChanges();
+    const option = root.querySelector('[data-testid="part-option-hull-hull-carbon"]') as HTMLButtonElement;
+    expect(option.disabled).toBe(true);
   });
 });

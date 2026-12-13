@@ -13,7 +13,7 @@ describe('DroneFabricationService', () => {
   let mockWorkshopStore: { emptyBayNumbers: ReturnType<typeof vi.fn>; fabricateDrone: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
-    balance = { credits: 700, scrap: 350, polymer: 0, zenithData: 0 };
+    balance = { credits: 700, scrap: 350, polymer: 100, zenithData: 0 };
     emptyBays = [2, 3];
     mockPlayerStore = {
       resources: vi.fn(() => balance),
@@ -39,8 +39,8 @@ describe('DroneFabricationService', () => {
    */
   it('should offer each empty bay at its curve price with a correct affordability flag', () => {
     expect(service.getOffers()).toEqual([
-      { bayNumber: 2, cost: { credits: 200, scrap: 100 }, affordable: true },
-      { bayNumber: 3, cost: { credits: 500, scrap: 250 }, affordable: true }
+      { bayNumber: 2, cost: { credits: 200, scrap: 100, polymer: 25 }, affordable: true },
+      { bayNumber: 3, cost: { credits: 500, scrap: 250, polymer: 55 }, affordable: true }
     ]);
     balance = { ...balance, credits: 499 };
     expect(service.getOffers().map((offer) => offer.affordable)).toEqual([true, false]);
@@ -52,7 +52,7 @@ describe('DroneFabricationService', () => {
   it('should build the drone and charge the exact Credits and Scrap price', () => {
     expect(service.fabricate(3)).toBe(true);
     expect(mockWorkshopStore.fabricateDrone).toHaveBeenCalledWith(3);
-    expect(mockPlayerStore.addResources).toHaveBeenCalledExactlyOnceWith({ credits: -500, scrap: -250 });
+    expect(mockPlayerStore.addResources).toHaveBeenCalledExactlyOnceWith({ credits: -500, scrap: -250, polymer: -55 });
   });
 
   /**
@@ -60,8 +60,9 @@ describe('DroneFabricationService', () => {
    * targeting a filled/locked bay, Bay 1, or a non-integer bay must neither build nor charge.
    */
   it.each([
-    ['short on Scrap', 2, { credits: 9999, scrap: 99, polymer: 0, zenithData: 0 }],
-    ['short on Credits', 2, { credits: 199, scrap: 9999, polymer: 0, zenithData: 0 }],
+    ['short on Scrap', 2, { credits: 9999, scrap: 99, polymer: 999, zenithData: 0 }],
+    ['short on Credits', 2, { credits: 199, scrap: 9999, polymer: 999, zenithData: 0 }],
+    ['short on Polymer', 2, { credits: 9999, scrap: 9999, polymer: 24, zenithData: 0 }],
     ['bay is filled or locked', 4, undefined],
     ['Bay 1 is never fabricated', 1, undefined],
     ['fractional bay', 2.5, undefined]

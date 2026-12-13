@@ -4,7 +4,10 @@ import { RouterLink } from '@angular/router';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { HARDWARE_INVENTORY } from '../data/hardware-inventory.data';
 import { CyberOption, Shuriken, SquadRole } from '../models/hardware-model';
+import { PartFabricationService } from '../services/part-fabrication.service';
+import { PlayerStore } from '../services/player.store';
 import { WorkshopStore } from '../services/workshop.store';
+import { formatCostShort } from '../utils/economy.utils';
 import { countLinkedSlaves, getBayNumber, getEligibleMasters } from '../utils/squad-link.utils';
 import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
 
@@ -103,7 +106,7 @@ interface BaySlotView {
                       [value]="active.semiAI?.id || ''"
                       (change)="onSemiAiChange(active.id, $event)">
                 @for (opt of semiAiOptions(); track opt.value) {
-                  <option [value]="opt.value" [selected]="opt.value === (active.semiAI?.id || '')">
+                  <option [value]="opt.value" [disabled]="!!opt.disabled" [selected]="opt.value === (active.semiAI?.id || '')">
                     {{ opt.label }}
                   </option>
                 }
@@ -155,6 +158,8 @@ interface BaySlotView {
 })
 export class SquadBayControls {
   private readonly workshopStore = inject(WorkshopStore);
+  private readonly partFabrication = inject(PartFabricationService);
+  private readonly playerStore = inject(PlayerStore);
 
   /** Show the AI module and squad role controls under the drone tabs. */
   readonly showSquadSetup = input(true);
@@ -199,12 +204,24 @@ export class SquadBayControls {
   readonly semiAiOptions = computed<CyberOption[]>(() => {
     const unlockedIds = this.workshopStore.unlockedComponentIds();
     const equippedId = this.activeShuriken()?.semiAI?.id;
+    const stash = this.workshopStore.partStash();
+    const resources = this.playerStore.resources();
     const unlockedSemiAIs = HARDWARE_INVENTORY.semiAIs
       .filter((ai) => unlockedIds.includes(ai.id) || ai.id === equippedId)
-      .map((ai) => ({
-        value: ai.id,
-        label: `${ai.name} (${ai.iffAccuracy}% command accuracy)`
-      }));
+      .map((ai) => {
+        // Section 6.8.4: a copy comes from the Part Stash, or is fabricated on the spot for its price.
+        const cost = this.partFabrication.getCost(ai.id);
+        const note = ai.id === equippedId ? '' : (stash[ai.id] ?? 0) > 0
+          ? ` · in stash ×${stash[ai.id]}`
+          : cost ? ` · fabricate ${formatCostShort(cost)}` : '';
+        const unaffordable = ai.id !== equippedId && (stash[ai.id] ?? 0) === 0 && !!cost
+          && ((cost.credits ?? 0) > resources.credits || (cost.scrap ?? 0) > resources.scrap);
+        return {
+          value: ai.id,
+          label: `${ai.name} (${ai.iffAccuracy}% command accuracy)${note}`,
+          disabled: unaffordable
+        };
+      });
     return [{ value: '', label: 'None (no AI)' }, ...unlockedSemiAIs];
   });
 
@@ -294,12 +311,12 @@ export class SquadBayControls {
   onSemiAiChange(shurikenId: string, event: Event): void {
     const componentId = (event.target as HTMLSelectElement).value;
     if (!componentId) {
-      this.workshopStore.equipComponent(shurikenId, 'semiAI', null);
+      this.workshopStore.equipPart(shurikenId, 'semiAI', null);
       return;
     }
     const semiAI = HARDWARE_INVENTORY.semiAIs.find((item) => item.id === componentId);
     if (semiAI) {
-      this.workshopStore.equipComponent(shurikenId, 'semiAI', semiAI);
+      this.partFabrication.equipOrFabricate(shurikenId, 'semiAI', semiAI);
     }
   }
 

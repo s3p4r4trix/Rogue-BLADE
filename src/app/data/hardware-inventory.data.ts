@@ -11,7 +11,8 @@ import {
   SemiAI,
   Sensor,
   ShieldGenerator,
-  Shuriken
+  Shuriken,
+  SalvageOffer
 } from '../models/hardware-model';
 import {
   ALL_SAVE_KEYS,
@@ -92,6 +93,41 @@ export const STARTER_UNLOCKED_COMPONENT_IDS: string[] = [
   'proc-abacus'
 ];
 
+/** Every hardware part id in the catalog, for filtering unlock lists down to real parts. */
+export const HARDWARE_PART_IDS: ReadonlySet<string> = new Set(
+  Object.values(HARDWARE_INVENTORY).flatMap((category) => (category as { id: string }[]).map((part) => part.id))
+);
+
+/** Starter-kit parts need no blueprint, cost nothing, and are unlimited (core_mechanics.md Section 6.8.4). */
+export function isStarterPart(componentId: string): boolean {
+  return STARTER_UNLOCKED_COMPONENT_IDS.includes(componentId);
+}
+
+/**
+ * Part Stash a save migrates to (core_mechanics.md Section 6.8.6): one spare copy of every unlocked
+ * non-starter hardware blueprint. Unlock lists also hold non-part ids, which are ignored.
+ */
+export function buildMigrationStash(unlockedComponentIds: readonly string[]): Record<string, number> {
+  const stash: Record<string, number> = {};
+  for (const componentId of unlockedComponentIds) {
+    if (HARDWARE_PART_IDS.has(componentId) && !isStarterPart(componentId)) stash[componentId] = 1;
+  }
+  return stash;
+}
+
+/** Coerces a persisted stash into positive whole counts of known non-starter parts. */
+export function sanitizePartStash(raw: unknown): Record<string, number> {
+  const sanitized: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return sanitized;
+  for (const [componentId, count] of Object.entries(raw as Record<string, unknown>)) {
+    if (!HARDWARE_PART_IDS.has(componentId) || isStarterPart(componentId)) continue;
+    if (typeof count === 'number' && Number.isFinite(count) && Math.floor(count) > 0) {
+      sanitized[componentId] = Math.floor(count);
+    }
+  }
+  return sanitized;
+}
+
 /** 8 Combat Triggers (7 Solo + Milestone 2 Squad Trigger) */
 export const AVAILABLE_TRIGGERS: Trigger[] = [
   { id: 'trig_target_acquired', type: 'trigger', value: 'Target acquired', name: 'Target: Acquired', description: 'Enemy detected within sensor lock range.' },
@@ -168,7 +204,7 @@ export function createDefaultRoutines(): GambitRoutine[] {
 }
 
 /**
- * Migrates 'mvp-1', 'm2-1', and 'm2-2' saves in-place to the current schema without wiping progression,
+ * Migrates 'mvp-1', 'm2-1', 'm2-2', and 'm3-1' saves in-place to the current schema without wiping progression,
  * consolidating legacy theme settings onto the canonical Substrata theme while
  * resetting unversioned legacy prototype saves cleanly.
  */
@@ -178,7 +214,7 @@ export function ensureSaveSchemaVersion(): void {
     return;
   }
 
-  if (version === 'mvp-1' || version === 'm2-1' || version === 'm2-2') {
+  if (version === 'mvp-1' || version === 'm2-1' || version === 'm2-2' || version === 'm3-1') {
     if (version === 'mvp-1') {
       const savedShurikens = safeGetItem(SAVE_KEYS.shurikens);
       if (savedShurikens) {
@@ -201,6 +237,7 @@ export function ensureSaveSchemaVersion(): void {
     }
 
     migrateUnlockedBaysFromShurikens();
+    migratePartStash();
     safeSetItem(SAVE_KEYS.theme, 'substrata');
     if (safeGetItem(SAVE_KEYS.roomBackdrops) === null) {
       safeSetItem(SAVE_KEYS.roomBackdrops, 'true');
@@ -228,6 +265,62 @@ export function parseBayNumber(shurikenId: string): number | null {
   if (!match) return null;
   const bay = Number(match[1]);
   return bay >= 1 && bay <= COMBAT_CONFIG.SWARM.MAX_DRONE_BAYS ? bay : null;
+}
+
+/**
+ * Pre-m3-2 saves had no Part Stash. Drones keep every part they have equipped (each drone owns its
+ * instance), and the stash gets one spare copy of every unlocked non-starter blueprint
+ * (core_mechanics.md Section 6.8.6). Written only when the key is absent so it can never grant
+ * the spares twice.
+ */
+function migratePartStash(): void {
+  if (safeGetItem(SAVE_KEYS.partStash) !== null) return;
+  let unlockedIds: string[] = [...STARTER_UNLOCKED_COMPONENT_IDS];
+  const savedUnlocked = safeGetItem(SAVE_KEYS.unlockedComponents);
+  if (savedUnlocked) {
+    try {
+      const parsed = JSON.parse(savedUnlocked);
+      if (Array.isArray(parsed)) unlockedIds = parsed.filter((id): id is string => typeof id === 'string');
+    } catch {
+      // Unparseable unlock list: loadUnlockedComponents falls back to the starter kit, so no spares.
+    }
+  }
+  safeSetItem(SAVE_KEYS.partStash, JSON.stringify(buildMigrationStash(unlockedIds)));
+}
+
+/** Loads unclaimed wipe salvage offers; empty when absent or malformed. */
+export function loadPendingSalvage(): SalvageOffer[] {
+  ensureSaveSchemaVersion();
+  const saved = safeGetItem(SAVE_KEYS.pendingSalvage);
+  if (!saved) return [];
+  try {
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return [];
+    const seenDroneIds = new Set<string>();
+    return parsed.slice(0, COMBAT_CONFIG.SWARM.MAX_DRONE_BAYS).flatMap((entry): SalvageOffer[] => {
+      if (!entry || typeof entry.droneId !== 'string' || !Array.isArray(entry.parts) || seenDroneIds.has(entry.droneId)) return [];
+      seenDroneIds.add(entry.droneId);
+      const parts = entry.parts.filter(
+        (part: { id?: unknown; name?: unknown }) =>
+          typeof part?.id === 'string' && typeof part?.name === 'string' && HARDWARE_PART_IDS.has(part.id) && !isStarterPart(part.id)
+      );
+      return parts.length > 0 ? [{ droneId: entry.droneId, droneName: String(entry.droneName ?? entry.droneId), parts }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Loads the run-bound Part Stash (component id to unequipped copies); empty when absent or corrupt. */
+export function loadPartStash(): Record<string, number> {
+  ensureSaveSchemaVersion();
+  const saved = safeGetItem(SAVE_KEYS.partStash);
+  if (!saved) return {};
+  try {
+    return sanitizePartStash(JSON.parse(saved));
+  } catch {
+    return {};
+  }
 }
 
 /**

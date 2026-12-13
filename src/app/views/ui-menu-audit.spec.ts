@@ -200,6 +200,7 @@ describe('UI Menu Audit regressions & keyboard contracts', () => {
     store.resetWorkshop();
     const disc = HARDWARE_INVENTORY.formDesigns.find((f) => f.id === 'form-disc')!;
     store.unlockComponent(disc.id);
+    store.addPartToStash(disc.id);
 
     const hwFixture: ComponentFixture<HardwareWorkshop> = TestBed.createComponent(HardwareWorkshop);
     hwFixture.detectChanges();

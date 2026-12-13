@@ -162,6 +162,7 @@ describe('Milestone 2.6 Substrata UI regressions', () => {
     const workshop = TestBed.inject(WorkshopStore);
     workshop.resetWorkshop();
     workshop.unlockComponent('form-sphere');
+    workshop.addPartToStash('form-sphere');
 
     const fixture = TestBed.createComponent(HardwareWorkshop);
     fixture.detectChanges();
