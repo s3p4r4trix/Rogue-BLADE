@@ -22,6 +22,7 @@ import { writeFileSync } from 'node:fs';
 import { MIN_RUNS, SETTLE_CAP_SECONDS, TICK_SECONDS, loadBuildFile, readCatalog, runCellsParallel } from './sim/run-cells.mjs';
 import { enumerateOneSlotLoadouts, evaluateGate, extendLoadout, rankLoadouts, sampleCandidates } from './sim/loadout-search.mjs';
 import {
+  assertCompleteCells,
   climbStep,
   createLoadoutBuilds,
   describeSearchDrone,
@@ -86,9 +87,7 @@ async function playRound(buildFile, builds, boardSlot, seedOffset, workers) {
     tickSeconds: TICK_SECONDS,
   };
   const cells = await runCellsParallel(protocol, workers);
-  if (cells.length !== builds.length) {
-    throw new Error(`Expected ${builds.length} cells but the simulator returned ${cells.length}. Results would be partial.`);
-  }
+  assertCompleteCells(cells, builds.length, protocol.runs);
   return { protocol, cells };
 }
 

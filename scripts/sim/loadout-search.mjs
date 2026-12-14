@@ -85,8 +85,11 @@ export function sampleCandidates(items, cap, seed) {
 
 /**
  * Builds hill-climb neighbours: the loadout plus one usable pair appended.
- * WHY: priority order matters in Gambits, so extension only appends (never reorders), skips
- * pairs already present, and stops at the processor slot limit (2 Abacus, 3 Cortex, 5 Omni-Node).
+ * WHY: priority order matters in Gambits, so extension only appends (never reorders) and stops at
+ * the processor slot limit (2 Abacus, 3 Cortex, 5 Omni-Node). An extension must use a trigger not
+ * already in the loadout: the Workshop UI disables a trigger used by another rule
+ * (gambit-slot `usedTriggerIds`), so only such loadouts are player-programmable and only they
+ * may certify the gate.
  * @param {object} options
  * @param {[string, string][]} options.loadout Current ordered loadout.
  * @param {{id: string, requiredSensor?: string}[]} options.triggers Catalog triggers.
@@ -99,9 +102,9 @@ export function sampleCandidates(items, cap, seed) {
  */
 export function extendLoadout({ loadout, triggers, actions, sensorName, formId, hasLeader, slotLimit }) {
   if (loadout.length >= slotLimit) return [];
-  const present = new Set(loadout.map(([triggerId, actionId]) => `${triggerId}|${actionId}`));
+  const usedTriggerIds = new Set(loadout.map(([triggerId]) => triggerId));
   return listUsablePairs({ triggers, actions, sensorName, formId, hasLeader })
-    .filter(([triggerId, actionId]) => !present.has(`${triggerId}|${actionId}`))
+    .filter(([triggerId]) => !usedTriggerIds.has(triggerId))
     .map((pair) => [...loadout, pair]);
 }
 

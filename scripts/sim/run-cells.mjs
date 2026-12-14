@@ -37,6 +37,22 @@ export function loadBuildFile(path) {
   return buildFile;
 }
 
+/** Default sim process; tests inject a tiny node script instead. */
+const DEFAULT_SIM_COMMAND = { file: 'npx', args: ['ng', 'run', 'rogue-blade:sim'] };
+/** Sim processes still running. WHY: a failed round or a Ctrl-C must not orphan Angular workers. */
+const activeChildren = new Set();
+
+/** SIGTERMs every running sim process. */
+function killActiveChildren() {
+  for (const child of activeChildren) child.kill('SIGTERM');
+}
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    killActiveChildren();
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  });
+}
+
 /**
  * Runs the sim spec once with the given config and streams its stdout line by line.
  *
@@ -46,14 +62,16 @@ export function loadBuildFile(path) {
  * @param {object} config Serialized into SIM_CONFIG for the spec.
  * @param {(line: string) => boolean | void} onLine Called per stdout line; return true when the line is a
  *   failure signal (kept for the "Tests failed" / "Error:" heuristic).
+ * @param {{ file: string, args: string[] }} [command] Process to run (injectable for tests).
  * @returns {Promise<{ code: number | null, failed: boolean }>} Exit code and whether a failure line was seen.
  */
-function spawnSim(config, onLine) {
+function spawnSim(config, onLine, command = DEFAULT_SIM_COMMAND) {
   return new Promise((resolve, reject) => {
-    const child = spawn('npx', ['ng', 'run', 'rogue-blade:sim'], {
+    const child = spawn(command.file, command.args, {
       env: { ...process.env, SIM_CONFIG: JSON.stringify(config) },
       stdio: ['ignore', 'pipe', 'inherit']
     });
+    activeChildren.add(child);
     let buffer = '';
     let failed = false;
     child.on('error', reject);
@@ -66,7 +84,10 @@ function spawnSim(config, onLine) {
         if (onLine(line)) failed = true;
       }
     });
-    child.on('close', (code) => resolve({ code, failed }));
+    child.on('close', (code) => {
+      activeChildren.delete(child);
+      resolve({ code, failed });
+    });
   });
 }
 
@@ -76,9 +97,10 @@ function spawnSim(config, onLine) {
  * WHY: moved verbatim from scripts/sim.mjs so `npm run sim` output stays identical.
  *
  * @param {object} config The SIM_CONFIG payload (builds, boardSlots, runs, seeds, ...).
+ * @param {{ file: string, args: string[] }} [command] Process to run (injectable for tests).
  * @returns {Promise<object[]>} One entry per cell, in completion order.
  */
-export async function runCells(config) {
+export async function runCells(config, command) {
   const cells = [];
   const { code, failed } = await spawnSim(config, (line) => {
     const marker = line.indexOf('SIMCELL');
@@ -93,7 +115,7 @@ export async function runCells(config) {
       return true;
     }
     return false;
-  });
+  }, command);
   if (code !== 0 || failed) throw new Error(`Simulator exited with code ${code}. See the output above.`);
   return cells;
 }
@@ -186,6 +208,8 @@ export async function runChunksInParallel(config, builds, workerCount, runner) {
   const results = await Promise.all(
     chunks.map((chunk, index) =>
       runner({ ...config, builds: chunk }).catch((error) => {
+        // WHY: Promise.all rejects on the first failure; without this the siblings run on as orphans.
+        killActiveChildren();
         throw new Error(`Worker ${index + 1} of ${chunks.length} failed, round aborted: ${error.message}`);
       }),
     ),

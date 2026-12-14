@@ -53,14 +53,27 @@ describe('extendLoadout', () => {
   it('returns [] when the loadout is full', () => {
     assert.deepEqual(extendLoadout({ ...extendBase, loadout: [['trg_always', 'act_attack'], ['trg_always', 'act_attack']], slotLimit: 2 }), []);
   });
-  it('never repeats a pair already present and keeps the prefix', () => {
+  it('never repeats a trigger already in the loadout and keeps the prefix', () => {
     const loadout = [['trg_always', 'act_attack']];
     const extended = extendLoadout({ ...extendBase, sensorName: 'EM Scanner', loadout });
     assert.ok(extended.length > 0);
     for (const candidate of extended) {
       assert.equal(candidate.length, 2);
       assert.deepEqual(candidate[0], loadout[0]);
-      assert.notDeepEqual(candidate[1], loadout[0]);
+      assert.notEqual(candidate[1][0], loadout[0][0]);
+    }
+  });
+  it('offers no extension when every usable trigger is already used', () => {
+    assert.deepEqual(extendLoadout({ ...extendBase, sensorName: 'EM Scanner', loadout: [['trg_always', 'act_attack'], ['trg_em', 'act_attack']] }), []);
+  });
+  it('returns no extension that repeats a loadout trigger, even with a different action', () => {
+    const richActions = [...actions, { id: 'act_flee' }];
+    const loadout = [['trg_always', 'act_attack']];
+    const extended = extendLoadout({ ...extendBase, actions: richActions, sensorName: 'EM Scanner', loadout });
+    assert.ok(extended.length > 0);
+    for (const candidate of extended) {
+      const usedTriggers = candidate.map(([triggerId]) => triggerId);
+      assert.equal(new Set(usedTriggers).size, usedTriggers.length);
     }
   });
   it('filters unusable actions', () => {

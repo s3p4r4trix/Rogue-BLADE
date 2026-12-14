@@ -4,7 +4,7 @@
  * hill-climb stop rule live here so `npm run check` can unit-test them without starting Angular.
  */
 import { availableParallelism } from 'node:os';
-import { TIER_TO_BOARD_SLOT } from './run-cells.mjs';
+import { MIN_RUNS, TIER_TO_BOARD_SLOT } from './run-cells.mjs';
 import { rankLoadouts } from './loadout-search.mjs';
 import { wilsonInterval } from './wilson.mjs';
 
@@ -33,7 +33,7 @@ export function parseSearchArgs(argv) {
   const rawOptions = { build: null, builds: null, tier: null, out: null, confirmOffset: String(MIN_CONFIRM_OFFSET), maxSlots: null, workers: null };
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index].replace(/^--/, '');
-    if (!(key in rawOptions)) throw new Error(`Unknown option --${key}`);
+    if (!Object.hasOwn(rawOptions, key)) throw new Error(`Unknown option --${key}`);
     const value = argv[index + 1];
     if (value === undefined || value.startsWith('--')) throw new Error(`--${key} needs a value.`);
     rawOptions[key] = value;
@@ -41,11 +41,17 @@ export function parseSearchArgs(argv) {
   for (const required of ['build', 'builds', 'tier']) {
     if (rawOptions[required] === null) throw new Error(`--${required} is required.`);
   }
-  const boardSlot = TIER_TO_BOARD_SLOT[rawOptions.tier.trim()];
+  const tierLabel = rawOptions.tier.trim();
+  // WHY hasOwn: a plain lookup would accept inherited names such as `constructor` or `__proto__`.
+  const boardSlot = Object.hasOwn(TIER_TO_BOARD_SLOT, tierLabel) ? TIER_TO_BOARD_SLOT[tierLabel] : undefined;
   if (boardSlot === undefined) throw new Error(`Unknown tier "${rawOptions.tier}". The contract board offers I, II, and III.`);
   const confirmOffset = Number(rawOptions.confirmOffset);
   if (!Number.isInteger(confirmOffset) || confirmOffset < MIN_CONFIRM_OFFSET) {
     throw new Error(`--confirmOffset must be an integer of at least ${MIN_CONFIRM_OFFSET} so confirmation seeds never overlap the search seeds.`);
+  }
+  // WHY: run index is added to the offset; past 2^53 the sum loses precision and seeds collide.
+  if (!Number.isSafeInteger(confirmOffset + MIN_RUNS)) {
+    throw new Error('--confirmOffset is too large for distinct seeds (offset + run index must stay a safe integer).');
   }
   let maxSlots = null;
   if (rawOptions.maxSlots !== null) {
@@ -181,4 +187,24 @@ export function climbStep(currentBest, extensionResults) {
  */
 export function estimateSeconds(fights, angularStarts, workers = 1) {
   return (fights * SECONDS_PER_FIGHT) / workers + angularStarts * SECONDS_PER_ANGULAR_START;
+}
+
+/**
+ * Throws unless a round returned the expected cells, each with exactly `expectedRuns` fights.
+ * WHY: a worker that stops early can still emit a cell; judging a 3-run cell as if it had 100
+ * would quote a rate the protocol never measured.
+ *
+ * @param {{ build: string, runs: unknown[] }[]} cells Cells from one round.
+ * @param {number} expectedCells Builds played this round.
+ * @param {number} expectedRuns Runs every cell must hold (config.runs).
+ */
+export function assertCompleteCells(cells, expectedCells, expectedRuns) {
+  if (cells.length !== expectedCells) {
+    throw new Error(`Expected ${expectedCells} cells but the simulator returned ${cells.length}. Results would be partial.`);
+  }
+  for (const cell of cells) {
+    if (cell.runs.length !== expectedRuns) {
+      throw new Error(`Cell "${cell.build}" has ${cell.runs.length} runs, expected ${expectedRuns}. Results would be partial.`);
+    }
+  }
 }

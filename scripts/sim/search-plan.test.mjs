@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import {
   STARTER_FORM_ID,
   climbStep,
+  assertCompleteCells,
   createLoadoutBuilds,
   describeSearchDrone,
   estimateSeconds,
@@ -27,6 +28,35 @@ const catalog = {
   ],
 };
 const requiredArgs = ['--build', 'Tier II reference', '--builds', 'b.json', '--tier', 'II'];
+
+describe('parseSearchArgs hardening', () => {
+  it('rejects inherited Object properties as tier names', () => {
+    for (const tier of ['constructor', '__proto__', 'toString']) {
+      assert.throws(() => parseSearchArgs(['--build', 'x', '--builds', 'b.json', '--tier', tier]), /tier/i);
+    }
+  });
+  it('rejects inherited Object properties as option names', () => {
+    assert.throws(() => parseSearchArgs([...requiredArgs, '--constructor', 'x']), /Unknown option/);
+    assert.throws(() => parseSearchArgs([...requiredArgs, '--__proto__', 'x']), /Unknown option/);
+  });
+  it('rejects confirmation offsets too large for distinct seeds', () => {
+    assert.throws(() => parseSearchArgs([...requiredArgs, '--confirmOffset', '1e300']), /too large for distinct seeds/);
+    assert.throws(() => parseSearchArgs([...requiredArgs, '--confirmOffset', '9007199254740993']), /too large for distinct seeds/);
+  });
+});
+
+describe('assertCompleteCells', () => {
+  const makeCell = (runCount) => ({ build: 'b', runs: Array.from({ length: runCount }, () => ({ win: true })) });
+  it('passes when every cell has exactly the expected runs', () => {
+    assert.doesNotThrow(() => assertCompleteCells([makeCell(100), makeCell(100)], 2, 100));
+  });
+  it('throws when a cell has fewer runs', () => {
+    assert.throws(() => assertCompleteCells([makeCell(3)], 1, 100), /partial/);
+  });
+  it('throws when the cell count is wrong', () => {
+    assert.throws(() => assertCompleteCells([makeCell(100)], 2, 100), /partial/);
+  });
+});
 
 describe('parseSearchArgs', () => {
   it('applies defaults and maps the tier to its board slot', () => {

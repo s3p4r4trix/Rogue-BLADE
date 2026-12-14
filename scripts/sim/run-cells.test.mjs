@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { mergeCellsInBuildOrder, runChunksInParallel, splitBuildsForWorkers } from './run-cells.mjs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mergeCellsInBuildOrder, runCells, runChunksInParallel, splitBuildsForWorkers } from './run-cells.mjs';
 
 const makeBuilds = (count) => Array.from({ length: count }, (_, index) => ({ name: `b${index}` }));
 
@@ -72,5 +75,27 @@ describe('runChunksInParallel', () => {
       return config.builds.map((build) => ({ build: build.name }));
     };
     await assert.rejects(runChunksInParallel(baseConfig, makeBuilds(4), 2, runner), /worker 2 of 2 failed.*boom/i);
+  });
+});
+
+describe('worker cleanup', () => {
+  const isAlive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  it('kills sibling workers when one worker fails', async () => {
+    const pidFile = join(mkdtempSync(join(tmpdir(), 'sim-cleanup-')), 'pid');
+    const sleeperScript = `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 30000)`;
+    const failerScript = 'setTimeout(() => process.exit(3), 1000)';
+    const runner = (config) =>
+      runCells(config, { file: process.execPath, args: ['-e', config.builds[0].name === 'b0' ? sleeperScript : failerScript] });
+    await assert.rejects(runChunksInParallel({ runs: 1 }, makeBuilds(2), 2, runner), /Worker 2 of 2 failed/);
+    const sleeperPid = Number(readFileSync(pidFile, 'utf8'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(isAlive(sleeperPid), false, 'sleeping sibling must be killed');
   });
 });
