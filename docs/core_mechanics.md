@@ -83,7 +83,7 @@ Every value in this table is asserted against the code by `src/app/data/docs-syn
 | `TIER_III_WIN_SCRAP` | 220 |
 | `TIER_III_WIN_POLYMER` | 60 |
 | `TIER_IV_WIN_CREDITS` | 600 |
-| `TIER_IV_WIN_SCRAP` | 400 |
+| `TIER_IV_WIN_SCRAP` | 600 |
 | `TIER_IV_WIN_POLYMER` | 110 |
 
 ### A. Anti-Grav Engines
@@ -496,9 +496,9 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 | I | 60 | 40 | 12 |
 | II | 150 | 100 | 30 |
 | III | 320 | 220 | 60 |
-| IV | 600 | 400 | 110 |
+| IV | 600 | 600 | 110 |
 
-*   Tier IV loot values are still placeholders: the Tier IV enemy scaling is now measured (Section 6.3), but the loot has not been re-priced against the Tier IV hull upkeep (see Section 6.8.7).
+*   **Tier IV Scrap is `600` (was `400`, decided 2026-12-14):** after the Tier IV damage rework (Section 6.3) the Neutronium reference loses about `66%` of its `1000` HP hull per win, so repair costs about `330` Scrap (Section 6.8.3, `0.5` per HP) against `400` loot: `26%` of wins netted negative Scrap at the mean and `43%` at a `-20%` roll (`82` wins of one `100`-run cell, post-processed from `--out`; one seed set, so treat as indicative). At `600` the mean net is about `+270` Scrap per win. Credits (`600`) and Polymer (`110`) are unchanged; Polymer and Zenith Data gate research, so research pace (Section 6.8.5) is unaffected, but Tier IV defeat salvage rises with it (`floor(0.25 * 600) = 150` Scrap). The other Tier IV loot values stay placeholders and the research-pace run model was not re-run.
 *   **Per-win variance (decided 2026-12-10):** the table is the **mean**. Each win rolls every currency on its own: `payout = round(tableValue * (1 + u))` with `u` uniform in `[-LOOT_VARIANCE, +LOOT_VARIANCE]` and `LOOT_VARIANCE = 0.20`. Rounding to nearest keeps the mean at the table value, so the research pace in 6.8.5 holds on average; over `200` strikes the spread of the total is about `1%` (one strike has a standard deviation of about `11.5%` per currency). The roll happens at settlement, not when the contract is generated, so the board card shows the range (for example Tier I Credits `48-72`) and rerolling contracts cannot farm rich payouts. Defeat salvage uses the table mean, not a roll. Rolls are independent per currency, so a win can pay lean Credits and rich Polymer.
 *   **Defeat salvage** keeps the Section 6.4 shape with the new base: `credits = floor(max(10, floor(0.15 * winCredits)) * defeatWaveMult)`, `scrap = floor(max(15, floor(0.25 * winScrap)) * defeatWaveMult)`, where `winCredits` and `winScrap` come from the fixed table above (not from the per-contract `scrapMin` and `creditsBonus` that code derives today), no Polymer. A wipe still forfeits both (Section 6.7.3).
 *   The Auto-Scrap Filter still converts a share of Polymer into Scrap. It lowers Polymer income by its conversion rate, so the research target below assumes the filter is off.

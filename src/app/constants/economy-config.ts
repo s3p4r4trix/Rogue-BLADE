@@ -45,7 +45,7 @@ export const ECONOMY_CONFIG = {
     'Tier I (Low)': { credits: 60, scrap: 40, polymer: 12 },
     'Tier II (Moderate)': { credits: 150, scrap: 100, polymer: 30 },
     'Tier III (High)': { credits: 320, scrap: 220, polymer: 60 },
-    'Tier IV (Extreme)': { credits: 600, scrap: 400, polymer: 110 }
+    'Tier IV (Extreme)': { credits: 600, scrap: 600, polymer: 110 }
   } as Readonly<Record<MissionDifficulty, TierLoot>>,
   /**
    * Per-win payout variance (Section 6.8.2): each currency pays its table value times a uniform
