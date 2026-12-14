@@ -45,6 +45,19 @@ Nothing here ships code. Each item ends as an owner-approved section in `core_me
 - [ ] **4. Special Gambit Attack Visuals (design):** For every special Gambit action and form specialty, define the telegraph, the effect, the colour and the duration, per `core_mechanics.md` Section 8. Reuse the existing material slots and effect pools; no new per-frame allocations. Review on screenshots at phone scale before building, with a multi-seed contact sheet, per the Look Before PR rule.
 - [ ] **5. Performance Budget:** Set a target frame rate and battery/thermal budget on a mid-range phone (5 drones, Shroud, special-attack effects, Elites on screen) and measure the current arena as the baseline. The triangle cap alone does not bound frame time.
 
+### M2.5 Alternatives Parked For Later (considered 2026-12-14, not chosen)
+Revisit these if a chosen design fails its measurable target or reads badly on screen.
+- **Dagger, Execute:** crits on targets below `30%` HP are doubled. No clear prey enemy.
+- **Shuriken, Ricochet:** a thrown blade bounces between nearby enemies. Strong vs clusters, but ranged and against the melee fantasy.
+- **Disc, Guard Spin:** blocks melee damage for `1.5s`. Overlaps Shield Flare, no clear prey.
+- **Sphere, Seismic Slam:** area knockback after a Hammer hit. Strong vs groups, no clear prey.
+- **Ion-Edge energy models:** (a) drain every second while engaged, weak fallback edge at zero energy; (b) a large energy cost per hit, giving a burst rhythm. The owner chose ignite and power down by Gambit.
+- **Fifth-form options (before the lightsaber decision):** specialize against Elite variants; add a fifth hostile archetype; counter a trait that two hostiles share (shields or stuns); leave Ion-Edge as the generalist.
+- **Balance models:** a strong lead with every form still viable; a hard counter per enemy. The owner chose "needs the right Gambit".
+- **Anti-lookup measures not yet adopted:** cap how many specialty Gambits a squad can run; ship only if no single form-and-Gambit pair wins more than half of mixed contracts (reuses the Breadth rule).
+- **Contract mix measures not yet adopted:** tune the contract generator so each enemy appears often enough per tier; show the enemy mix on the board before launch. Both are open and must be settled in step 1.
+- **Effect readability measures not yet adopted:** hard caps on effect radius, duration and simultaneous effects, on top of phone-scale screenshot review.
+
 ---
 
 ## Visual Track A: Milestone 2.8 Drone Visual Identity (Sequential)
