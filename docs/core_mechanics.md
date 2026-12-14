@@ -451,7 +451,7 @@ Zenith Data is awarded after every settled strike, win or loss, so even a failed
 *   `zenithDataEarned = squadKills * ZENITH_DATA_PER_KILL + wavesCleared * ZENITH_DATA_PER_WAVE`
 *   `ZENITH_DATA_PER_KILL = 1`, `ZENITH_DATA_PER_WAVE = 2` (was `2` / `5`; retuned by Section 6.8.5).
 *   `squadKills` is the sum of `telemetry.kills` across all deployed drones. `wavesCleared` is the Section 6.4 counter (equal to `totalWaves` on victory).
-*   Zenith Data bypasses the Auto-Scrap Filter. Elite and boss bonuses are deferred until elites exist.
+*   Zenith Data bypasses the Auto-Scrap Filter. Elite and Boss Zenith Data bonuses are designed in Section 6.10.3 (*placeholder*, not built).
 
 #### 6.7.2 Wipe Condition
 A **total squad wipe** happens only when a strike is lost (`success = false`) AND every deployed drone has `hp <= 0`. A tactical retreat, or a defeat where any drone ended `WITHDRAWN` with `hp > 0`, loses the contract but keeps the run.
@@ -568,10 +568,10 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 | Node | What it is |
 | :--- | :--- |
 | **Combat** | A contract fight at the layer's tier (Section 6.9.4). Pays the Section 6.8.2 loot table. |
-| **Elite** | A harder fight against Elite enemies with better loot. Enemy design, loot bonus and drops are the Elite design (separate thread); this section only reserves the node. |
+| **Elite** | A harder fight against Elite enemies with better loot. Enemies, loot and frequency are in Section 6.10.1-6.10.3. |
 | **Depot** | An Alien Depot. Repair at full price plus a shop (Section 6.9.3). |
 | **Rest** | A cheap repair stop (Section 6.9.3). No loot, no shop. |
-| **Boss** | The last layer of a sector. Boss design is the Elite and Boss thread. |
+| **Boss** | The last layer of a sector. Bosses are in Section 6.10.4. |
 *   **SOS Signal is out (Owner):** it was a harder fight with a permanent NPC rescue payoff, and the owner does not want a second variable from NPCs yet. It can return as one more node type once NPC meta-upgrades exist.
 *   Combat, Elite and Boss nodes are fights; Rest and Depot are not.
 
@@ -589,10 +589,12 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 #### 6.9.5 Depth drives the tier (Owner)
 *   **One curve:** a node's base tier follows its global layer, replacing `STRIKES_PER_TIER = 10` with `LAYERS_PER_TIER = 8` (*placeholder*): layers `1-8` Tier I, `9-16` Tier II, `17-24` Tier III, `25-30` Tier IV. `threatLevel` stays the single run-bound counter and now counts layers cleared, so `currentTier = min(IV, 1 + floor(threatLevel / LAYERS_PER_TIER))` (Section 6.0). Rest and Depot also count as a layer.
 *   **Branches differ by one tier (Owner):** a Combat node on a layer may show the base tier, one tier up or one down, shown on the node before the player commits. Higher tier pays that tier's loot (Section 6.8.2) and costs more hull. The tier is clamped to `I..IV`, and Tier IV is not offered before layer `25` (Proposal: a `+1` branch on layers `22-24` stays Tier III, so no build meets Tier IV earlier). This reproduces the old board's one-tier-lower slot, so a hurt squad can take the safer fight.
-*   Tier Is The Only Difficulty Knob (Section 6.0) still holds. Elite and Boss nodes use the layer's base tier unless the Elite design says otherwise.
+*   Tier Is The Only Difficulty Knob (Section 6.0) still holds. Elite and Boss nodes use the layer's base tier as set in Sections 6.10.2 (Elites) and 6.10.4 (Bosses).
 *   **The contract board is replaced by the map in a run (Proposal, not asked):** each node is its own contract. Whether rerolling or a pre-run board survives is open for M3.
 
-#### 6.9.6 Failed nodes (Open)
+#### 6.9.6 Failed nodes (Owner for Combat and Elite; Boss in Section 6.10.6)
+*   **Decided (Owner, 2026-12-14):** a Combat or Elite node lost with survivors stays uncleared, pays no loot, and keeps the hull damage taken. The player picks another branch on that layer. Why: the map exists for route choice, so a loss reroutes instead of trapping. Risk: the generator must always offer an alternative node on every layer (extend the Section 6.9.4 guarantee), and a retreat from an Elite costs only the missed pick and the hull. Boss nodes follow Section 6.10.6 item 5.
+*   **Original options considered (kept for the record):**
 Not decided. Today a loss that leaves a drone alive, or a retreat, loses the contract but keeps the run and ticks threat (Section 6.0, 6.7.2). With a map the open options are: the node is cleared with no loot, the player may retry once at a cost, or the player cannot pass the layer. Decide before M3 step 2.
 
 #### 6.9.7 Risks and re-sim (what is not measured)
@@ -601,6 +603,55 @@ Not decided. Today a loss that leaves a drone alive, or a retreat, loses the con
 3.  **Run length vs the mobile pillar.** `75-90` minutes is long for "short on-the-go sessions" (`game_design.md`). Resume (6.9.1) is the mitigation; a wipe late in a run is expensive and is the main retention risk.
 4.  **Research pacing in runs.** About `200` strikes (Section 6.8.5) is about `8` clean runs at `24` fights each, and more in practice because wipes end runs early. Restate the target in runs after the re-sim.
 5.  **Rest value.** At `3-6` Rest stops per run the free `50%` heal is the main sustain. If Rest is always taken, route choice collapses to "go to Rest"; tune `REST_FREE_REPAIR_SHARE` and the Rest count with the sim, not by feel.
+
+### 6.10 Elites and Bosses (design only, not built)
+
+> **Status:** designed in M2.5 (decisions 2026-12-14). Nothing here is in code; M2.9 step 0 builds the enemies and their sim support, M3 step 2 places them on the map (Section 6.9). Each bullet is tagged **Owner** (chosen on a decision card) or **Proposal** (my reading, still to approve). Every number is *placeholder*: no stat, cadence or reward value is set here, and each is fixed by the sim before it ships (Section 6.10.6). Form specialties (M2.5 step 3) are separate and do not depend on this section.
+
+#### 6.10.1 What an Elite is (Owner)
+*   **New Elite-only archetypes, not stat variants (Owner).** An Elite is a new `EnemyArchetype` that appears only at Elite nodes, with its own AI role (Section 8.10), model and signature mechanic. Why: a stat multiplier on an existing hostile makes fights longer and nothing else, breaks Tier Is The Only Difficulty Knob (Section 6.0), and repeats the finding that raw stats make Gambits irrelevant (`docs/research/gambit-impact-2026-12.md`).
+*   **Two archetypes at launch (Owner):** `CARRIER` and `STALKER`. Why two: one is solved by the third Elite node of a run; one per form would recreate the counter-table risk (roadmap M2.5, "Every Form Has One Specialty"). More Elite-only types can be added later by the same rules.
+*   **`CARRIER` (Owner: concept and capped adds; Proposal: details).** A slow support unit that holds back behind its escorts and launches `SCYTHE_DRONE`-class adds from a bay on a fixed cadence until killed.
+    *   **Capped (Owner):** at most `CARRIER_MAX_ADDS_ALIVE` adds alive at once (*placeholder*, `3` proposed) and at most `CARRIER_MAX_ADDS_PER_FIGHT` launched in total (*placeholder*). Why: arena crowding on a phone is unmeasured (roadmap M2.5 step 5), and an uncapped spawner can stop a fight from ever settling.
+    *   **Adds pay nothing (Proposal):** adds give no kill count toward `squadKills` (Section 6.7.1) and no loot, so a Carrier cannot be farmed.
+    *   **Intended answer (Proposal):** kill the Carrier first (Section 7.4 gains a `CARRIER` target-priority option; a dead Carrier launches nothing more, its living adds stay), or sweep the adds with an area form specialty. This gives Shuriken Bladestorm a real target besides a plain Scythe swarm.
+*   **`STALKER` (Owner: concept; Proposal: details).** A fast melee hunter that locks one drone and chases it.
+    *   **Lock (Proposal):** on first contact it locks the nearest drone and ignores all others until the locked drone dies or withdraws, or `STALKER_LOCK_BREAK_SECONDS` pass without a hit (*placeholder*). The lock is shown on screen as a line from the Stalker to its target before its first strike (visual language of M2.5 step 4).
+    *   **Why this design (Proposal):** the Stalker turns a fight into a damage race on one drone while the rest of the squad hits it freely. The answer is a Gambit that moves or covers the locked drone, or a squad that out-damages it. It is the opposite of the Carrier (kill priority vs time pressure), which is why this pair gives variety.
+    *   **Lock target (Owner):** the lowest-HP living drone at contact, over the nearest-drone option I recommended. Consequence: with gated repair a hurt squad draws the lock onto its weakest drone, so the Stalker punishes attrition and the sim must test it at carried-over hull (Section 6.10.6). Challenge on record: lowest-HP is harder to read on screen, so the lock line (above) is mandatory, not optional.
+*   **Phalanx shield is a separate change.** The missing Phalanx projected shield (Section 7.4) is a separate Phalanx change that the Disc Shield Breaker specialty needs. It is not part of the Elite roster, and neither Elite replaces it. **Decided (Owner, 2026-12-14): build it** in M2.9 so Disc Shield Breaker keeps the Phalanx as prey. Risk: it changes Tier III, where Phalanx fights are the main killer (Section 6.3); gate it with a fresh-seed sim before it ships, and re-check the Warden-first setting (Section 7.4).
+
+#### 6.10.2 Elite node (Owner)
+*   **Same tier, 1 Elite plus escorts (Owner).** An Elite node uses the layer's base tier and its stat rows unchanged (Section 6.3, 6.9.5). Its composition is `1` Elite plus `1-2` normal hostiles of that tier (*placeholder*), in the Section 6.4 wave system. The difficulty comes from the Elite's mechanic, not a new stat line, so no Tier row is added and Tier Is The Only Difficulty Knob holds.
+*   **Frequency (Owner):** `ELITES_PER_SECTOR = 2-3` (*placeholder*), about `6-9` per run. They never appear on layers `1-2` of a sector (Proposal) and never on every path of a layer, so every Elite can be skipped (Owner: always avoidable). Why: an unavoidable Elite is a gate, not a choice.
+*   **Beatability is a gate, not a hope (Proposal):** the sim must show the tier's reference build beats an Elite node at a rate set in Section 6.10.6 at its own tier. The measured Tier IV cliff (Section 6.3: Tungsten wins `0/50` Phalanx contracts) means an Elite node there can be a trap rather than a risk. Do not ship an Elite whose Tier I node the starter kit cannot win at a stated margin below a Tier I Combat node.
+
+#### 6.10.3 Elite and Boss rewards (Owner)
+*   **Elite pays a part pick plus bonus currency (Owner).** On a win the player sees `3` parts at the node's tier and takes `1`, plus a fixed Credits and Scrap bonus (`ELITE_LOOT_MULTIPLE` times the Section 6.8.2 table, *placeholder*). Why: a pick keeps loot predictable (Fixed Loot, Section 6.2) and makes the reward a build decision instead of a dice roll.
+*   **Picks show their rolls (Proposal).** If M3 step 4 gives dropped parts a condition (`Scavenged` to `Zenith-Tech`), the three offered parts show their condition before the choice. This reconciles the pick with the instanced-drop plan in the roadmap.
+*   **Only researched blueprints are offered (Owner).** The `3` offered parts come from blueprints the player already owns (Section 6.7 Blueprints License). Why: keeps the research pacing target (about `200` strikes, Section 6.8.5) intact; an Elite part that bypasses or grants research would add a second unlock route the pacing model does not cover. Trade-off: Elites never preview research-locked gear.
+*   **Zenith Data (Proposal):** `ZENITH_DATA_PER_ELITE` and `ZENITH_DATA_PER_BOSS` (*placeholder*) are added to the Section 6.7.1 income on a win. The Boss bonus is the larger, because Zenith Data is the only reward that survives a wipe.
+*   **Sector Boss pays a better pick plus Zenith Data, with no heal (Owner).** The pick is `3` parts at one tier above the Boss node's tier, clamped to Tier IV (Proposal). Beating a Boss does not heal the squad: hull carries into the next sector and Rest stops still matter (Section 6.9.3). Full repair at the sector gate was rejected because it resets attrition every `10` layers and weakens gated repair.
+
+#### 6.10.4 Sector Bosses (Owner: unique boss per sector)
+*   **Three unique bosses (Owner).** Each has its own AI, model and arena set-up, and each tests one skill. They sit on layer `10`, `20` and `30` of the map (Section 6.9.1) and use the layer's base tier (Section 6.9.5), so the Sector `1` Boss is Tier II, Sector `2` Tier III, and Sector `3` Tier IV.
+*   **Slums Warlord (Owner: concept; Proposal: details).** Tests focus and mobility: a fast, armored duelist leading escorts. It dodges and re-engages instead of holding a line, so a build that cannot pin or follow it loses time. Nothing about it needs a new status system.
+*   **Foundry Colossus (Owner: concept; Proposal: details).** Tests armor handling: a large unit wearing plating that must be stripped before it takes full damage. The answer is anti-armor builds (Dagger's armor penetration, a shield-strip action) or sustained damage. **Plating is `3-4` discrete plates (Owner, *placeholder* count)**, each with its own HP and shown broken on the model. Why: the game is passive and a drone is about `30 px`, so stripping progress must be visible on the boss; an armor bar was rejected as invisible. Cost: per-plate targeting and model parts, and it must fit the model rules of roadmap M2.8.
+*   **Zenith Monolith (Owner: concept; Proposal: details).** The final exam: a phased boss that combines the earlier tests (a shield core, adds and pulse attacks) on the Tier IV rows. Its Zenith shield is the one `game_design.md` §7 says the Energy/Plasma blade ignores, which makes the Ion-Edge plasma blade a real answer here.
+*   **Phases (Proposal):** a boss changes behavior at fixed HP thresholds (`2` phases for Warlord and Colossus, `3` for the Monolith, *placeholder*). A phase change is a telegraphed behavior change, never invulnerability, and never a fresh health bar. Why: invulnerable or time-gated phases are what stall settlement, and the Overdrive backstop (Section 6.6) was tuned for ordinary fights.
+*   **Escorts (Proposal):** each boss fights beside `1-2` normal hostiles of its tier, so a boss fight is a squad fight, not a duel.
+*   **Cost (Owner chose the expensive option):** three bespoke bosses are three AIs, three models and three sim gates. M2.9 builds them in the order Warlord, Colossus, Monolith, and each ships only once it passes the Section 6.10.6 gate.
+
+#### 6.10.5 Tuning constants (all *placeholder*)
+`CARRIER_MAX_ADDS_ALIVE`, `CARRIER_MAX_ADDS_PER_FIGHT`, `STALKER_LOCK_BREAK_SECONDS`, `ELITES_PER_SECTOR`, `ELITE_ESCORT_COUNT`, `ELITE_LOOT_MULTIPLE`, `ZENITH_DATA_PER_ELITE`, `ZENITH_DATA_PER_BOSS`, boss phase thresholds, plus every Elite and Boss stat row. None is set here. Add them to the machine-checked constants table when built.
+
+#### 6.10.6 Risks and the sim gate (what is not measured)
+1.  **Nothing here is measured.** No win rate, hull loss or loot value exists for an Elite or a Boss. Each ships only if the sim (`npm run sim`, fresh run, `100+` runs per cell, Wilson 95%, enemy mix from the contract generator) shows the tier's reference build beats it at the owner's targets, and that no single form-and-Gambit pair wins more than half of its contracts (the existing Breadth rule). **Targets (Owner, 2026-12-14):** Elite nodes `55-70%` and Boss nodes `40-60%` pooled win rate (lower Wilson bound inside the range), measured from carried-over hull of about `60%` at the node (item 2), not a fresh hull. Why: an Elite must be riskier than a Combat node (gate `70%+`, Section 6.3) to be a gamble, and a Boss must be beatable on its one retry. These are targets for the sim to confirm; nothing is measured. The `60%` hull start is the owner's working figure (2026-12-14), matching `3-5` fights between stops (Section 6.9.7); the attrition re-sim may replace it.
+2.  **Attrition decides Elite value.** With gated repair (Section 6.9.7), a hurt squad fights an Elite node at `50-70%` hull. A build that wins at full hull may lose at carried hull. The sim must run Elite and Boss nodes from carried-over hull, not a fresh one.
+3.  **Loot may break the economy.** `6-9` part picks per run is a new part supply against the Section 6.8 economy. Re-run the run model with picks before fixing `ELITE_LOOT_MULTIPLE`; Elites must not make Rest and Depot skippable.
+4.  **Spawner and boss performance.** A Carrier with escorts, adds and special effects is the worst case for the unmeasured phone budget (roadmap M2.5 step 5). Measure it before the cap is raised.
+5.  **Boss failure (Owner, see below).** A lost or retreated Boss node is not cleared and blocks the path. After repair the player may retry once; a second loss with surviving drones ends the run as a wipe (Section 6.7.3). Why: a boss must be a wall with no skip, but an unlimited retry loop is a grind check. Risk: the first Boss is Tier II at layer `10`, so a weak build can lose a run there; the beatability gate (item 1) is the guard. Section 6.9.6 stays open for ordinary Combat and Elite nodes.
+6.  **Three bosses are a large build.** If M2.9 cannot afford all three, the cut order is Warlord, then Colossus; the Monolith is required because the run ends on it.
 
 7\. Movement & Physics Logic (The Base AI & Gambit Overrides)
 -------------------------------------------------------------
