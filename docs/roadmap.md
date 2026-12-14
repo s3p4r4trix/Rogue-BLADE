@@ -74,11 +74,12 @@ Work the steps in order, one PR each. A step is done only when the owner approve
 - **Mobile Budget:** At most `3000` triangles per whole player rig (overlays included) and 4 chassis material slots plus the role core, every vertex within `1.3x` the visual radius, one model per form, no LOD levels (enforced by `unit-mesh-factory.service.spec.ts`).
 
 ### M2.8 Checklist
+Form specialties (M2.5 step 3) add effects per form. Keep each refinement's silhouette and glow work independent of them, and expect a later pass to add the specialty effect once M2.9 step 4 builds it.
 - [ ] **2. Shuriken Refinement:** Tune blade sweep, hub detail, and panel lights against the mockup at turntable and arena scale.
 - [ ] **3. Dagger Refinement:** The 1.3x extent cap scaled the Dagger to 0.77, so it reads thin in the arena. Win readability back inside the cap (wider blade, shorter grip, stronger fuller), never by growing past the role rings. Check nose alignment at 2x speed.
 - [ ] **4. Disc Refinement:** Make the crescent rim blades read as hooked blades rather than ring segments.
 - [ ] **5. Sphere Refinement:** Add panel breakup so the orb does not read as a plain ball at arena scale.
-- [ ] **6. Ion-Edge Refinement:** Balance the plasma ring brightness against the other forms' glow.
+- [ ] **6. Ion-Edge Refinement:** Balance the plasma ring brightness against the other forms' glow. The Ion-Edge now has an unlit and a lit state (M2.5, plasma lightsaber), so tune both and the ignite transition, not one steady glow.
 - [ ] **7. Arena Lighting Pass:** The M2.7 "Arena Floor & Lighting Atmosphere Polish" item, tuned against the finished forms.
 
 ---
