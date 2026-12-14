@@ -137,7 +137,7 @@ Root cause: the four hostiles differ in movement role, stats, and shields, but e
   - *EMP Warden* keeps its pulse and Arc Lash.
   Add only the triggers a behavior needs. Each behavior must pass the gate at Tier II and III.
 - [ ] **4. Form Specialties & Special Gambit Attack Visuals (build):** Ship the M2.5 specialties and the special-attack telegraphs and effects. Each specialty meets its M2.5 measurable target, and each effect reads at arena scale on the phone viewport. Order after step 5 so effects land with the behaviors they show.
-- [ ] **Hazard Decision (owner, 2026-12-14 finding):** Floor hazards return only as affixes, but no planned affix is a hazard, so they are effectively cut. Decide: add one hazard affix candidate to M3.5 step 1 (it must pass the gate and offer an upside), or formally delete the hazard note from M2.7 and `game_design.md` §12.3.
+- [ ] **Hazard Decision (owner, 2026-12-14): keep deferred.** Floor hazards return only as affixes that pass the gate and offer an upside. Decide again after the first affix set (M3.5 step 1) is measured; until then no hazard work.
 
 
 ---
@@ -164,7 +164,7 @@ Work in order. Campaign design, Elites and Bosses, and the performance budget mo
 - [ ] **4. Instanced ARPG Hardware Drops & Permadeath:** Drops add free part copies to the Part Stash (same instances the Economy Pacing Rework fabricates); Elites and Bosses drop tiered/conditioned gear (`Scavenged`, `Overclocked`, `Mil-Spec`, `Zenith-Tech`) with randomized stat rolls; total squad wipe loses equipped run hardware.
 - [ ] **5. Workshop NPC Meta-Upgrades:** Rescue and upgrade NPC Mechanic (Repair Deck / Nanite speed), NPC Programmer (Server Room; no longer grants Gambit slots, see M2.9, new upgrade TBD), and Zenith Data Fabricator (Drone #2–5 cost discounts); expand Auto-Scrap Filter rules.
 - [ ] **6. Reverse-Engineering Mainframe:** Dismantle rare/alien hardware to permanently upload unique routines or earn permanent Component Mastery bonuses on common hardware classes.
-- [ ] **7. Drone Experience Pool (Nanite XP, `game_design.md` §11, was on no milestone):** Decide whether it ships. If yes, design it in `core_mechanics.md` first and check it against "Hardware Decides Outcomes" and the Fixed Loot decision so it does not become a second power curve. If no, delete §11's entry.
+- [ ] **7. Drone Experience Pool (Nanite XP, `game_design.md` §11):** Owner decided 2026-12-14: not now, revisit after M3 once the map and drops exist. If revisited, design it in `core_mechanics.md` first and check it against the Fixed Loot decision so it is not a second power curve.
 
 
 ---
@@ -195,7 +195,7 @@ Moved from M2.9 on 2026-12-14. Affixes are the main lever for making Gambits dec
 - [ ] **Bounded Recent Strikes History (Build Tuning):** Persist the last 5–10 `StrikeSettlement` snapshots (contract tier, outcome, and per-drone combat telemetry), accessible from `/liberation` or `/hub`, so players can compare build and gambit iterations across runs.
 - [ ] **Mobile PWA & Ergonomics:** Installable PWA manifest, refined mobile touch targets, and save export/import in Settings. Pull save export/import forward if M3 ships before the PWA, because a campaign save is expensive to lose.
 - [ ] **Endgame — Endless Simulation Matrix:** Limit-testing endless wave mode unlocked after defeating the final Zenith Monolith.
-- [ ] **Cosmetic Drone Skins (`game_design.md` §10, was on no milestone):** Decide whether to ship them and how (the glTF material slots `face`/`edge`/`glow`/`grip` are the natural hook). Not before the core loop is complete.
+- [ ] **Cosmetic Drone Skins (`game_design.md` §10):** Owner decided 2026-12-14: decide after the core loop ships. The glTF material slots `face`/`edge`/`glow`/`grip` are the natural hook; no skin work before then.
 
 
 ---
