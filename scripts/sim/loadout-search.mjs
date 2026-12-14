@@ -3,6 +3,8 @@
  * No I/O: the CLI feeds in the catalog from `readCatalog()` so these stay unit-testable.
  */
 
+import { wilsonInterval } from './wilson.mjs';
+
 /** Action id that is only meaningful when the build fields a Leader (master target exists). */
 const LEADER_ONLY_ACTION_ID = 'act_focus_master_target';
 
@@ -89,4 +91,60 @@ export function extendLoadout({ loadout, triggers, actions, sensorName, formId, 
   return listUsablePairs({ triggers, actions, sensorName, formId, hasLeader })
     .filter(([triggerId, actionId]) => !present.has(`${triggerId}|${actionId}`))
     .map((pair) => [...loadout, pair]);
+}
+
+/** Minimum fights per measured cell; below this the Wilson bounds are too wide to gate on. */
+const MIN_GATE_TRIALS = 100;
+/** Default (unprogrammed) loadout must win at most this fraction, and its upper bound at most the cap below. */
+const DEFAULT_MAX_WIN_RATE = 0.5;
+const DEFAULT_MAX_UPPER_BOUND = 0.6;
+/** Answer loadout must win at least this fraction, and its lower bound at least the floor below. */
+const ANSWER_MIN_WIN_RATE = 0.8;
+const ANSWER_MIN_LOWER_BOUND = 0.7;
+
+/**
+ * Rank search results best-first with a fully deterministic order.
+ * WHY: rates are compared as fractions so cells with different trial counts stay comparable; ties
+ * fall to fewer slots (simpler loadout) then JSON order so reruns never reshuffle the winner.
+ * Sorts a copy so callers keep their original array.
+ *
+ * @param {{ loadout: [string, string][], wins: number, trials: number }[]} results
+ * @returns {{ loadout: [string, string][], wins: number, trials: number }[]}
+ */
+export function rankLoadouts(results) {
+  return [...results].sort((left, right) => {
+    const rateDifference = right.wins / right.trials - left.wins / left.trials;
+    if (rateDifference !== 0) return rateDifference;
+    const slotDifference = left.loadout.length - right.loadout.length;
+    if (slotDifference !== 0) return slotDifference;
+    const leftKey = JSON.stringify(left.loadout);
+    const rightKey = JSON.stringify(right.loadout);
+    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+  });
+}
+
+/**
+ * Evaluate the M2.9 win-rate gate: the default build must lose and the searched answer must win.
+ * WHY bounds as well as point rates: a lucky 80/100 is not proof; the Wilson bound demands the
+ * claim survives sampling noise. Under-sampled cells fail with a reason instead of passing loosely.
+ *
+ * @param {{ defaultWins: number, defaultTrials: number, answerWins: number, answerTrials: number }} counts
+ * @returns {{ pass: boolean, defaultOk: boolean, answerOk: boolean, defaultInterval: { low: number, high: number }, answerInterval: { low: number, high: number }, reason?: string }}
+ */
+export function evaluateGate({ defaultWins, defaultTrials, answerWins, answerTrials }) {
+  const defaultInterval = wilsonInterval(defaultWins, defaultTrials);
+  const answerInterval = wilsonInterval(answerWins, answerTrials);
+  if (defaultTrials < MIN_GATE_TRIALS || answerTrials < MIN_GATE_TRIALS) {
+    return {
+      pass: false,
+      defaultOk: false,
+      answerOk: false,
+      defaultInterval,
+      answerInterval,
+      reason: `need at least ${MIN_GATE_TRIALS} trials per cell (default ${defaultTrials}, answer ${answerTrials})`,
+    };
+  }
+  const defaultOk = defaultWins / defaultTrials <= DEFAULT_MAX_WIN_RATE && defaultInterval.high <= DEFAULT_MAX_UPPER_BOUND;
+  const answerOk = answerWins / answerTrials >= ANSWER_MIN_WIN_RATE && answerInterval.low >= ANSWER_MIN_LOWER_BOUND;
+  return { pass: defaultOk && answerOk, defaultOk, answerOk, defaultInterval, answerInterval };
 }

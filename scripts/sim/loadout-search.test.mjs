@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { enumerateOneSlotLoadouts, extendLoadout } from './loadout-search.mjs';
+import { enumerateOneSlotLoadouts, evaluateGate, extendLoadout, rankLoadouts } from './loadout-search.mjs';
 
 const triggers = [
   { id: 'trg_always' },
@@ -66,5 +66,82 @@ describe('extendLoadout', () => {
   it('filters unusable actions', () => {
     const extended = extendLoadout({ ...extendBase, loadout: [['trg_always', 'act_attack']] });
     assert.deepEqual(extended, []);
+  });
+});
+
+describe('rankLoadouts', () => {
+  const one = [['trg_a', 'act_a']];
+  const two = [['trg_a', 'act_a'], ['trg_b', 'act_b']];
+  it('orders by rate descending', () => {
+    const ranked = rankLoadouts([{ loadout: one, wins: 40, trials: 100 }, { loadout: two, wins: 60, trials: 100 }]);
+    assert.deepEqual(ranked.map((entry) => entry.wins), [60, 40]);
+  });
+  it('compares fractions, not raw wins, across trial counts', () => {
+    const ranked = rankLoadouts([{ loadout: one, wins: 60, trials: 200 }, { loadout: two, wins: 40, trials: 100 }]);
+    assert.equal(ranked[0].loadout, two);
+  });
+  it('breaks rate ties with fewer slots first', () => {
+    const ranked = rankLoadouts([{ loadout: two, wins: 50, trials: 100 }, { loadout: one, wins: 50, trials: 100 }]);
+    assert.equal(ranked[0].loadout, one);
+  });
+  it('breaks remaining ties by JSON.stringify order', () => {
+    const alpha = [['trg_a', 'act_a']];
+    const beta = [['trg_b', 'act_b']];
+    const ranked = rankLoadouts([{ loadout: beta, wins: 50, trials: 100 }, { loadout: alpha, wins: 50, trials: 100 }]);
+    assert.equal(ranked[0].loadout, alpha);
+  });
+  it('does not mutate its input', () => {
+    const input = [{ loadout: one, wins: 10, trials: 100 }, { loadout: two, wins: 90, trials: 100 }];
+    const snapshot = [...input];
+    const ranked = rankLoadouts(input);
+    assert.notEqual(ranked, input);
+    assert.deepEqual(input, snapshot);
+  });
+});
+
+describe('evaluateGate', () => {
+  const gate = (defaultWins, answerWins, trials = 100) =>
+    evaluateGate({ defaultWins, defaultTrials: trials, answerWins, answerTrials: trials });
+  // Computed Wilson(100): 50 -> [0.404, 0.596]; 55 -> [0.452, 0.644]; 80 -> [0.711, 0.867]; 85 -> [0.767, 0.907]; 75 -> low ~0.657.
+  it('passes default 50/100 with answer 85/100', () => {
+    const verdict = gate(50, 85);
+    assert.equal(verdict.defaultOk, true);
+    assert.equal(verdict.answerOk, true);
+    assert.equal(verdict.pass, true);
+    assert.ok(verdict.defaultInterval.high <= 0.6);
+    assert.ok(verdict.answerInterval.low >= 0.7);
+  });
+  it('fails default 55/100: upper bound exceeds 0.60', () => {
+    const verdict = gate(55, 85);
+    assert.equal(verdict.defaultOk, false);
+    assert.equal(verdict.pass, false);
+  });
+  it('passes answer 80/100: computed lower bound 0.711 clears 0.70 (the brief expected a failure; computation says pass)', () => {
+    const verdict = gate(50, 80);
+    assert.equal(verdict.answerOk, true);
+  });
+  it('fails answer 75/100: lower bound below 0.70', () => {
+    const verdict = gate(50, 75);
+    assert.equal(verdict.answerOk, false);
+    assert.equal(verdict.pass, false);
+  });
+  it('fails answer on the wins >= 80% rule even if the bound held', () => {
+    assert.equal(gate(50, 79).answerOk, false);
+  });
+  it('does not throw at 0/100 and 100/100', () => {
+    const verdict = gate(0, 100);
+    assert.equal(verdict.defaultOk, true);
+    assert.equal(verdict.answerOk, true);
+    assert.equal(verdict.pass, true);
+    assert.equal(gate(100, 0).pass, false);
+  });
+  it('fails with a reason when trials < 100', () => {
+    const verdict = gate(10, 90, 99);
+    assert.equal(verdict.pass, false);
+    assert.equal(typeof verdict.reason, 'string');
+    assert.ok(verdict.reason.length > 0);
+  });
+  it('omits reason when enough trials', () => {
+    assert.equal(gate(50, 85).reason, undefined);
   });
 });
