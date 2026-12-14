@@ -13,6 +13,10 @@
     {
       "name": "Tier III reference (nearest-first)",
       "drones": [{ "parts": { "blade": "blade-energy", "processor": "proc-cortex", "energyCell": "cell-voltiac", "reactor": "react-antimatter", "sensor": "sens-em", "hull": "hull-durasteel" } }]
+    },
+    {
+      "name": "Tier IV reference (Neutronium Disc)",
+      "drones": [{ "parts": { "blade": "blade-energy", "formDesign": "form-disc", "processor": "proc-cortex", "energyCell": "cell-voltiac", "reactor": "react-antimatter", "sensor": "sens-em", "hull": "hull-neutronium" } }]
     }
   ]
 }

@@ -247,6 +247,6 @@ export const COMBAT_CONFIG = {
     'Tier I (Low)': { hpMult: 1.0, shieldMult: 1.0, fireRateSeconds: 2.0, leadAimRatio: 0.25, damageMult: 1.0 },
     'Tier II (Moderate)': { hpMult: 1.4, shieldMult: 1.4, fireRateSeconds: 1.3, leadAimRatio: 0.4, damageMult: 1.25 },
     'Tier III (High)': { hpMult: 1.85, shieldMult: 1.85, fireRateSeconds: 0.7, leadAimRatio: 0.55, damageMult: 1.6 },
-    'Tier IV (Extreme)': { hpMult: 2.3, shieldMult: 2.3, fireRateSeconds: 0.5, leadAimRatio: 0.7, damageMult: 2.0 }
+    'Tier IV (Extreme)': { hpMult: 2.3, shieldMult: 2.3, fireRateSeconds: 0.5, leadAimRatio: 0.7, damageMult: 2.9 }
   } as Record<MissionDifficulty, TierScalingConfig>
 } as const;
