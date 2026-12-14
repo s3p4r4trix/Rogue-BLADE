@@ -78,7 +78,7 @@ export function strikesToNextTier(threatLevel: number): number | null {
 
 /**
  * Contract length in seconds for a tier (core_mechanics.md Sections 6.0 and 6.6). Fixed: it no
- * longer grows with run history. Tier IV reuses 120 as a placeholder.
+ * longer grows with run history. Tier IV reuses 120, not yet retuned (core_mechanics.md Section 6.0).
  * WHY: Overdrive starts at this time, so the simulator must use the same value.
  */
 export function contractDurationSeconds(difficulty: MissionDifficulty): number {

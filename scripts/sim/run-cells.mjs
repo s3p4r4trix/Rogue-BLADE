@@ -18,7 +18,7 @@ export const SETTLE_CAP_SECONDS = 1800;
 /** Fixed simulation step, matching the game's 30 Hz tick. */
 export const TICK_SECONDS = 1 / 30;
 /** Contract board tier label to board slot index in the sim spec. */
-export const TIER_TO_BOARD_SLOT = { I: 0, II: 1, III: 2 };
+export const TIER_TO_BOARD_SLOT = { I: 0, II: 1, III: 2, IV: 3 };
 
 /**
  * Reads and validates a builds file (`builds`, optional `overrides`, `whatIf`, `_comment`).

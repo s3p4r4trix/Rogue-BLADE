@@ -77,7 +77,7 @@ describe('parseSearchArgs', () => {
     assert.throws(() => parseSearchArgs([...requiredArgs, '--confirmOffset', '999']), /confirmOffset/);
   });
   it('rejects an unknown tier, unknown option, missing value and missing build', () => {
-    assert.throws(() => parseSearchArgs(['--build', 'x', '--builds', 'b.json', '--tier', 'IV']), /tier/i);
+    assert.throws(() => parseSearchArgs(['--build', 'x', '--builds', 'b.json', '--tier', 'V']), /tier/i);
     assert.throws(() => parseSearchArgs([...requiredArgs, '--runs', '200']), /Unknown option --runs/);
     assert.throws(() => parseSearchArgs([...requiredArgs, '--out']), /--out needs a value/);
     assert.throws(() => parseSearchArgs(['--builds', 'b.json', '--tier', 'II']), /--build/);

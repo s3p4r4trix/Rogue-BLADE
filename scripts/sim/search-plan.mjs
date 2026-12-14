@@ -44,7 +44,7 @@ export function parseSearchArgs(argv) {
   const tierLabel = rawOptions.tier.trim();
   // WHY hasOwn: a plain lookup would accept inherited names such as `constructor` or `__proto__`.
   const boardSlot = Object.hasOwn(TIER_TO_BOARD_SLOT, tierLabel) ? TIER_TO_BOARD_SLOT[tierLabel] : undefined;
-  if (boardSlot === undefined) throw new Error(`Unknown tier "${rawOptions.tier}". The contract board offers I, II, and III.`);
+  if (boardSlot === undefined) throw new Error(`Unknown tier "${rawOptions.tier}". The contract board offers I, II, III, and IV.`);
   const confirmOffset = Number(rawOptions.confirmOffset);
   if (!Number.isInteger(confirmOffset) || confirmOffset < MIN_CONFIRM_OFFSET) {
     throw new Error(`--confirmOffset must be an integer of at least ${MIN_CONFIRM_OFFSET} so confirmation seeds never overlap the search seeds.`);

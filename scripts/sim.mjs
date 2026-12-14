@@ -2,7 +2,7 @@
 /**
  * Headless battle simulator: the one protocol for balance numbers in Rogue:BLADE.
  *
- *   npm run sim                                  # reference builds, Tiers I-III, 100 runs per cell
+ *   npm run sim                                  # reference builds, Tiers I-III by default, 100 runs per cell
  *   npm run sim -- --builds my-builds.json       # your own builds or squads
  *   npm run sim -- --tiers I,III --runs 200      # fewer tiers, more runs (never fewer than 100)
  *   npm run sim -- --out results.json            # also save raw per-fight outcomes
@@ -44,7 +44,7 @@ function parseArgs(argv) {
   }
   options.boardSlots = options.tiers.split(',').map((tier) => {
     const slot = TIER_TO_BOARD_SLOT[tier.trim()];
-    if (slot === undefined) throw new Error(`Unknown tier "${tier}". The contract board offers I, II, and III.`);
+    if (slot === undefined) throw new Error(`Unknown tier "${tier}". The contract board offers I, II, III, and IV.`);
     return slot;
   });
   return options;
