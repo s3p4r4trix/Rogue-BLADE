@@ -16,7 +16,7 @@ M2.9 steps 2, 5 and 6 each ship only if they pass the win-rate gate (`docs/roadm
 
 ## Constraints
 - `CombatEngineService` needs an Angular injection context, so fights run only inside the vitest sim spec (`src/app/sim/battle.sim.spec.ts`).
-- Existing price: the runner estimates 0.2 s per fight (unmeasured by me; I will time it first). 200 loadouts x 100 runs is roughly 67 min per cell at that price.
+- Measured 2026-12-14 (4-core cloud box, Tier II reference build, one process): about 0.15 s per fight plus about 10 s Angular startup per invocation (100 runs: 25 s; 600 runs: 102 s). 200 loadouts x 100 runs is about 51 min per cell sequential; the runner's 0.2 s estimate is close.
 - Pairing across loadouts is partial; compare by Wilson intervals only.
 
 ## Approaches
@@ -31,7 +31,8 @@ M2.9 steps 2, 5 and 6 each ship only if they pass the win-rate gate (`docs/roadm
 - **Confirm:** the best loadout and the default-routines baseline each run 100+ runs at seed offset 1000+. Verdict uses only these numbers.
 - **Output:** table of top loadouts and the gate verdict (default rate and upper bound, answer rate and lower bound, loadouts evaluated), plus `--out` raw JSON. "No loadout" claims are labelled as covering the searched set only.
 - **Breadth check:** a separate mode takes the confirmed answers across a tier's pairings and reports whether any single loadout passes more than half.
-- **Parallelism:** sequential in v1 (my call; workspace has few cores). Revisit after timing.
+- **Hill-climb cost (my call):** each extension step reuses the screen-then-promote path (every remaining pair at 20 runs, top 20 at 100), so a step costs about 7 min, not 51.
+- **Budget:** search per cell about 15 min for one-slot screen plus promote, about 7 min per extension step, confirmation about 1 min. Sequential for v1 (4 cores here; parallel workers are a later option, not needed to ship).
 - **Tests:** unit tests for enumeration, cap sampling, screening/promotion and verdict logic (pure `.mjs`, no Angular), next to `wilson.test.mjs`.
 - **Docs:** `docs/development_protocols.md` Section 3 gets the new command; roadmap step 1 is trimmed to what remains (reference-build refresh if deferred).
 
