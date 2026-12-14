@@ -39,7 +39,7 @@ export const ECONOMY_CONFIG = {
   FABRICATION_SCRAP_PER_ZD: 4,
   /**
    * Mean loot per won strike (Section 6.8.2); each win rolls around it by LOOT_VARIANCE. It never reads squad power or run history, so
-   * better gear pays off in survival, not income. Tier IV is a placeholder with no reference build.
+   * better gear pays off in survival, not income. Tier IV loot is still a placeholder: the Tier IV reference (core_mechanics.md Section 6.3) loses about 75% hull per fight, so repair eats most of the Scrap.
    */
   WIN_LOOT_BY_TIER: {
     'Tier I (Low)': { credits: 60, scrap: 40, polymer: 12 },
