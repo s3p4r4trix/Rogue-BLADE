@@ -592,7 +592,9 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 *   Tier Is The Only Difficulty Knob (Section 6.0) still holds. Elite and Boss nodes use the layer's base tier as set in Sections 6.10.2 (Elites) and 6.10.4 (Bosses).
 *   **The contract board is replaced by the map in a run (Proposal, not asked):** each node is its own contract. Whether rerolling or a pre-run board survives is open for M3.
 
-#### 6.9.6 Failed nodes (Open)
+#### 6.9.6 Failed nodes (Owner for Combat and Elite; Boss in Section 6.10.6)
+*   **Decided (Owner, 2026-12-14):** a Combat or Elite node lost with survivors stays uncleared, pays no loot, and keeps the hull damage taken. The player picks another branch on that layer. Why: the map exists for route choice, so a loss reroutes instead of trapping. Risk: the generator must always offer an alternative node on every layer (extend the Section 6.9.4 guarantee), and a retreat from an Elite costs only the missed pick and the hull. Boss nodes follow Section 6.10.6 item 5.
+*   **Original options considered (kept for the record):**
 Not decided. Today a loss that leaves a drone alive, or a retreat, loses the contract but keeps the run and ticks threat (Section 6.0, 6.7.2). With a map the open options are: the node is cleared with no loot, the player may retry once at a cost, or the player cannot pass the layer. Decide before M3 step 2.
 
 #### 6.9.7 Risks and re-sim (what is not measured)
@@ -617,7 +619,7 @@ Not decided. Today a loss that leaves a drone alive, or a retreat, loses the con
     *   **Lock (Proposal):** on first contact it locks the nearest drone and ignores all others until the locked drone dies or withdraws, or `STALKER_LOCK_BREAK_SECONDS` pass without a hit (*placeholder*). The lock is shown on screen as a line from the Stalker to its target before its first strike (visual language of M2.5 step 4).
     *   **Why this design (Proposal):** the Stalker turns a fight into a damage race on one drone while the rest of the squad hits it freely. The answer is a Gambit that moves or covers the locked drone, or a squad that out-damages it. It is the opposite of the Carrier (kill priority vs time pressure), which is why this pair gives variety.
     *   **Lock target (Owner):** the lowest-HP living drone at contact, over the nearest-drone option I recommended. Consequence: with gated repair a hurt squad draws the lock onto its weakest drone, so the Stalker punishes attrition and the sim must test it at carried-over hull (Section 6.10.6). Challenge on record: lowest-HP is harder to read on screen, so the lock line (above) is mandatory, not optional.
-*   **No Phalanx shield here (Proposal).** The missing Phalanx projected shield (Section 7.4) is a separate Phalanx change that the Disc Shield Breaker specialty needs. It is not part of the Elite roster, and neither Elite replaces it.
+*   **Phalanx shield is a separate change.** The missing Phalanx projected shield (Section 7.4) is a separate Phalanx change that the Disc Shield Breaker specialty needs. It is not part of the Elite roster, and neither Elite replaces it. **Decided (Owner, 2026-12-14): build it** in M2.9 so Disc Shield Breaker keeps the Phalanx as prey. Risk: it changes Tier III, where Phalanx fights are the main killer (Section 6.3); gate it with a fresh-seed sim before it ships, and re-check the Warden-first setting (Section 7.4).
 
 #### 6.10.2 Elite node (Owner)
 *   **Same tier, 1 Elite plus escorts (Owner).** An Elite node uses the layer's base tier and its stat rows unchanged (Section 6.3, 6.9.5). Its composition is `1` Elite plus `1-2` normal hostiles of that tier (*placeholder*), in the Section 6.4 wave system. The difficulty comes from the Elite's mechanic, not a new stat line, so no Tier row is added and Tier Is The Only Difficulty Knob holds.
