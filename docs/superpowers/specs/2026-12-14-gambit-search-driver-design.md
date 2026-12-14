@@ -1,6 +1,6 @@
 # Gambit loadout search driver (M2.9 step 1) - design
 
-Status: awaiting approval. Date: 2026-12-14.
+Status: approved with timing check (Timmy, 2026-12-14); revised after recon. Date: 2026-12-14.
 
 ## Intent and why
 M2.9 steps 2, 5 and 6 each ship only if they pass the win-rate gate (`docs/roadmap.md`, "The Win-Rate Gate"): default routines win <= 50% and some loadout wins >= 80%, at 100+ runs per cell, on confirmation seeds never used in the search, with Wilson bounds agreeing (default upper <= 60%, answer lower >= 70%). `npm run sim` plays one given loadout. Nobody can check the gate by hand, so without a search driver those steps ship on guesses.
@@ -25,16 +25,17 @@ M2.9 steps 2, 5 and 6 each ship only if they pass the win-rate gate (`docs/roadm
 3. Search loop inside the spec: fastest, but grows a 273-line spec and is hard to test outside Angular.
 
 ## Design (my calls, flagged)
-- **Candidates:** every one-slot loadout from the chosen sensor's triggers x all actions (read from `AVAILABLE_TRIGGERS` / `AVAILABLE_ACTIONS`), capped at 200 (my call: if more, take a seeded sample so the cap is reproducible).
-- **Screen then promote (my call):** screen every candidate at 20 runs, promote the top 20 to 100 runs. Screening only prunes; it never certifies. Why: 6-run cells cannot certify 80%.
-- **Hill-climb:** from the best promoted one-slot loadout, add one gambit at a time (each of the remaining pairs, 100 runs) up to the processor's slot count.
-- **Confirm:** the best loadout and the default-routines baseline each run 100+ runs at seed offset 1000+. Verdict uses only these numbers.
-- **Output:** table of top loadouts and the gate verdict (default rate and upper bound, answer rate and lower bound, loadouts evaluated), plus `--out` raw JSON. "No loadout" claims are labelled as covering the searched set only.
-- **Breadth check:** a separate mode takes the confirmed answers across a tier's pairings and reports whether any single loadout passes more than half.
-- **Hill-climb cost (my call):** each extension step reuses the screen-then-promote path (every remaining pair at 20 runs, top 20 at 100), so a step costs about 7 min, not 51.
-- **Budget:** search per cell about 15 min for one-slot screen plus promote, about 7 min per extension step, confirmation about 1 min. Sequential for v1 (4 cores here; parallel workers are a later option, not needed to ship).
-- **Tests:** unit tests for enumeration, cap sampling, screening/promotion and verdict logic (pure `.mjs`, no Angular), next to `wilson.test.mjs`.
-- **Docs:** `docs/development_protocols.md` Section 3 gets the new command; roadmap step 1 is trimmed to what remains (reference-build refresh if deferred).
+Recon correction (2026-12-14): the sim spec already plays many builds per Angular start (each build is one cell, and per-drone `gambits` already take `[triggerId, actionId]` pairs), and the catalog has only 8 triggers and 9 actions. With one sensor that is about 4-5 usable triggers x 7 usable actions, roughly 30 one-slot candidates, far under the gate's 200 cap. So the screen-then-promote stage in the first draft is dropped (YAGNI): every candidate runs the full 100 runs.
+- **Candidates:** every one-slot loadout from the sensor's triggers (no `requiredSensor`, or `requiredSensor` equal to the sensor's name) x actions usable by the build (Piercing Dash needs the Dagger form, Focus Fire needs a Leader). Cap 200 as a guard; if exceeded, take a seeded sample (my call) so the cap is reproducible.
+- **Catalog source (my call):** the spec gets a catalog-dump mode that prints trigger/action/sensor data, so the node driver never re-parses TypeScript.
+- **Search (offset 0, 100 runs per candidate):** score every one-slot loadout; take the best; hill-climb by appending one pair at a time (all remaining pairs, 100 runs each) up to the processor's slot count; stop early when no extension beats the current best by a Wilson-overlap-free margin (my call: otherwise stop at the slot cap).
+- **Confirm:** only the single best loadout by search rate (ties: fewer slots, then id order) and the default-routines baseline run 100+ runs at seed offset 1000+. Confirming several and picking the best would reintroduce selection bias. The verdict uses only these numbers.
+- **Verdict:** default wins <= 50% and upper bound <= 60%; answer wins >= 80% and lower bound >= 70%.
+- **Output:** top loadouts table, verdict, loadouts evaluated, `--out` raw JSON. "No loadout" claims are labelled as covering the searched set only.
+- **Breadth check:** separate mode: takes confirmed answers across a tier's pairings and reports whether any single loadout passes more than half.
+- **Budget (measured timing above):** one-slot stage about 30 x 100 fights = 7-8 min; each extension step about 7-8 min; confirmation about 1 min. Sequential for v1; 4 cores here, parallel workers not needed to ship.
+- **Tests:** pure `.mjs` unit tests (enumeration, cap sampling, extension, verdict) next to `wilson.test.mjs`, run by `npm run check`.
+- **Docs:** `docs/development_protocols.md` Section 3 gets the command; roadmap step 1 is trimmed to what remains.
 
 ## Left to the builder
-Batch-mode message shape between driver and spec, exact screening/promotion sizes after timing, file layout of the pure search module.
+Catalog-dump line format, file layout of the pure search module.
