@@ -9,6 +9,7 @@
     "test": "ng test",
     "check": "node scripts/check.mjs",
     "sim": "node scripts/sim.mjs",
+    "sim:search": "node scripts/sim-search.mjs",
     "coverage": "ng test --watch=false --coverage"
   },
   "private": true,
