@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
+  STARTER_FORM_ID,
+  climbStep,
   createLoadoutBuilds,
   describeSearchDrone,
   estimateSeconds,
@@ -82,12 +85,16 @@ describe('describeSearchDrone', () => {
     assert.equal(drone.hasLeader, false);
     assert.notEqual(drone.formId, 'form-dagger');
   });
-  it('reads sensor name, slot count, form and Leader role from the build', () => {
+  it('reads sensor name, slot count and form from the build', () => {
     const drone = describeSearchDrone(buildFile, 'EM', catalog);
     assert.deepEqual(
       { sensorName: drone.sensorName, processorSlots: drone.processorSlots, formId: drone.formId, hasLeader: drone.hasLeader },
-      { sensorName: 'EM Scanner', processorSlots: 3, formId: 'form-dagger', hasLeader: true },
+      { sensorName: 'EM Scanner', processorSlots: 3, formId: 'form-dagger', hasLeader: false },
     );
+  });
+  it('never reports a Leader for a lone drone, even with the MASTER role', () => {
+    const lone = { builds: [{ name: 'Lone master', drones: [{ role: 'MASTER' }] }] };
+    assert.equal(describeSearchDrone(lone, 'Lone master', catalog).hasLeader, false);
   });
   it('fails loudly on an unknown build, a squad, or parts missing from the catalog', () => {
     assert.throws(() => describeSearchDrone(buildFile, 'Nope', catalog), /Unknown build "Nope"/);
@@ -123,6 +130,33 @@ describe('extensionBeatsCurrent', () => {
     assert.equal(extensionBeatsCurrent({ wins: 100, trials: 100 }, { wins: 100, trials: 100 }), false);
     assert.equal(extensionBeatsCurrent({ wins: 0, trials: 100 }, { wins: 0, trials: 100 }), false);
     assert.equal(extensionBeatsCurrent({ wins: 0, trials: 100 }, { wins: 100, trials: 100 }), true);
+  });
+});
+
+describe('climbStep', () => {
+  const oneSlot = { name: 'one', loadout: [['t1', 'a1']], wins: 95, trials: 100 };
+  const extensionA = { name: 'ext-a', loadout: [['t1', 'a1'], ['t2', 'a2']], wins: 97, trials: 100 };
+  const extensionB = { name: 'ext-b', loadout: [['t1', 'a1'], ['t3', 'a3']], wins: 90, trials: 100 };
+  it('keeps the current loadout when the best extension only overlaps it', () => {
+    const step = climbStep(oneSlot, [extensionB, extensionA]);
+    assert.equal(step.accepted, false);
+    assert.equal(step.best, oneSlot);
+  });
+  it('accepts the best extension when its Wilson low exceeds the current high', () => {
+    const weak = { name: 'weak', loadout: [['t1', 'a1']], wins: 40, trials: 100 };
+    const strong = { name: 'strong', loadout: [['t1', 'a1'], ['t2', 'a2']], wins: 80, trials: 100 };
+    const step = climbStep(weak, [strong, extensionB]);
+    assert.equal(step.accepted, true);
+    assert.equal(step.best, extensionB);
+  });
+});
+
+describe('STARTER_FORM_ID', () => {
+  it('matches the starter form (formDesigns[0] in src/app/data/hardware-inventory.data.ts)', () => {
+    assert.equal(STARTER_FORM_ID, 'form-shuriken');
+    const source = readFileSync(new URL('../../src/app/data/hardware-inventory.data.ts', import.meta.url), 'utf8');
+    const firstFormId = /formDesigns:\s*\[\s*\{\s*id:\s*'([^']+)'/.exec(source)?.[1];
+    assert.equal(firstFormId, STARTER_FORM_ID);
   });
 });
 

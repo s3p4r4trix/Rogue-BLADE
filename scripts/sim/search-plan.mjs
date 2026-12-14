@@ -4,6 +4,7 @@
  * hill-climb stop rule live here so `npm run check` can unit-test them without starting Angular.
  */
 import { TIER_TO_BOARD_SLOT } from './run-cells.mjs';
+import { rankLoadouts } from './loadout-search.mjs';
 import { wilsonInterval } from './wilson.mjs';
 
 /** Confirmation seeds start here; search seeds start at 0 (docs/development_protocols.md Section 3). */
@@ -16,7 +17,7 @@ const SECONDS_PER_ANGULAR_START = 10;
  * The starter form (DEFAULT_SHURIKEN, form-shuriken) used when the build leaves `formDesign` out.
  * WHY: only `requiredFormId` checks read it, and the starter form satisfies none of them.
  */
-const STARTER_FORM_ID = 'form-shuriken';
+export const STARTER_FORM_ID = 'form-shuriken';
 
 /**
  * Parses `--build <name> --builds <file> --tier <I|II|III> [--out <file>] [--confirmOffset n] [--maxSlots n]`.
@@ -103,7 +104,8 @@ export function describeSearchDrone(buildFile, buildName, catalog) {
     sensorName: sensor.name,
     processorSlots: processor.slots,
     formId: parts.formDesign ?? STARTER_FORM_ID,
-    hasLeader: droneSpec.role === 'MASTER',
+    // A lone drone has no Follower and no Leader to follow; Focus Fire needs both.
+    hasLeader: false,
   };
 }
 
@@ -143,6 +145,22 @@ export function createLoadoutBuilds(droneSpec, loadouts) {
  */
 export function extensionBeatsCurrent(currentBest, bestExtension) {
   return wilsonInterval(bestExtension.wins, bestExtension.trials).low > wilsonInterval(currentBest.wins, currentBest.trials).high;
+}
+
+/**
+ * One hill-climb step: decides whether the best extension replaces the current best.
+ * WHY: the loadout sent to confirmation is the climb's accepted loadout, never the max over every
+ * evaluated extension. Rejected extensions are noise; maxing over them inflates the winner's curse
+ * and contradicts the stop rule's own rationale.
+ *
+ * @param {{ wins: number, trials: number }} currentBest Accepted loadout so far.
+ * @param {{ wins: number, trials: number }[]} extensionResults Results of every extension of it.
+ * @returns {{ accepted: boolean, best: object }} `best` is the extension when accepted, else `currentBest`.
+ */
+export function climbStep(currentBest, extensionResults) {
+  const bestExtension = rankLoadouts(extensionResults)[0];
+  if (bestExtension && extensionBeatsCurrent(currentBest, bestExtension)) return { accepted: true, best: bestExtension };
+  return { accepted: false, best: currentBest };
 }
 
 /**

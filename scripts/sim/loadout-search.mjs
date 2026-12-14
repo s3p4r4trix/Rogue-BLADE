@@ -61,14 +61,26 @@ function listUsablePairs({ triggers, actions, sensorName, formId, hasLeader }) {
  * @returns {[string, string][]} Candidate pairs.
  */
 export function enumerateOneSlotLoadouts({ triggers, actions, sensorName, formId, hasLeader, cap, seed }) {
-  const pairs = listUsablePairs({ triggers, actions, sensorName, formId, hasLeader });
-  if (pairs.length <= cap) return pairs;
+  return sampleCandidates(listUsablePairs({ triggers, actions, sensorName, formId, hasLeader }), cap, seed);
+}
+
+/**
+ * Deterministically samples `items` down to `cap` (Fisher-Yates, mulberry32 seeded by `seed`).
+ * WHY shared: one-slot and extension rounds must obey the same candidate cap reproducibly.
+ * @template T
+ * @param {T[]} items Candidates (shuffled in place when over the cap).
+ * @param {number} cap Maximum candidates returned.
+ * @param {number} seed Sampling seed.
+ * @returns {T[]}
+ */
+export function sampleCandidates(items, cap, seed) {
+  if (items.length <= cap) return items;
   const nextRandom = createSeededRandom(seed);
-  for (let index = pairs.length - 1; index > 0; index--) {
+  for (let index = items.length - 1; index > 0; index--) {
     const swapIndex = Math.floor(nextRandom() * (index + 1));
-    [pairs[index], pairs[swapIndex]] = [pairs[swapIndex], pairs[index]];
+    [items[index], items[swapIndex]] = [items[swapIndex], items[index]];
   }
-  return pairs.slice(0, cap);
+  return items.slice(0, cap);
 }
 
 /**

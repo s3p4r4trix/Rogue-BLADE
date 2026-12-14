@@ -20,19 +20,19 @@
  */
 import { writeFileSync } from 'node:fs';
 import { MIN_RUNS, SETTLE_CAP_SECONDS, TICK_SECONDS, loadBuildFile, readCatalog, runCells } from './sim/run-cells.mjs';
-import { enumerateOneSlotLoadouts, evaluateGate, extendLoadout, rankLoadouts } from './sim/loadout-search.mjs';
+import { enumerateOneSlotLoadouts, evaluateGate, extendLoadout, rankLoadouts, sampleCandidates } from './sim/loadout-search.mjs';
 import {
+  climbStep,
   createLoadoutBuilds,
   describeSearchDrone,
   estimateSeconds,
-  extensionBeatsCurrent,
   loadoutName,
   parseSearchArgs,
   validateCatalog,
 } from './sim/search-plan.mjs';
 import { intervalText } from './sim/wilson.mjs';
 
-/** Gate candidate cap (roadmap M2.9); enumeration samples down to it reproducibly. */
+/** Gate candidate cap (roadmap M2.9); one-slot and extension rounds sample down to it reproducibly. */
 const CANDIDATE_CAP = 200;
 /** Fixed sampling seed so a capped candidate set is identical on every rerun. */
 const CANDIDATE_SAMPLING_SEED = 0;
@@ -158,6 +158,15 @@ function verdictLine(gate, searchedCount) {
 async function main() {
   const options = parseSearchArgs(process.argv.slice(2));
   const buildFile = loadBuildFile(options.builds);
+  // Cheap checks first (build name, single drone) so a typo does not cost the ~9 s Angular start.
+  const requestedBuild = buildFile.builds.find((candidate) => candidate.name === options.build);
+  if (!requestedBuild) {
+    throw new Error(`Unknown build "${options.build}". Builds in file: ${buildFile.builds.map((candidate) => candidate.name).join(', ')}`);
+  }
+  if (!Array.isArray(requestedBuild.drones) || requestedBuild.drones.length !== 1) {
+    throw new Error(`Build "${options.build}" has ${requestedBuild.drones?.length ?? 0} drones; sim:search supports a single drone only.`);
+  }
+  if (options.maxSlots !== null && options.maxSlots < 1) throw new Error('--maxSlots must be a positive integer.');
   const catalog = await readCatalog();
   validateCatalog(catalog);
   const drone = describeSearchDrone(buildFile, options.build, catalog);
@@ -183,17 +192,22 @@ async function main() {
   const evaluated = await searchStage(context, 'search 1 slot', oneSlotLoadouts);
   let currentBest = rankLoadouts(evaluated)[0];
   while (currentBest.loadout.length < slotLimit) {
-    const extensions = extendLoadout({ ...pairFilter, loadout: currentBest.loadout, slotLimit });
+    const extensions = sampleCandidates(
+      extendLoadout({ ...pairFilter, loadout: currentBest.loadout, slotLimit }),
+      CANDIDATE_CAP,
+      CANDIDATE_SAMPLING_SEED,
+    );
     if (extensions.length === 0) break;
     const extensionResults = await searchStage(context, `search ${currentBest.loadout.length + 1} slots`, extensions);
     evaluated.push(...extensionResults);
-    const bestExtension = rankLoadouts(extensionResults)[0];
-    if (!extensionBeatsCurrent(currentBest, bestExtension)) break;
-    currentBest = bestExtension;
+    const step = climbStep(currentBest, extensionResults);
+    if (!step.accepted) break;
+    currentBest = step.best;
   }
 
   const ranked = rankLoadouts(evaluated);
-  const answer = ranked[0];
+  // The climb's accepted loadout, not ranked[0]: rejected extensions are noise (see climbStep).
+  const answer = currentBest;
   printStagePlan('confirm', 2);
   const confirmBuilds = [
     ...createLoadoutBuilds(drone.droneSpec, [answer.loadout]),
