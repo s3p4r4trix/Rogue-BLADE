@@ -371,8 +371,9 @@ The loot system balances predictable resource gathering with massive, run-alteri
 
 The game uses a finite map structure to provide players with a clear ultimate goal, rather than aimless infinite scaling.
 
-* **Mega-City Sectors:** The game is divided into distinct Sectors (e.g., Slums, Industrial Core, Zenith Monolith).
-* **Node-Based Navigation:** Similar to Slay the Spire, players chart a course through a web of nodes (Combat, Elite, Scavenge, Rest/Workshop) culminating in a Sector Boss.
-* **Threat Bar (Tier Escalation):** A run opens on Tier I contracts only. Every strike raises a run-bound threat bar that lifts the contract board to harder tiers and drops the easiest ones, so a run always pushes forward. The bar never falls during a run and resets when the squad is wiped. Once the node map exists, sector depth drives the bar.
+* **Mega-City Sectors:** A run is the whole city: `3` sectors (e.g., Slums, Industrial Core, Zenith Monolith) of `10` layers each, about `30` nodes and about `24` fights (`core_mechanics.md` Section 6.9). Each sector ends in a Sector Boss; the last is the Zenith Monolith.
+* **Node-Based Navigation:** Similar to Slay the Spire, the map is a new random branching graph per run. The player sees the next `3` layers and the Boss; the rest is fog. Five node types: Combat, Elite, Alien Depot (shop, repair at full price), Rest (free repair up to half of max hull) and Boss. Guaranteed Rest and Depot spacing keeps a bad roll from stranding the squad.
+* **Repair Only At Stops:** Hull damage carries across fights and the Repair Deck works only at Rest and Depot nodes, so routes trade danger against hull. Gambits and part fabrication stay open anywhere.
+* **Threat Bar (Tier Escalation):** Map depth sets each fight's tier, about `8` layers per tier. A side branch may show one tier up or down, so the player picks safer or richer. The bar never falls during a run and resets when the squad is wiped.
 * **Permadeath:** If all deployed drones are destroyed, the run ends. The physical hardware equipped is lost forever. The player returns to the base with only permanent progress: unlocked Drone Bays, blueprints, `Polymer`, `Zenith Data`, Gambit routines, and Reverse-Engineered data. Bay 1 refills with the free Starter Kit so a wiped player can always relaunch. The run-bound Part Stash is lost with the run (`docs/roadmap.md` M3, Blueprints License).
 * **Endgame:** After defeating the final Zenith Monolith, players unlock the "Endless Simulation Matrix" for testing extreme, limit-breaking builds.
