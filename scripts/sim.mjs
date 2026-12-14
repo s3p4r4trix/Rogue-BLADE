@@ -20,14 +20,9 @@
  * Fights are seeded per run index (core_mechanics.md Section 8.18): rerunning the same config
  * and code prints identical numbers. Changing a combat random draw shifts every outcome.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { runCells } from './sim/run-cells.mjs';
-import { wilsonInterval } from './sim/wilson.mjs';
-
-const MIN_RUNS = 100;
-const SETTLE_CAP_SECONDS = 1800;
-const TICK_SECONDS = 1 / 30;
-const TIER_TO_BOARD_SLOT = { I: 0, II: 1, III: 2 };
+import { writeFileSync } from 'node:fs';
+import { MIN_RUNS, SETTLE_CAP_SECONDS, TICK_SECONDS, TIER_TO_BOARD_SLOT, loadBuildFile, runCells } from './sim/run-cells.mjs';
+import { intervalText, percent } from './sim/wilson.mjs';
 
 function parseArgs(argv) {
   const options = { builds: 'scripts/sim/reference-builds.json', tiers: 'I,II,III', runs: MIN_RUNS, out: null, seedOffset: '0' };
@@ -55,15 +50,6 @@ function parseArgs(argv) {
   return options;
 }
 
-function percent(value) {
-  return `${Math.round(value * 100)}%`.padStart(4);
-}
-
-function intervalText(successes, trials) {
-  const { low, high } = wilsonInterval(successes, trials);
-  return `${percent(successes / trials)} [${percent(low)}-${percent(high)}]`;
-}
-
 function summarizeCell(cell) {
   const runs = cell.runs;
   const total = runs.length;
@@ -85,10 +71,7 @@ function summarizeCell(cell) {
 }
 
 const options = parseArgs(process.argv.slice(2));
-const buildFile = JSON.parse(readFileSync(options.builds, 'utf8'));
-const unknownKeys = Object.keys(buildFile).filter((key) => key !== 'builds' && key !== 'overrides' && key !== 'whatIf' && key !== '_comment');
-if (unknownKeys.length > 0) throw new Error(`Unknown key(s) in ${options.builds}: ${unknownKeys.join(', ')}. Allowed: builds, overrides, whatIf.`);
-if (!Array.isArray(buildFile.builds) || buildFile.builds.length === 0) throw new Error(`${options.builds} has no builds.`);
+const buildFile = loadBuildFile(options.builds);
 const config = {
   builds: buildFile.builds,
   overrides: buildFile.overrides,

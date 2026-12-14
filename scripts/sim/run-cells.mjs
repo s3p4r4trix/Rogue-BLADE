@@ -4,6 +4,38 @@
  * instead of duplicating the spawn and parsing logic.
  */
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+/**
+ * Protocol constants shared by `npm run sim` and `npm run sim:search`.
+ * WHY here: both runners must play fights under the same protocol (docs/development_protocols.md
+ * Section 3); one definition keeps them from drifting apart.
+ */
+/** Fewest runs per cell; below this the Wilson intervals are too wide to quote. */
+export const MIN_RUNS = 100;
+/** Seconds past the contract length before an open fight counts as unsettled (a loss). */
+export const SETTLE_CAP_SECONDS = 1800;
+/** Fixed simulation step, matching the game's 30 Hz tick. */
+export const TICK_SECONDS = 1 / 30;
+/** Contract board tier label to board slot index in the sim spec. */
+export const TIER_TO_BOARD_SLOT = { I: 0, II: 1, III: 2 };
+
+/**
+ * Reads and validates a builds file (`builds`, optional `overrides`, `whatIf`, `_comment`).
+ *
+ * WHY shared: a misspelled top-level key would silently run an unpatched baseline, so both runners
+ * reject it with the same message.
+ *
+ * @param {string} path Path to the JSON builds file.
+ * @returns {{ builds: object[], overrides?: object, whatIf?: object }}
+ */
+export function loadBuildFile(path) {
+  const buildFile = JSON.parse(readFileSync(path, 'utf8'));
+  const unknownKeys = Object.keys(buildFile).filter((key) => key !== 'builds' && key !== 'overrides' && key !== 'whatIf' && key !== '_comment');
+  if (unknownKeys.length > 0) throw new Error(`Unknown key(s) in ${path}: ${unknownKeys.join(', ')}. Allowed: builds, overrides, whatIf.`);
+  if (!Array.isArray(buildFile.builds) || buildFile.builds.length === 0) throw new Error(`${path} has no builds.`);
+  return buildFile;
+}
 
 /**
  * Runs the sim spec once with the given config and streams its stdout line by line.

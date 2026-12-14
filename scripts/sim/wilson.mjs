@@ -20,3 +20,26 @@ export function wilsonInterval(successes, trials) {
   const halfWidth = (Z_95 * Math.sqrt((rate * (1 - rate)) / trials + zSquared / (4 * trials * trials))) / denominator;
   return { low: Math.max(0, center - halfWidth), high: Math.min(1, center + halfWidth) };
 }
+
+/**
+ * Formats a fraction as a right-aligned whole percent ("  7%", " 45%", "100%").
+ * WHY fixed width: the sim tables align columns by padding, so every percent takes four characters.
+ *
+ * @param {number} value Fraction in [0, 1].
+ * @returns {string}
+ */
+export function percent(value) {
+  return `${Math.round(value * 100)}%`.padStart(4);
+}
+
+/**
+ * Formats a rate with its Wilson 95% interval, the one way the protocol quotes win and death rates.
+ *
+ * @param {number} successes Fights that met the condition.
+ * @param {number} trials Total fights.
+ * @returns {string} For example " 45% [ 36%- 55%]".
+ */
+export function intervalText(successes, trials) {
+  const { low, high } = wilsonInterval(successes, trials);
+  return `${percent(successes / trials)} [${percent(low)}-${percent(high)}]`;
+}
