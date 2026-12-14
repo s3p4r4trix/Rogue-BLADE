@@ -20,14 +20,9 @@
  * Fights are seeded per run index (core_mechanics.md Section 8.18): rerunning the same config
  * and code prints identical numbers. Changing a combat random draw shifts every outcome.
  */
-import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { wilsonInterval } from './sim/wilson.mjs';
-
-const MIN_RUNS = 100;
-const SETTLE_CAP_SECONDS = 1800;
-const TICK_SECONDS = 1 / 30;
-const TIER_TO_BOARD_SLOT = { I: 0, II: 1, III: 2, IV: 3 };
+import { writeFileSync } from 'node:fs';
+import { MIN_RUNS, SETTLE_CAP_SECONDS, TICK_SECONDS, TIER_TO_BOARD_SLOT, loadBuildFile, runCells } from './sim/run-cells.mjs';
+import { intervalText, percent } from './sim/wilson.mjs';
 
 function parseArgs(argv) {
   const options = { builds: 'scripts/sim/reference-builds.json', tiers: 'I,II,III', runs: MIN_RUNS, out: null, seedOffset: '0' };
@@ -55,15 +50,6 @@ function parseArgs(argv) {
   return options;
 }
 
-function percent(value) {
-  return `${Math.round(value * 100)}%`.padStart(4);
-}
-
-function intervalText(successes, trials) {
-  const { low, high } = wilsonInterval(successes, trials);
-  return `${percent(successes / trials)} [${percent(low)}-${percent(high)}]`;
-}
-
 function summarizeCell(cell) {
   const runs = cell.runs;
   const total = runs.length;
@@ -84,44 +70,8 @@ function summarizeCell(cell) {
   return { total, wins, anyDeath, unsettled, hullLost, seconds, enemyText };
 }
 
-async function runSimulator(config) {
-  return new Promise((resolve, reject) => {
-    const child = spawn('npx', ['ng', 'run', 'rogue-blade:sim'], {
-      env: { ...process.env, SIM_CONFIG: JSON.stringify(config) },
-      stdio: ['ignore', 'pipe', 'inherit']
-    });
-    const cells = [];
-    let buffer = '';
-    let testsFailed = false;
-    child.stdout.on('data', (chunk) => {
-      buffer += chunk.toString();
-      let newline;
-      while ((newline = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, newline);
-        buffer = buffer.slice(newline + 1);
-        const marker = line.indexOf('SIMCELL');
-        if (marker >= 0) {
-          const cell = JSON.parse(line.slice(marker + 'SIMCELL'.length));
-          cells.push(cell);
-          process.stderr.write(`[sim] finished ${cell.build} at ${cell.tier} (${cells.length} cells)\n`);
-        } else if (/Tests\s.*failed|Error:/.test(line)) {
-          testsFailed = true;
-          process.stderr.write(line + '\n');
-        }
-      }
-    });
-    child.on('close', (code) => {
-      if (code !== 0 || testsFailed) reject(new Error(`Simulator exited with code ${code}. See the output above.`));
-      else resolve(cells);
-    });
-  });
-}
-
 const options = parseArgs(process.argv.slice(2));
-const buildFile = JSON.parse(readFileSync(options.builds, 'utf8'));
-const unknownKeys = Object.keys(buildFile).filter((key) => key !== 'builds' && key !== 'overrides' && key !== 'whatIf' && key !== '_comment');
-if (unknownKeys.length > 0) throw new Error(`Unknown key(s) in ${options.builds}: ${unknownKeys.join(', ')}. Allowed: builds, overrides, whatIf.`);
-if (!Array.isArray(buildFile.builds) || buildFile.builds.length === 0) throw new Error(`${options.builds} has no builds.`);
+const buildFile = loadBuildFile(options.builds);
 const config = {
   builds: buildFile.builds,
   overrides: buildFile.overrides,
@@ -137,7 +87,7 @@ process.stderr.write(
     `(about ${Math.ceil((config.builds.length * config.boardSlots.length * config.runs * 0.2) / 60)} min)\n`
 );
 
-const cells = await runSimulator(config);
+const cells = await runCells(config);
 const expectedCells = config.builds.length * config.boardSlots.length;
 if (cells.length !== expectedCells) {
   throw new Error(`Expected ${expectedCells} cells (builds x tiers) but the simulator returned ${cells.length}. Results would be partial.`);

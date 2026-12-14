@@ -64,6 +64,8 @@ interface SimConfig {
   whatIf?: SimWhatIf;
   /** Shifts the run index used for seeds, so a number tuned on offset 0 can be confirmed on unseen fights. */
   seedOffset?: number;
+  /** When true the spec only prints the SIMCATALOG line (no fights), for the search driver. */
+  catalogOnly?: boolean;
 }
 
 /**
@@ -196,6 +198,22 @@ describe('battle simulator', () => {
     const rawConfig = nodeProcess.env['SIM_CONFIG'];
     if (!rawConfig) throw new Error('SIM_CONFIG is missing. Run the simulator with `npm run sim`.');
     const config = JSON.parse(rawConfig) as SimConfig;
+
+    if (config.catalogOnly) {
+      // WHY: the search driver reads triggers, actions, sensors and processors from the engine's own data
+      // instead of parsing TypeScript. Processor slot count is stored as routineCapacity.
+      nodeProcess.stdout.write(
+        'SIMCATALOG' +
+          JSON.stringify({
+            triggers: AVAILABLE_TRIGGERS.map((trigger) => ({ id: trigger.id, requiredSensor: trigger.requiredSensor })),
+            actions: AVAILABLE_ACTIONS.map((action) => ({ id: action.id, requiredFormId: action.requiredFormId })),
+            sensors: HARDWARE_INVENTORY.sensors.map((sensor) => ({ id: sensor.id, name: sensor.name })),
+            processors: HARDWARE_INVENTORY.processors.map((processor) => ({ id: processor.id, slots: processor.routineCapacity }))
+          }) +
+          '\n'
+      );
+      return;
+    }
 
     for (const [slot, patches] of Object.entries(config.overrides ?? {}) as [PartSlot, Record<string, Record<string, number>>][]) {
       if (!(slot in PART_CATALOG)) throw new Error(`Unknown slot "${slot}" in overrides. Valid slots: ${Object.keys(PART_CATALOG).join(', ')}`);
