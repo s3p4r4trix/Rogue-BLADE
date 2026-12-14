@@ -194,6 +194,7 @@ Actions dictate Gambit override behavior once a trigger is met. Energy is spent 
 *   **Scrap-Metal**: Rusted appliance parts. The starter hull and the deliberate worst choice: lowest HP and armor for its weight.
 *   **Carbon-Composite**: Lightweight salvaged airframe plating. The lightest hull.
 *   **Durasteel**: Heavy, heat-resistant, and extremely tough.
+*   **Tungsten-Weave**: Woven plating (700 HP, 50 armor) that bridges Durasteel and Neutronium for Tier IV entry.
 *   **Neutronium-Cast**: The toughest hull (1000 HP, 60 armor) but requires elite engines to fly.
 
 ## 6.3 Energy Systems
@@ -245,7 +246,7 @@ Zenith forces utilize advanced tactical protocols:
 *   **Restrained glow:** Faces stay dark gunmetal, edges carry the metal finish, and only small accent parts glow. A drone must never read as one emissive blob.
 *   **What changes the look (locked):**
     *   **Form** picks the model.
-    *   **Hull** picks the edge metal finish, keyed per part (not per tier): Scrap-Metal rusty, Carbon-Composite matte dark, Durasteel polished steel, Neutronium-Cast near-black mirror.
+    *   **Hull** picks the edge metal finish, keyed per part (not per tier): Scrap-Metal rusty, Carbon-Composite matte dark, Durasteel polished steel, Tungsten-Weave brushed grey tungsten, Neutronium-Cast near-black mirror.
     *   **Blade** picks the glow color by damage type (Slashing sky blue, Kinetic amber, Energy red, EMP cyan). The plain starter edge does not glow, so any blade upgrade visibly lights up.
     *   **Engine** shows only through its exhaust trail: Drifter plain, Hauler short and thick, Screamer long and bright, Ghost barely visible. The trail matches the engine's speed and stealth stats.
     *   **Squad role** keeps its core color and ring. All other slots (cell, reactor, sensor, processor, shield generator, AI module) have no model change; shields already show as the shield dome.

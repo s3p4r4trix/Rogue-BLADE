@@ -39,12 +39,12 @@ describe('ResearchService', () => {
   });
 
   /**
-   * WHY: Genesis Chamber must expose all 23 hardware nodes plus Bays 2–5 and Semi-AI modules
+   * WHY: Genesis Chamber must expose all 24 hardware nodes plus Bays 2–5 and Semi-AI modules
    * matching core_mechanics.md Section 6.5 costs and prerequisites.
    */
-  it('should load all 29 research projects including Drone Bays 2–5 and Semi-AI modules', () => {
+  it('should load all 30 research projects including Drone Bays 2–5 and Semi-AI modules', () => {
     const projects = service.projects();
-    expect(projects.length).toBe(29);
+    expect(projects.length).toBe(30);
 
     const bay2 = projects.find((p) => p.id === 'res-bay-2');
     const feral = projects.find((p) => p.id === 'res-semi-feral');

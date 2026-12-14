@@ -200,6 +200,16 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
 
   // ─── Tier III Unlocks (15s) ───
   {
+    id: 'res-tungsten',
+    name: 'Tungsten-Weave Hull',
+    description: 'Tier III hull with 700 HP and 50 armor; the step between Durasteel and Neutronium.',
+    category: 'ALLOY',
+    cost: { polymer: 100, zenithData: 30 },
+    timeToCompleteSeconds: 12,
+    unlockedComponentId: 'hull-tungsten',
+    prerequisites: ['res-durasteel']
+  },
+  {
     id: 'res-neutronium',
     name: 'Neutronium-Cast Hull',
     description: 'Endgame 1000 HP fortress armor; pairs with Hauler/Sphere.',
@@ -207,7 +217,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     cost: { polymer: 180, zenithData: 50 },
     timeToCompleteSeconds: 15,
     unlockedComponentId: 'hull-neutronium',
-    prerequisites: ['res-durasteel']
+    prerequisites: ['res-tungsten']
   },
   {
     id: 'res-omni',
