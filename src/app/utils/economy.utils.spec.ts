@@ -84,10 +84,10 @@ describe('economy.utils', () => {
       const cost = getDroneFabricationCost(bay)!;
       expect(cost.scrap).toBe(cost.credits! / 2);
     }
-    // 6.7.4: Polymer is 25% of each bay's research Polymer price (6.5), rounded.
+    // 6.7.4: Polymer is 50% of each bay's research Polymer price (6.5, halved 2026-12-14), rounded; it was 25% of the old price, so the values did not move.
     for (const bay of [2, 3, 4, 5]) {
       const researchPolymer = DEFAULT_RESEARCH_PROJECT_DEFINITIONS.find((project) => project.unlockedBayNumber === bay)!.cost.polymer!;
-      expect(getDroneFabricationCost(bay)!.polymer).toBe(Math.round(researchPolymer * 0.25));
+      expect(getDroneFabricationCost(bay)!.polymer).toBe(Math.round(researchPolymer * 0.5));
     }
     expect(getDroneFabricationCost(1)).toBeNull();
     expect(getDroneFabricationCost(6)).toBeNull();

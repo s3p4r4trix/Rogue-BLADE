@@ -20,7 +20,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Carbon-Composite Layup',
     description: 'Lightweight salvaged airframe plating with higher armor.',
     category: 'ALLOY',
-    cost: { polymer: 50, zenithData: 12 },
+    cost: { polymer: 25, zenithData: 6 },
     timeToCompleteSeconds: 5,
     unlockedComponentId: 'hull-carbon',
     prerequisites: []
@@ -30,7 +30,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Hauler Mag-Lev Drive',
     description: 'Armored engine housing: +60 hull HP and +6 armor at the cost of speed.',
     category: 'COMPONENT',
-    cost: { polymer: 45, zenithData: 13 },
+    cost: { polymer: 23, zenithData: 7 },
     timeToCompleteSeconds: 6,
     unlockedComponentId: 'eng-hauler',
     prerequisites: []
@@ -40,7 +40,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Ghost Stealth Baffles',
     description: 'Silenced propulsion suppressing hostile radar lock range.',
     category: 'COMPONENT',
-    cost: { polymer: 60, zenithData: 16 },
+    cost: { polymer: 30, zenithData: 8 },
     timeToCompleteSeconds: 7,
     unlockedComponentId: 'eng-ghost',
     prerequisites: []
@@ -50,7 +50,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Hammer Kinetic Profile',
     description: 'Blunt-mass impact rim scaling with velocity and weight.',
     category: 'COMPONENT',
-    cost: { polymer: 55, zenithData: 15 },
+    cost: { polymer: 28, zenithData: 8 },
     timeToCompleteSeconds: 6,
     unlockedComponentId: 'blade-hammer',
     prerequisites: []
@@ -60,7 +60,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'EM Field Scanner',
     description: 'Unlocks Enemy Shielded and Enemy Charging Gambit triggers.',
     category: 'UTILITY',
-    cost: { polymer: 40, zenithData: 14 },
+    cost: { polymer: 20, zenithData: 7 },
     timeToCompleteSeconds: 5,
     unlockedComponentId: 'sens-em',
     prerequisites: []
@@ -70,7 +70,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Thermal / Lidar Matrix',
     description: 'Unlocks Incoming Fire and Enemy Vulnerable triggers.',
     category: 'UTILITY',
-    cost: { polymer: 50, zenithData: 16 },
+    cost: { polymer: 25, zenithData: 8 },
     timeToCompleteSeconds: 6,
     unlockedComponentId: 'sens-thermal',
     prerequisites: []
@@ -80,7 +80,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Disc Chassis Blueprint',
     description: 'Armored all-rounder: 1.3x armor at full speed and damage.',
     category: 'ALLOY',
-    cost: { polymer: 45, zenithData: 13 },
+    cost: { polymer: 23, zenithData: 7 },
     timeToCompleteSeconds: 5,
     unlockedComponentId: 'form-disc',
     prerequisites: []
@@ -90,7 +90,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Dagger Chassis Blueprint',
     description: 'High-speed, high-crit interceptor chassis (50% crit armor pierce) & Piercing Dash Gambit.',
     category: 'ALLOY',
-    cost: { polymer: 55, zenithData: 15 },
+    cost: { polymer: 28, zenithData: 8 },
     timeToCompleteSeconds: 6,
     unlockedComponentId: 'form-dagger',
     prerequisites: []
@@ -100,7 +100,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Fusion Reactor Core',
     description: '9/sec energy regeneration with no heat signature.',
     category: 'COMPONENT',
-    cost: { polymer: 70, zenithData: 20 },
+    cost: { polymer: 35, zenithData: 10 },
     timeToCompleteSeconds: 8,
     unlockedComponentId: 'react-fusion',
     prerequisites: []
@@ -112,7 +112,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Durasteel Synthesis',
     description: 'Tier II industrial hull with 300 HP and 25 armor.',
     category: 'ALLOY',
-    cost: { polymer: 130, zenithData: 36 },
+    cost: { polymer: 65, zenithData: 18 },
     timeToCompleteSeconds: 10,
     unlockedComponentId: 'hull-durasteel',
     prerequisites: ['res-carbon']
@@ -122,7 +122,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Cortex Logic Gates',
     description: '3 Gambit slots and faster processor evaluation cadence.',
     category: 'AI',
-    cost: { polymer: 120, zenithData: 38 },
+    cost: { polymer: 60, zenithData: 19 },
     timeToCompleteSeconds: 10,
     unlockedComponentId: 'proc-cortex',
     prerequisites: ['res-em-scanner']
@@ -132,7 +132,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Vibro-Blade Oscillators',
     description: 'High-crit slashing rim for tearing unarmored hostiles.',
     category: 'COMPONENT',
-    cost: { polymer: 125, zenithData: 35 },
+    cost: { polymer: 63, zenithData: 18 },
     timeToCompleteSeconds: 10,
     unlockedComponentId: 'blade-vibro',
     prerequisites: ['res-hammer']
@@ -142,7 +142,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Voltiac Energy Cell',
     description: 'Triples onboard energy pool to 300 for heavy Gambit rotations.',
     category: 'COMPONENT',
-    cost: { polymer: 140, zenithData: 40 },
+    cost: { polymer: 70, zenithData: 20 },
     timeToCompleteSeconds: 10,
     unlockedComponentId: 'cell-voltiac',
     prerequisites: ['res-fusion']
@@ -152,7 +152,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Terahertz Penetrator',
     description: 'Sees enemies through cover and unlocks Flank Exposed trigger.',
     category: 'UTILITY',
-    cost: { polymer: 135, zenithData: 39 },
+    cost: { polymer: 68, zenithData: 20 },
     timeToCompleteSeconds: 11,
     unlockedComponentId: 'sens-terahertz',
     prerequisites: ['res-thermal']
@@ -162,7 +162,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Long-Range Radar Array',
     description: 'Extends target acquisition range across the full 800u arena and unlocks Ally Critical.',
     category: 'UTILITY',
-    cost: { polymer: 110, zenithData: 34 },
+    cost: { polymer: 55, zenithData: 17 },
     timeToCompleteSeconds: 10,
     unlockedComponentId: 'sens-radar',
     prerequisites: ['res-thermal']
@@ -172,7 +172,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Sphere Chassis Blueprint',
     description: 'Heavy 2.0x damage and 1.7x armor juggernaut frame.',
     category: 'ALLOY',
-    cost: { polymer: 140, zenithData: 40 },
+    cost: { polymer: 70, zenithData: 20 },
     timeToCompleteSeconds: 11,
     unlockedComponentId: 'form-sphere',
     prerequisites: ['res-form-disc']
@@ -182,7 +182,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Ion-Edge Chassis Blueprint',
     description: 'Agile 1.1x speed and 1.2x crit geometric frame.',
     category: 'ALLOY',
-    cost: { polymer: 130, zenithData: 38 },
+    cost: { polymer: 65, zenithData: 19 },
     timeToCompleteSeconds: 11,
     unlockedComponentId: 'form-ion',
     prerequisites: ['res-form-dagger']
@@ -192,7 +192,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Scrap-Capacitor Shield',
     description: 'Active recharging energy barrier absorbing incoming fire.',
     category: 'SHIELD',
-    cost: { polymer: 160, zenithData: 45 },
+    cost: { polymer: 80, zenithData: 23 },
     timeToCompleteSeconds: 12,
     unlockedComponentId: 'shield-basic',
     prerequisites: ['res-fusion']
@@ -204,7 +204,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Neutronium-Cast Hull',
     description: 'Endgame 1000 HP fortress armor; pairs with Hauler/Sphere.',
     category: 'ALLOY',
-    cost: { polymer: 360, zenithData: 100 },
+    cost: { polymer: 180, zenithData: 50 },
     timeToCompleteSeconds: 15,
     unlockedComponentId: 'hull-neutronium',
     prerequisites: ['res-durasteel']
@@ -214,7 +214,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Omni-Node Quantum Core',
     description: '5 Gambit slots with ultra-fast 0.05s baseline reaction latency; draws 3 EU/s.',
     category: 'AI',
-    cost: { polymer: 320, zenithData: 95 },
+    cost: { polymer: 160, zenithData: 48 },
     timeToCompleteSeconds: 15,
     unlockedComponentId: 'proc-omni',
     prerequisites: ['res-cortex']
@@ -224,7 +224,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Plasma Energy Blade',
     description: '100 base damage Energy blade shredding Zenith shields (2.0x).',
     category: 'COMPONENT',
-    cost: { polymer: 340, zenithData: 90 },
+    cost: { polymer: 170, zenithData: 45 },
     timeToCompleteSeconds: 15,
     unlockedComponentId: 'blade-energy',
     prerequisites: ['res-vibro']
@@ -234,7 +234,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Screamer Overdrive Engine',
     description: 'Extreme 580 top speed and 920 acceleration racing thruster.',
     category: 'COMPONENT',
-    cost: { polymer: 300, zenithData: 85 },
+    cost: { polymer: 150, zenithData: 43 },
     timeToCompleteSeconds: 15,
     unlockedComponentId: 'eng-screamer',
     prerequisites: ['res-ghost']
@@ -244,7 +244,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Antimatter Reactor',
     description: '18/sec energy regeneration with a bright heat signature (-25 stealth).',
     category: 'SHIELD',
-    cost: { polymer: 380, zenithData: 110 },
+    cost: { polymer: 190, zenithData: 55 },
     timeToCompleteSeconds: 15,
     unlockedComponentId: 'react-antimatter',
     prerequisites: ['res-shielding']
@@ -256,7 +256,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Drone Bay 2',
     description: 'Permanently unlocks a second bay. Fabricate its drone each run with Credits, Scrap, and some Polymer.',
     category: 'SQUAD',
-    cost: { polymer: 100, zenithData: 25 },
+    cost: { polymer: 50, zenithData: 13 },
     timeToCompleteSeconds: 8,
     unlockedBayNumber: 2,
     prerequisites: []
@@ -266,7 +266,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Drone Bay 3',
     description: 'Permanently unlocks a third bay. Fabricate its drone each run with Credits, Scrap, and some Polymer.',
     category: 'SQUAD',
-    cost: { polymer: 220, zenithData: 60 },
+    cost: { polymer: 110, zenithData: 30 },
     timeToCompleteSeconds: 12,
     unlockedBayNumber: 3,
     prerequisites: ['res-bay-2']
@@ -276,7 +276,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Drone Bay 4',
     description: 'Permanently unlocks a fourth bay. Fabricate its drone each run with Credits, Scrap, and some Polymer.',
     category: 'SQUAD',
-    cost: { polymer: 420, zenithData: 110 },
+    cost: { polymer: 210, zenithData: 55 },
     timeToCompleteSeconds: 15,
     unlockedBayNumber: 4,
     prerequisites: ['res-bay-3']
@@ -286,7 +286,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Drone Bay 5',
     description: 'Permanently unlocks the fifth bay for the full 5-drone Swarm cap.',
     category: 'SQUAD',
-    cost: { polymer: 750, zenithData: 200 },
+    cost: { polymer: 375, zenithData: 100 },
     timeToCompleteSeconds: 20,
     unlockedBayNumber: 5,
     prerequisites: ['res-bay-4']
@@ -296,7 +296,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Scrap-Code "Feral"',
     description: 'Enables the Swarm Leader role (0.85x latency mult, 70% IFF command accuracy).',
     category: 'AI',
-    cost: { polymer: 60, zenithData: 18 },
+    cost: { polymer: 30, zenithData: 9 },
     timeToCompleteSeconds: 7,
     unlockedComponentId: 'semi-feral',
     prerequisites: ['res-bay-2']
@@ -306,7 +306,7 @@ export const DEFAULT_RESEARCH_PROJECT_DEFINITIONS: readonly ResearchProjectDefin
     name: 'Aegis "Guardian"',
     description: 'High-precision Swarm Leader AI (0.90x latency mult, 95% IFF command accuracy).',
     category: 'AI',
-    cost: { polymer: 160, zenithData: 45 },
+    cost: { polymer: 80, zenithData: 23 },
     timeToCompleteSeconds: 12,
     unlockedComponentId: 'semi-guardian',
     prerequisites: ['res-semi-feral', 'res-cortex']

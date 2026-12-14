@@ -3,12 +3,12 @@ import { getPartFabricationCost } from './part-stash.utils';
 
 describe('part-stash.utils', () => {
   /**
-   * WHY: core_mechanics.md 6.8.4 examples. Price is 4 Credits and 2 Scrap per blueprint Zenith Data,
+   * WHY: core_mechanics.md 6.8.4 examples. Price is 8 Credits and 4 Scrap per (halved) blueprint Zenith Data,
    * so the documented table must hold exactly.
    */
   it.each([
     ['hull-carbon', 48, 24],
-    ['blade-hammer', 60, 30],
+    ['blade-hammer', 64, 32],
     ['hull-durasteel', 144, 72],
     ['blade-energy', 360, 180],
     ['hull-neutronium', 400, 200]

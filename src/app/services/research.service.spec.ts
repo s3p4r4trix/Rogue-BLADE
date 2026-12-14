@@ -52,7 +52,7 @@ describe('ResearchService', () => {
 
     expect(bay2).toMatchObject({
       category: 'SQUAD',
-      cost: { polymer: 100, zenithData: 25 },
+      cost: { polymer: 50, zenithData: 13 },
       timeToCompleteSeconds: 8,
       unlockedBayNumber: 2,
       prerequisites: []
