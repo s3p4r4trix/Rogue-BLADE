@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { describe, it } from 'node:test';
 import {
   STARTER_FORM_ID,
@@ -160,7 +161,22 @@ describe('STARTER_FORM_ID', () => {
   });
 });
 
+describe('parseSearchArgs --workers', () => {
+  it('defaults to min(4, availableParallelism)', () => {
+    assert.equal(parseSearchArgs(requiredArgs).workers, Math.min(4, availableParallelism()));
+  });
+  it('accepts an explicit integer', () => {
+    assert.equal(parseSearchArgs([...requiredArgs, '--workers', '3']).workers, 3);
+  });
+  it('rejects 0, negatives and non-integers', () => {
+    for (const bad of ['0', '-1', '2.5', 'x']) assert.throws(() => parseSearchArgs([...requiredArgs, '--workers', bad]), /--workers/);
+  });
+});
+
 describe('estimateSeconds', () => {
+  it('divides fight time by workers but not the Angular start', () => {
+    assert.equal(estimateSeconds(3000, 1, 4), 122.5);
+  });
   it('charges 0.15 s per fight plus 10 s per Angular start', () => {
     assert.equal(estimateSeconds(3000, 1), 460);
   });

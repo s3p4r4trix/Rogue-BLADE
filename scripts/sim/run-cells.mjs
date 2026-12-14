@@ -118,3 +118,92 @@ export async function readCatalog() {
   if (!catalog) throw new Error('Catalog dump finished without a SIMCATALOG line.');
   return catalog;
 }
+
+/**
+ * Splits builds into at most `workerCount` contiguous, non-empty chunks of near-equal size.
+ *
+ * WHY contiguous and balanced: every build costs the same fights, so equal sizes equalise worker
+ * wall time; capping chunks at the build count avoids spawning an Angular start (about 10 s) for
+ * an empty worker.
+ *
+ * @param {object[]} builds Builds of one round.
+ * @param {number} workerCount Requested parallel processes (integer >= 1).
+ * @returns {object[][]} Chunks whose concatenation equals `builds`.
+ */
+export function splitBuildsForWorkers(builds, workerCount) {
+  if (!Number.isInteger(workerCount) || workerCount < 1) throw new Error(`workerCount must be an integer >= 1, got ${workerCount}.`);
+  const chunkCount = Math.min(workerCount, builds.length);
+  const baseSize = chunkCount === 0 ? 0 : Math.floor(builds.length / chunkCount);
+  const largerChunks = chunkCount === 0 ? 0 : builds.length % chunkCount;
+  const chunks = [];
+  let start = 0;
+  for (let index = 0; index < chunkCount; index += 1) {
+    const size = baseSize + (index < largerChunks ? 1 : 0);
+    chunks.push(builds.slice(start, start + size));
+    start += size;
+  }
+  return chunks;
+}
+
+/**
+ * Reorders cells to follow the original build order (stable within a build, so tier order survives).
+ *
+ * WHY: workers finish in any order and runCells reports completion order; callers and `--out`
+ * files expect the same ordering a single process gives.
+ *
+ * @param {{ name: string }[]} builds Original builds.
+ * @param {{ build: string }[]} cells Cells from all workers.
+ * @returns {object[]}
+ */
+export function mergeCellsInBuildOrder(builds, cells) {
+  const buildIndex = new Map();
+  builds.forEach((build, index) => {
+    if (!buildIndex.has(build.name)) buildIndex.set(build.name, index);
+  });
+  for (const cell of cells) {
+    if (!buildIndex.has(cell.build)) throw new Error(`Worker returned a cell for unknown build "${cell.build}".`);
+  }
+  return cells
+    .map((cell, position) => ({ cell, position }))
+    .sort((left, right) => buildIndex.get(left.cell.build) - buildIndex.get(right.cell.build) || left.position - right.position)
+    .map((entry) => entry.cell);
+}
+
+/**
+ * Runs each chunk of builds through `runner` concurrently and merges the cells in build order.
+ *
+ * WHY injectable runner: lets tests cover concurrency, merge and failure handling without Angular.
+ * Any failing worker rejects the round, because a partial cell set would silently shrink the search.
+ *
+ * @param {object} config Base SIM_CONFIG; `builds` is replaced per chunk.
+ * @param {object[]} builds All builds of the round.
+ * @param {number} workerCount Requested parallel processes.
+ * @param {(config: object) => Promise<object[]>} runner Runs one chunk (runCells in production).
+ * @returns {Promise<object[]>}
+ */
+export async function runChunksInParallel(config, builds, workerCount, runner) {
+  const chunks = splitBuildsForWorkers(builds, workerCount);
+  const results = await Promise.all(
+    chunks.map((chunk, index) =>
+      runner({ ...config, builds: chunk }).catch((error) => {
+        throw new Error(`Worker ${index + 1} of ${chunks.length} failed, round aborted: ${error.message}`);
+      }),
+    ),
+  );
+  return mergeCellsInBuildOrder(builds, results.flat());
+}
+
+/**
+ * Plays a round across `workerCount` concurrent sim processes; 1 worker is exactly runCells.
+ *
+ * WHY: one process is single-threaded (about 0.15 s per fight); fight seeds depend only on run
+ * index and seedOffset, so splitting builds across processes cannot change any result.
+ *
+ * @param {object} config The SIM_CONFIG payload.
+ * @param {number} workerCount Parallel processes (integer >= 1).
+ * @returns {Promise<object[]>} Cells in original build order.
+ */
+export function runCellsParallel(config, workerCount) {
+  if (workerCount === 1) return runCells(config);
+  return runChunksInParallel(config, config.builds, workerCount, runCells);
+}

@@ -3,6 +3,7 @@
  * No I/O and no fights: argument parsing, catalog checks, builds-file generation and the
  * hill-climb stop rule live here so `npm run check` can unit-test them without starting Angular.
  */
+import { availableParallelism } from 'node:os';
 import { TIER_TO_BOARD_SLOT } from './run-cells.mjs';
 import { rankLoadouts } from './loadout-search.mjs';
 import { wilsonInterval } from './wilson.mjs';
@@ -20,16 +21,16 @@ const SECONDS_PER_ANGULAR_START = 10;
 export const STARTER_FORM_ID = 'form-shuriken';
 
 /**
- * Parses `--build <name> --builds <file> --tier <I|II|III> [--out <file>] [--confirmOffset n] [--maxSlots n]`.
+ * Parses `--build <name> --builds <file> --tier <I|II|III> [--out <file>] [--confirmOffset n] [--maxSlots n] [--workers n]`.
  *
  * WHY strict: an unknown option or a confirmation offset inside the search seeds would produce a
  * verdict that looks valid but reuses seeds the search already fitted to (selection bias).
  *
  * @param {string[]} argv Arguments after the script name.
- * @returns {{ build: string, builds: string, tier: string, boardSlot: number, out: string | null, confirmOffset: number, maxSlots: number | null }}
+ * @returns {{ build: string, builds: string, tier: string, boardSlot: number, out: string | null, confirmOffset: number, maxSlots: number | null, workers: number }}
  */
 export function parseSearchArgs(argv) {
-  const rawOptions = { build: null, builds: null, tier: null, out: null, confirmOffset: String(MIN_CONFIRM_OFFSET), maxSlots: null };
+  const rawOptions = { build: null, builds: null, tier: null, out: null, confirmOffset: String(MIN_CONFIRM_OFFSET), maxSlots: null, workers: null };
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index].replace(/^--/, '');
     if (!(key in rawOptions)) throw new Error(`Unknown option --${key}`);
@@ -51,7 +52,13 @@ export function parseSearchArgs(argv) {
     maxSlots = Number(rawOptions.maxSlots);
     if (!Number.isInteger(maxSlots) || maxSlots < 1) throw new Error('--maxSlots must be a positive integer.');
   }
-  return { build: rawOptions.build, builds: rawOptions.builds, tier: rawOptions.tier.trim(), boardSlot, out: rawOptions.out, confirmOffset, maxSlots };
+  // WHY default 4 cap: the reference box has 4 cores and each worker is a single-threaded Angular process.
+  let workers = Math.min(4, availableParallelism());
+  if (rawOptions.workers !== null) {
+    workers = Number(rawOptions.workers);
+    if (!Number.isInteger(workers) || workers < 1) throw new Error('--workers must be an integer >= 1.');
+  }
+  return { build: rawOptions.build, builds: rawOptions.builds, tier: rawOptions.tier.trim(), boardSlot, out: rawOptions.out, confirmOffset, maxSlots, workers };
 }
 
 /**
@@ -168,9 +175,10 @@ export function climbStep(currentBest, extensionResults) {
  * WHY: a search stage costs minutes; the user should see the bill before paying it.
  *
  * @param {number} fights Fights the stage plays.
- * @param {number} angularStarts Sim spec invocations the stage needs.
+ * @param {number} angularStarts Sequential sim rounds (workers start concurrently, so each round pays one start).
+ * @param {number} [workers] Parallel processes sharing the fights.
  * @returns {number} Estimated seconds.
  */
-export function estimateSeconds(fights, angularStarts) {
-  return fights * SECONDS_PER_FIGHT + angularStarts * SECONDS_PER_ANGULAR_START;
+export function estimateSeconds(fights, angularStarts, workers = 1) {
+  return (fights * SECONDS_PER_FIGHT) / workers + angularStarts * SECONDS_PER_ANGULAR_START;
 }

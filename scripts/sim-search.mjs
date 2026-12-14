@@ -19,7 +19,7 @@
  * The driver reports; it never edits balance numbers.
  */
 import { writeFileSync } from 'node:fs';
-import { MIN_RUNS, SETTLE_CAP_SECONDS, TICK_SECONDS, loadBuildFile, readCatalog, runCells } from './sim/run-cells.mjs';
+import { MIN_RUNS, SETTLE_CAP_SECONDS, TICK_SECONDS, loadBuildFile, readCatalog, runCellsParallel } from './sim/run-cells.mjs';
 import { enumerateOneSlotLoadouts, evaluateGate, extendLoadout, rankLoadouts, sampleCandidates } from './sim/loadout-search.mjs';
 import {
   climbStep,
@@ -49,13 +49,15 @@ const DEFAULT_ROUTINES_NAME = 'default routines';
  *
  * @param {string} stage Stage label.
  * @param {number} cellCount Loadouts in the stage.
+ * @param {number} workers Requested parallel processes (capped by cellCount, as the splitter does).
  */
-function printStagePlan(stage, cellCount) {
+function printStagePlan(stage, cellCount, workers) {
   const fights = cellCount * MIN_RUNS;
-  const minutes = estimateSeconds(fights, 1) / 60;
+  const activeWorkers = Math.min(workers, cellCount);
+  const minutes = estimateSeconds(fights, 1, activeWorkers) / 60;
   process.stderr.write(
     `[sim:search] ${stage}: ${cellCount} loadouts x ${MIN_RUNS} runs = ${fights} fights ` +
-      `(about ${minutes.toFixed(1)} min at 0.15 s per fight + 10 s Angular start)\n`,
+      `(about ${minutes.toFixed(1)} min with ${activeWorkers} worker(s): 0.15 s per fight / workers + 10 s Angular start)\n`,
   );
 }
 
@@ -69,9 +71,10 @@ function printStagePlan(stage, cellCount) {
  * @param {object[]} builds Builds to play this round.
  * @param {number} boardSlot Contract board slot.
  * @param {number} seedOffset Seed offset for the round.
+ * @param {number} workers Parallel sim processes for this round.
  * @returns {Promise<{ protocol: object, cells: object[] }>}
  */
-async function playRound(buildFile, builds, boardSlot, seedOffset) {
+async function playRound(buildFile, builds, boardSlot, seedOffset, workers) {
   const protocol = {
     builds,
     overrides: buildFile.overrides,
@@ -82,7 +85,7 @@ async function playRound(buildFile, builds, boardSlot, seedOffset) {
     settleCapSeconds: SETTLE_CAP_SECONDS,
     tickSeconds: TICK_SECONDS,
   };
-  const cells = await runCells(protocol);
+  const cells = await runCellsParallel(protocol, workers);
   if (cells.length !== builds.length) {
     throw new Error(`Expected ${builds.length} cells but the simulator returned ${cells.length}. Results would be partial.`);
   }
@@ -91,7 +94,7 @@ async function playRound(buildFile, builds, boardSlot, seedOffset) {
 
 /**
  * Win tally for a named cell.
- * WHY by name: runCells returns cells in completion order, so position cannot identify a loadout.
+ * WHY by name: runCellsParallel returns cells grouped per build, so position cannot identify a loadout.
  *
  * @param {object[]} cells Cells from one round.
  * @param {string} name Build name to find.
@@ -112,8 +115,8 @@ function tallyCell(cells, name) {
  * @returns {Promise<{ name: string, loadout: [string, string][], wins: number, trials: number }[]>}
  */
 async function searchStage(context, stage, loadouts) {
-  printStagePlan(stage, loadouts.length);
-  const round = await playRound(context.buildFile, createLoadoutBuilds(context.droneSpec, loadouts), context.boardSlot, SEARCH_SEED_OFFSET);
+  printStagePlan(stage, loadouts.length, context.workers);
+  const round = await playRound(context.buildFile, createLoadoutBuilds(context.droneSpec, loadouts), context.boardSlot, SEARCH_SEED_OFFSET, context.workers);
   context.rounds.push({ stage, ...round });
   return loadouts.map((loadout) => ({ name: loadoutName(loadout), loadout, ...tallyCell(round.cells, loadoutName(loadout)) }));
 }
@@ -188,7 +191,7 @@ async function main() {
     `Searching "${options.build}" at Tier ${options.tier}: sensor ${drone.sensorName}, form ${drone.formId}, ` +
       `${drone.hasLeader ? 'Leader' : 'no Leader'}, slot limit ${slotLimit} of ${drone.processorSlots}.`,
   );
-  const context = { buildFile, droneSpec: drone.droneSpec, boardSlot: options.boardSlot, rounds: [] };
+  const context = { buildFile, droneSpec: drone.droneSpec, boardSlot: options.boardSlot, workers: options.workers, rounds: [] };
   const evaluated = await searchStage(context, 'search 1 slot', oneSlotLoadouts);
   let currentBest = rankLoadouts(evaluated)[0];
   while (currentBest.loadout.length < slotLimit) {
@@ -208,12 +211,12 @@ async function main() {
   const ranked = rankLoadouts(evaluated);
   // The climb's accepted loadout, not ranked[0]: rejected extensions are noise (see climbStep).
   const answer = currentBest;
-  printStagePlan('confirm', 2);
+  printStagePlan('confirm', 2, options.workers);
   const confirmBuilds = [
     ...createLoadoutBuilds(drone.droneSpec, [answer.loadout]),
     { name: DEFAULT_ROUTINES_NAME, drones: [{ ...drone.droneSpec, gambits: 'default' }] },
   ];
-  const confirmRound = await playRound(buildFile, confirmBuilds, options.boardSlot, options.confirmOffset);
+  const confirmRound = await playRound(buildFile, confirmBuilds, options.boardSlot, options.confirmOffset, options.workers);
   context.rounds.push({ stage: 'confirm', ...confirmRound });
   const answerConfirmed = tallyCell(confirmRound.cells, answer.name);
   const defaultConfirmed = tallyCell(confirmRound.cells, DEFAULT_ROUTINES_NAME);
