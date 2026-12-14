@@ -11,15 +11,32 @@ This document tracks **only unfinished** development milestones and the locked c
 
 ---
 
-## Sequence (decided 2026-12-14)
+## Sequence (decided 2026-12-14, revised after owner call)
 
 Work the milestones in this order. The visual track is independent and the owner interleaves it as they see fit.
 
-1. **M2.9 Gambit Foundation** (steps 1, 2, 3, 5): fix dead and dominant loadouts, add the impact readout, give the four hostiles an identity. Affixes wait.
-2. **M3 Campaign**: design pass first (node types, run length, Elites and Bosses, performance budget), then the first-run walkthrough, then the map and everything that rides on it.
-3. **M3.5 Gambit Affixes**: built against the real enemy roster, after Elites and the map exist. Why: affixes tuned against four hostiles would be tuned twice once Elites land.
-4. **M4 Polish**, then **M5 Firebase** (needs the cross-device determinism check first).
+1. **M2.5 Roster & Campaign Design (design only):** node types, run length, Elites and Bosses, one specialty per drone form, the visual language for special Gambit attacks, and the mobile performance budget. Why (owner, 2026-12-14): decide what the game must be tuned for before tuning Gambits.
+2. **M2.9 Gambit Foundation:** build the roster from M2.5, then fix dead and dominant loadouts, add the impact readout, and ship hostile identity and form specialties with their visuals. Affixes wait.
+3. **M3 Campaign:** first-run walkthrough, then the map and everything that rides on it.
+4. **M3.5 Gambit Affixes:** built against the real roster and map.
+5. **M4 Polish**, then **M5 Firebase** (needs the cross-device determinism check first).
 - **Visual track (parallel):** M2.8 drone forms, then the arena lighting pass. Land the M2.7 Tactical Shroud before M3.5, because sensor scarcity must read on screen.
+
+---
+
+## Milestone 2.5: Roster & Campaign Design (design only, do first)
+
+Nothing here ships code. Each item ends as an owner-approved section in `core_mechanics.md` and `game_design.md`. M2.9 then builds and tunes against it, so no number is tuned twice.
+
+### Locked M2.5 Decisions
+- **Design Before Tuning (owner, 2026-12-14):** Elites, Bosses, and the map are designed before the Gambit balance pass, so the balance work targets the real roster.
+- **Every Form Has One Specialty (owner, 2026-12-14):** Each of the five forms (Shuriken, Disc, Dagger, Sphere, Ion-Edge) is very good against one enemy and ordinary against the rest. Why: a form choice then answers a question the contract poses, on top of what hardware alone decides. Risks to design against: (1) a strict counter table turns the Workshop into a lookup, which defeats the scarcity decision in M3.5, so a specialty is a strong lead and every other form must stay able to win; (2) five forms against four hostiles leaves one form for an Elite, a Boss, or a role such as squad support; (3) contracts must mix enemies so no form is dead weight.
+- **Special Gambit Attacks Need Their Own Visuals (owner, 2026-12-14):** Every special Gambit action gets a telegraph and an effect readable at arena scale (about `30 px` per drone on a phone). Why: the game is passive, so the player learns what a Gambit did only by seeing it. This stays inside the M2.8 locks: no new model slots, the `3000` triangle budget, and the mobile budget below.
+
+### M2.5 Checklist
+- [ ] **3. Drone Form Specialties:** Pick one enemy per form and write the mechanic behind it in `core_mechanics.md` Section 2.D. The form stats already hint at roles: Dagger has `2x` crit chance and `50%` crit armor penetration (anti-armor), Shuriken is fast with `1.1x` damage, Sphere is slow with `1.7x` armor and `0.3x` crit, Disc has `1.3x` armor, Ion-Edge `1.2x` crit. Candidate pairings, not decided: Dagger vs Guardian, Shuriken vs Scythe, Disc vs Phalanx, Sphere vs EMP Warden, Ion-Edge vs Elite or Boss. Each pairing needs a measurable target (for example, the specialty form beats its enemy by a set margin over the average form on equal hardware, `100+` runs per cell, Wilson 95%; the margin is the owner's call) and a stated reason it does not trap the other forms.
+- [ ] **4. Special Gambit Attack Visuals (design):** For every special Gambit action and form specialty, define the telegraph, the effect, the colour and the duration, per `core_mechanics.md` Section 8. Reuse the existing material slots and effect pools; no new per-frame allocations. Review on screenshots at phone scale before building, with a multi-seed contact sheet, per the Look Before PR rule.
+- [ ] **5. Performance Budget:** Set a target frame rate and battery/thermal budget on a mid-range phone (5 drones, Shroud, special-attack effects, Elites on screen) and measure the current arena as the baseline. The triangle cap alone does not bound frame time.
 
 ---
 
@@ -63,7 +80,7 @@ Work the steps in order, one PR each. A step is done only when the owner approve
 ---
 ## Milestone 2.9: Gambit Foundation
 
-Gambits must decide fights, not decorate them. Reordered 2026-12-14: this milestone now holds the balance, readout and archetype-identity work; the affix steps moved to M3.5 so they are built against the Elite and Boss roster. A headless measurement on the PR 15 combat code (commit `46df442`, 3,840 seeded solo fights plus 576 in a target-priority prototype; summary in `docs/research/gambit-impact-2026-12.md`) found:
+Gambits must decide fights, not decorate them. Reordered 2026-12-14: it now follows M2.5 (design). It builds the roster, then holds the balance, readout, archetype-identity and form-specialty work; the affix steps moved to M3.5. A headless measurement on the PR 15 combat code (commit `46df442`, 3,840 seeded solo fights plus 576 in a target-priority prototype; summary in `docs/research/gambit-impact-2026-12.md`) found:
 - The default routines (`Target Acquired -> Hit & Run`, `Hull Critical -> Evasive Orbit`) are not measurably better than no Gambits (Tier II, 120 runs each: EM build 65% vs 61%, p = 0.5; Dagger build 44% vs 57%, p = 0.05, so Hit & Run likely hurts the Dagger).
 - Hardware decides outcomes: on starter and mid gear, Tier I is a near-certain win and Tier III a near-certain loss for almost every loadout.
 - On the starter kit, an always-on `Take Cover` or `Evasive Orbit` costs ~13 points; on mid builds the cost is ~4.
@@ -88,7 +105,8 @@ Root cause: the four hostiles differ in movement role, stats, and shields, but e
 - **One Target Priority Per Drone (shipped, `core_mechanics.md` Section 7.4):** Each drone gets one Workshop setting, `targetPriority`: `NEAREST` (default, today's behavior) or one enemy archetype first, with nearest as the tie-break and fallback. It is a setting, not a Gambit slot, and it uses no slot. Why: Warden-first targeting measured +13 points at Tier III on the reference build (`33%` to `46%`, `200` runs) and a Phalanx rebalance alone cannot reach the Tier III target without it. Richer targeting rules (lowest HP, conditions) wait; lowest-HP-first measured no gain.
 
 ### M2.9 Checklist
-- [ ] **1. Gambit Loadouts In The Simulator (do first):** `npm run sim` (`docs/development_protocols.md` Section 3) already plays builds, squads, and per-drone Gambit lists (`"gambits": [[triggerId, actionId], ...]`) under the fixed protocol. The seedable combat RNG shipped, and the sim gives every loadout the same seed per run index. Pairing is partial (fights decorrelate after the first differing action), so compare loadouts by Wilson intervals at `100+` runs per cell. The loadout search driver and confirmation seeds shipped as `npm run sim:search` (`docs/development_protocols.md` Section 3). Still open: the reference builds per tier live in `scripts/sim/reference-builds.json`; revisit them now that the Economy Pacing Rework and the Threat Bar have shipped (price them in Credits and Scrap, `core_mechanics.md` Section 6.8.7 point 8).
+- [ ] **0. Roster Build (first, from M2.5):** Implement the Elite and Boss archetypes and the form specialties as designed in M2.5, plus their sim support (`npm run sim` mixes, reference builds). Why: tuning needs the real enemies in the sim. Each ships only once it passes the gate below.
+- [ ] **1. Gambit Loadouts In The Simulator:** `npm run sim` (`docs/development_protocols.md` Section 3) already plays builds, squads, and per-drone Gambit lists (`"gambits": [[triggerId, actionId], ...]`) under the fixed protocol. The seedable combat RNG shipped, and the sim gives every loadout the same seed per run index. Pairing is partial (fights decorrelate after the first differing action), so compare loadouts by Wilson intervals at `100+` runs per cell. The loadout search driver and confirmation seeds shipped as `npm run sim:search` (`docs/development_protocols.md` Section 3). Still open: the reference builds per tier live in `scripts/sim/reference-builds.json`; revisit them now that the Economy Pacing Rework and the Threat Bar have shipped (price them in Credits and Scrap, `core_mechanics.md` Section 6.8.7 point 8).
 - [ ] **2. Gambit Balance Pass:** Remove dominant, trap, and dead loadouts before adding questions, or every affix collapses into "Flare on charge". Hygiene targets, separate from the gate: the default routines at least break even with no Gambits, `Hit & Run` no longer a net loss on the Dagger, and `Enemy Charging -> Shield Flare` no longer the best answer to every contract. `Flank Exposed` and `Flank Maneuver` are dead today: enemies set `rotation = atan2(toTarget)` every tick with no turn rate, so a solo drone is never behind its attacker. Add an enemy turn-rate model, documented in `core_mechanics.md` Section 8.3 first, so flanking can work. Document every changed number in `core_mechanics.md` Section 7.2 first. Also resolve two build dead ends the sim exposed (decided 2026-12-10, fix here rather than separately): *Sphere* only works with the Hammer (Energy builds belong on Disc, `core_mechanics.md` Section 2.D), and *Energy Blade* lost every Tier III Phalanx contract (partly fixed 2026-12-10 by the Phalanx rebalance in `core_mechanics.md` Section 6.3: the Tier III reference now wins about `79%` overall on fresh seeds (`80%` and `78%`, `400` runs each) with Warden-first targeting; Hammer builds and Sphere still lose Tier III). Retune the rest in this pass so each viable blade has a chassis and a contract mix it wins, then re-run the sim.
 - [ ] **2b. Enraged Hostiles (measured option, decided 2026-12-10):** Build only if a Tier III or squad sim run (100+ runs per cell) finds unsettled fights; otherwise leave unbuilt. Design when triggered: When Overdrive starts, hostiles drop retreat and hold behavior (kiting, back-off, Phalanx/Guardian hold roles) and close in, with a visible tell. Enraged adds no damage beyond the existing Overdrive ramp. Design it in `core_mechanics.md` first and run it through the sim protocol with Wilson intervals, because it shifts every number that reaches Overdrive. Why: a backstop so no fight can idle through Overdrive. The Tier I stall itself is already fixed by the patrol progress watchdog (`core_mechanics.md` Section 8.15, PRs 23 and 24): the PR 25 sim run showed 0 unsettled fights in 600 (Tier I and II, 100 runs per cell, 3 builds). Re-check unsettled counts at Tier III before relying on that.
 - [ ] **3. Per-Gambit Impact Readout:** The strike report shows, per drone and Gambit, activations plus damage dealt and damage avoided while it was committed (for example hits blocked by Shield Flare, evasions during Evasive Orbit). Why: players cannot learn which rule won a fight from `topGambitActionId` alone. Define the telemetry formulas in `core_mechanics.md` first.
@@ -98,6 +116,7 @@ Root cause: the four hostiles differ in movement role, stats, and shields, but e
   - *Phalanx* projects a shield over nearby allies. Answer: a Gambit or `targetPriority = PHALANX_TANK` to break the projector first. Measured 2026-12-10: Phalanx-first targeting is worse than nearest-first today (`28%` vs `33%`, Tier III reference) because no shield exists yet, so build the projector and re-measure before promising this answer.
   - *EMP Warden* keeps its pulse and Arc Lash.
   Add only the triggers a behavior needs. Each behavior must pass the gate at Tier II and III.
+- [ ] **4. Form Specialties & Special Gambit Attack Visuals (build):** Ship the M2.5 specialties and the special-attack telegraphs and effects. Each specialty meets its M2.5 measurable target, and each effect reads at arena scale on the phone viewport. Order after step 5 so effects land with the behaviors they show.
 - [ ] **Hazard Decision (owner, 2026-12-14 finding):** Floor hazards return only as affixes, but no planned affix is a hazard, so they are effectively cut. Decide: add one hazard affix candidate to M3.5 step 1 (it must pass the gate and offer an upside), or formally delete the hazard note from M2.7 and `game_design.md` §12.3.
 
 
@@ -114,26 +133,23 @@ Root cause: the four hostiles differ in movement role, stats, and shields, but e
 - **Fixed Loot Per Tier:** Strike loot no longer scales with `squadPower` or `successfulRuns`; each tier pays a fixed mean amount, varied ±20% per currency per win (a single table value per resource, Section 6.8.2, shipped), harder tiers clearly more. Why: gear-scaled loot snowballed (better gear paid more).
 - **Research Pacing Target ≈ 200 Strikes (decided 2026-12-10, was 12 hours):** Unlocking all research takes about 200 strikes, with `Polymer` and `Zenith Data` both gating. The Threat Bar's narrow board (about `85 / 14 / 1` Tier I / II / III) stretched it to about `380-400` in the run model, so research prices were halved on 2026-12-14 (`core_mechanics.md` Section 6.8.5) and the model gives about `203`. Interim target; restate in runs once the campaign map defines run length.
 - **Campaign Map Absorbs The Threat Bar:** The Threat Bar shipped (`core_mechanics.md` Section 6.0, `STRIKES_PER_TIER = 10`). When the Node-Based Liberation Campaign ships, sector depth drives `threatLevel` instead of a flat per-strike tick. It stays one run-bound counter so the map can take it over without a second progress system.
-- **Elites And Bosses Are Missing Today (found 2026-12-14):** M3 drops, Elite nodes, the Sector Boss, the Zenith Monolith final boss, and the elite loot bonus in `core_mechanics.md` (Section 6.8, "deferred until elites exist") all assume enemies that do not exist. They are designed before the map is built.
-- **Design Before Build:** Node types, run length, and Elite/Boss behavior are written into `core_mechanics.md` and the sim first. The research pacing target is restated in runs only after the map defines run length.
+- **Elites And Bosses Are Missing Today (found 2026-12-14):** M3 drops, Elite nodes, the Sector Boss, the Zenith Monolith final boss, and the elite loot bonus in `core_mechanics.md` (Section 6.8, "deferred until elites exist") all assume enemies that do not exist. They are designed in M2.5 and built in M2.9, before the map.
+- **Design Before Build:** Node types, run length, and Elite/Boss behavior are written into `core_mechanics.md` in M2.5 and tried in the sim first. The research pacing target is restated in runs only after the map defines run length.
 
 ### M3 Checklist
-Work in order.
-- [ ] **1. Campaign Design Pass:** In `core_mechanics.md` and `game_design.md` §13.4, define each node type (Patrol, Alien Depot, SOS Signal, Elite, Workshop/Rest, Scavenge, Sector Boss): what it asks of the squad, what it pays, its Threat Bar effect, and its place in a sector. Fix run length (nodes per sector, sectors per campaign) and restate the research pacing target in runs. Why: the map is one bullet today, yet it sets run length, absorbs the Threat Bar, and fixes pacing.
-- [ ] **2. Elite & Boss Archetypes:** Design Elites (a stronger variant with one extra signature behavior) and the Sector Boss/Zenith Monolith as enemies with tells, each answerable by a Gambit, measured with the sim and the win-rate gate. Add the elite and boss loot bonuses deferred in `core_mechanics.md`. Why: M3 drops, nodes, and M3.5 affixes all need them.
-- [ ] **3. First-Run Walkthrough (moved up from M4):** A concise Gambit/Workshop walkthrough must ship before the affix board UI, or new players meet the deepest systems untaught. Late-game balance stays in M4.
-- [ ] **4. Performance Budget:** Set a target frame rate and battery/thermal budget on a mid-range phone (5 drones, Shroud, affix tells, Elites on screen) and measure it. The triangle cap alone does not bound frame time.
-- [ ] **5. Node-Based Liberation Campaign:** Slay-the-Spire style route selection across Mega-City sectors, built from step 1's node types. Sector depth drives `threatLevel`.
-- [ ] **6. Run-Specific Overclock Mods:** Buy temporary run-only Overclock Mods between nodes. (Persistent hull damage and the Scrap Repair Deck ship with the Economy Pacing Rework.)
-- [ ] **7. Instanced ARPG Hardware Drops & Permadeath:** Drops add free part copies to the Part Stash (same instances the Economy Pacing Rework fabricates); Elites and Bosses drop tiered/conditioned gear (`Scavenged`, `Overclocked`, `Mil-Spec`, `Zenith-Tech`) with randomized stat rolls; total squad wipe loses equipped run hardware.
-- [ ] **8. Workshop NPC Meta-Upgrades:** Rescue and upgrade NPC Mechanic (Repair Deck / Nanite speed), NPC Programmer (Server Room; no longer grants Gambit slots, see M2.9, new upgrade TBD), and Zenith Data Fabricator (Drone #2–5 cost discounts); expand Auto-Scrap Filter rules.
-- [ ] **9. Reverse-Engineering Mainframe:** Dismantle rare/alien hardware to permanently upload unique routines or earn permanent Component Mastery bonuses on common hardware classes.
-- [ ] **10. Drone Experience Pool (Nanite XP, `game_design.md` §11, was on no milestone):** Decide whether it ships. If yes, design it in `core_mechanics.md` first and check it against "Hardware Decides Outcomes" and the Fixed Loot decision so it does not become a second power curve. If no, delete §11's entry.
+Work in order. Campaign design, Elites and Bosses, and the performance budget moved to M2.5 (design) and M2.9 (build).
+- [ ] **1. First-Run Walkthrough (moved up from M4):** A concise Gambit/Workshop walkthrough must ship before the affix board UI, or new players meet the deepest systems untaught. Late-game balance stays in M4.
+- [ ] **2. Node-Based Liberation Campaign:** Slay-the-Spire style route selection across Mega-City sectors, built from the M2.5 node types. Sector depth drives `threatLevel`.
+- [ ] **3. Run-Specific Overclock Mods:** Buy temporary run-only Overclock Mods between nodes. (Persistent hull damage and the Scrap Repair Deck ship with the Economy Pacing Rework.)
+- [ ] **4. Instanced ARPG Hardware Drops & Permadeath:** Drops add free part copies to the Part Stash (same instances the Economy Pacing Rework fabricates); Elites and Bosses drop tiered/conditioned gear (`Scavenged`, `Overclocked`, `Mil-Spec`, `Zenith-Tech`) with randomized stat rolls; total squad wipe loses equipped run hardware.
+- [ ] **5. Workshop NPC Meta-Upgrades:** Rescue and upgrade NPC Mechanic (Repair Deck / Nanite speed), NPC Programmer (Server Room; no longer grants Gambit slots, see M2.9, new upgrade TBD), and Zenith Data Fabricator (Drone #2–5 cost discounts); expand Auto-Scrap Filter rules.
+- [ ] **6. Reverse-Engineering Mainframe:** Dismantle rare/alien hardware to permanently upload unique routines or earn permanent Component Mastery bonuses on common hardware classes.
+- [ ] **7. Drone Experience Pool (Nanite XP, `game_design.md` §11, was on no milestone):** Decide whether it ships. If yes, design it in `core_mechanics.md` first and check it against "Hardware Decides Outcomes" and the Fixed Loot decision so it does not become a second power curve. If no, delete §11's entry.
 
 
 ---
 
-## Milestone 3.5: Gambit Affixes (after M3 Elites, Bosses and Map)
+## Milestone 3.5: Gambit Affixes (after M3 Map)
 
 Moved from M2.9 on 2026-12-14. Affixes are the main lever for making Gambits decide fights; they wait until the Elite/Boss roster and the map exist so each pairing is gated once, against the real enemies. The measurements that motivate them are in M2.9's introduction and `docs/research/gambit-impact-2026-12.md`.
 
