@@ -29,6 +29,8 @@ function codeConstants(): Record<string, number | undefined> {
     MAX_MOMENTUM_MULTIPLIER: COMBAT_CONFIG.PHYSICS.MAX_MOMENTUM_MULTIPLIER,
     MOMENTUM_DIVISOR: COMBAT_CONFIG.PHYSICS.MOMENTUM_DIVISOR,
     SPHERE_DAMAGE_MULT: form('form-sphere')?.damageMult,
+    TUNGSTEN_MAX_HP: hull('hull-tungsten')?.maxHp,
+    TUNGSTEN_ARMOR: hull('hull-tungsten')?.armorValue,
     NEUTRONIUM_MAX_HP: hull('hull-neutronium')?.maxHp,
     NEUTRONIUM_ARMOR: hull('hull-neutronium')?.armorValue,
     TIER_I_DAMAGE_MULT: tier('Tier I (Low)'),

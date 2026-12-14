@@ -217,6 +217,16 @@ describe('Balance guardrails across every strike build', () => {
     expect(neutronium).toBeLessThan(3000);
   });
 
+  /** WHY: the mid hull must sit strictly between Durasteel and Neutronium so neither is dead weight. */
+  it('ranks Tungsten-Weave between Durasteel and Neutronium', () => {
+    const effectiveHp = (hullId: string): number => {
+      const target = drone({ hull: HARDWARE_INVENTORY.hulls.find((hull) => hull.id === hullId) });
+      return target.stats.maxHp / (1 - armorDamageReduction(target.stats.armorValue));
+    };
+    expect(effectiveHp('hull-tungsten')).toBeGreaterThan(effectiveHp('hull-durasteel'));
+    expect(effectiveHp('hull-tungsten')).toBeLessThan(effectiveHp('hull-neutronium'));
+  });
+
   /**
    * WHY: At damageMult 2.0, Sphere + Hammer or Energy Blade regular crits one-shot full-health Tier I
    * primaries on many hull and engine combinations, which is the playtest "one drone

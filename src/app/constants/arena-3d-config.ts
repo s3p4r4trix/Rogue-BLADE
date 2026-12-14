@@ -185,6 +185,7 @@ export const ARENA_3D_CONFIG = {
       scrap: { hex: 0x8a5a3c, metalness: 0.55, roughness: 0.72 },
       carbon: { hex: 0x4b5563, metalness: 0.4, roughness: 0.5 },
       durasteel: { hex: 0xb8c4d4, metalness: 0.9, roughness: 0.18 },
+      tungsten: { hex: 0x7d8794, metalness: 0.95, roughness: 0.3 },
       neutronium: { hex: 0x2e2a45, metalness: 1.0, roughness: 0.1 }
     } as Record<HullFinish, { hex: number; metalness: number; roughness: number }>,
 
@@ -284,6 +285,7 @@ export const PART_VISUALS = {
     'hull-scrap': 'scrap',
     'hull-carbon': 'carbon',
     'hull-durasteel': 'durasteel',
+    'hull-tungsten': 'tungsten',
     'hull-neutronium': 'neutronium'
   } as Record<string, HullFinish>,
   DEFAULT_HULL_FINISH: 'scrap' as HullFinish,

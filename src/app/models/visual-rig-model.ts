@@ -25,7 +25,7 @@ export type FormShape = FormDesign['shape'];
  * Metal finish of the chassis edges, chosen per Hull part (not per tier) so every hull
  * in the catalog reads differently (docs/game_design.md §9.1).
  */
-export type HullFinish = 'scrap' | 'carbon' | 'durasteel' | 'neutronium';
+export type HullFinish = 'scrap' | 'carbon' | 'durasteel' | 'tungsten' | 'neutronium';
 
 /**
  * Exhaust trail preset chosen per Engine part. The trail shows the engine's speed and

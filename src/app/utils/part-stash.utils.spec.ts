@@ -11,6 +11,7 @@ describe('part-stash.utils', () => {
     ['blade-hammer', 64, 32],
     ['hull-durasteel', 144, 72],
     ['blade-energy', 360, 180],
+    ['hull-tungsten', 240, 120],
     ['hull-neutronium', 400, 200]
   ])('should price %s at %i Credits and %i Scrap', (componentId, credits, scrap) => {
     expect(getPartFabricationCost(componentId)).toEqual({ credits, scrap });

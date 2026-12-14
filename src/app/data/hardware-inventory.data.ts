@@ -65,6 +65,7 @@ export const HARDWARE_INVENTORY = {
     { id: 'hull-scrap', name: 'Scrap-Metal', description: 'Rusted appliance parts.', tier: 1, maxHp: 80, armorValue: 2, weight: 25 } as HullMaterial,
     { id: 'hull-carbon', name: 'Carbon-Composite', description: 'Lightweight salvaged aircraft.', tier: 1, maxHp: 100, armorValue: 5, weight: 15 } as HullMaterial,
     { id: 'hull-durasteel', name: 'Durasteel', description: 'Heavy industrial standard.', tier: 2, maxHp: 300, armorValue: 25, weight: 60 } as HullMaterial,
+    { id: 'hull-tungsten', name: 'Tungsten-Weave', description: 'Woven tungsten plating. Bridges Durasteel and Neutronium.', tier: 3, maxHp: 700, armorValue: 50, weight: 200 } as HullMaterial,
     { id: 'hull-neutronium', name: 'Neutronium-Cast', description: 'Dense dead star matter. The toughest hull.', tier: 3, maxHp: 1000, armorValue: 60, weight: 300 } as HullMaterial
   ],
   processors: [
