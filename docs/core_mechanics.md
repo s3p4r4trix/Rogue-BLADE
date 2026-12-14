@@ -554,6 +554,53 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 7.  **Wipe salvage and rebuild cost (decided 2026-12-10).** Salvage is capped at `3` parts because a five-drone squad's best parts are most of a Tier III build. The Polymer rebuild price is a guess from Polymer income, not measured in play: the owner found same-tier loot and one-spare saves too soft in testing, so retune with real sessions.
 8.  **Sim reference builds shift.** Reference builds (`scripts/sim/reference-builds.json`) are stat sets, not priced builds. After this lands, price them in Credits and re-pick the Tier II and III references as builds a player can afford at that point in a run.
 
+### 6.9 Campaign Map (design only, not built)
+
+> **Status:** designed in M2.5 (owner decisions 2026-12-14). Nothing here is in code; M3 step 2 builds it. Each bullet is tagged **Owner** (chosen on a decision card) or **Proposal** (my reading, still to approve). Numbers marked *placeholder* are set by the sim before they ship (Section 6.9.7).
+
+#### 6.9.1 Run shape
+*   **One run is the whole city (Owner).** A run is `3` sectors of `10` layers each, about `30` nodes, about `24` fights, estimated `75-90` minutes at `2-3` minutes per strike (strike cycle unmeasured, Section 6.8.5). Why: gear, Credits and Scrap are run-bound (Section 6.7), and the sim shows a starter drone needs about `14-18` Tier I wins to afford a Tier II build (Section 6.0). A shorter run would need a faster tier ladder or a carry-in bonus, which is a second power curve against Fixed Loot. A wipe still ends the run (Section 6.7.3).
+*   `NODES_PER_SECTOR = 10` and `SECTORS_PER_RUN = 3` are tunable constants (*placeholder*), so M3 can shorten the run once the sim says so. Layer `10` of each sector is that sector's Boss; the sector `3` Boss is the Zenith Monolith.
+*   **Mid-run resume (Proposal):** the map, position and visited nodes persist with the run state, so closing the app loses nothing. Needs a save key and a schema bump (Locked Baseline: version persisted state).
+
+#### 6.9.2 Node types (Owner: five types, no SOS Signal)
+| Node | What it is |
+| :--- | :--- |
+| **Combat** | A contract fight at the layer's tier (Section 6.9.4). Pays the Section 6.8.2 loot table. |
+| **Elite** | A harder fight against Elite enemies with better loot. Enemy design, loot bonus and drops are the Elite design (separate thread); this section only reserves the node. |
+| **Depot** | An Alien Depot. Repair at full price plus a shop (Section 6.9.3). |
+| **Rest** | A cheap repair stop (Section 6.9.3). No loot, no shop. |
+| **Boss** | The last layer of a sector. Boss design is the Elite and Boss thread. |
+*   **SOS Signal is out (Owner):** it was a harder fight with a permanent NPC rescue payoff, and the owner does not want a second variable from NPCs yet. It can return as one more node type once NPC meta-upgrades exist.
+*   Combat, Elite and Boss nodes are fights; Rest and Depot are not.
+
+#### 6.9.3 Repair and the Workshop between nodes
+*   **Repair is gated (Owner).** The Repair Deck works only at Rest and Depot nodes. Hull damage carries across fights. Gambit programming and part fabrication stay open anywhere in the Workshop. Why: with free repair anywhere every route choice is safe and the map is only a menu; gating repair gives a route a cost. Swapping parts still never heals (Section 6.8.3).
+*   **Rest (Owner):** every drone heals up to `REST_FREE_REPAIR_SHARE * maxHp` HP for no Scrap, with `REST_FREE_REPAIR_SHARE = 0.5` (*placeholder*, capped at `maxHp`). The player may then repair the remainder at the Section 6.8.3 price, `0.5` Scrap per HP (Proposal, asked in thread, not on a card).
+*   **Depot (Proposal):** repairs any amount at `0.5` Scrap per HP with no free part. Its reason to visit is the shop: run-only Overclock Mods (M3 step 3) and one-off alien parts that need no blueprint (a way to reach gear before its research). Stock, prices and rotation are not designed yet.
+*   **Open (Proposal):** Rest and Depot also sell the same repair, so the choice between them is free heal against shop. If playtests show Depots are only visited for the shop, drop the repair there.
+
+#### 6.9.4 Map layout (Owner)
+*   **Full branching map, new and random per run (Owner).** Layers of `2-4` nodes each, every node linked to `1-2` nodes in the next layer, seeded like the arena layouts (Section 8.16) so a run is reproducible from its seed.
+*   **Fog (Owner):** the player sees the next `VISIBLE_LAYERS_AHEAD = 3` layers (*placeholder*, `3-4` chosen) plus the sector Boss. Beyond that, nodes show as fog. Why: planning a Rest stop against hull loss needs lookahead, but a fully readable map is rigid.
+*   **Guaranteed spacing (Owner: guarantee, Proposal: numbers):** every sector holds at least one Rest and one Depot reachable by every path before its Boss. No Rest or Depot in layer `1` of a sector (nothing to repair yet), and no two non-fight nodes in a row on one path. The generator must never produce a path with no Rest or Depot in a sector.
+
+#### 6.9.5 Depth drives the tier (Owner)
+*   **One curve:** a node's base tier follows its global layer, replacing `STRIKES_PER_TIER = 10` with `LAYERS_PER_TIER = 8` (*placeholder*): layers `1-8` Tier I, `9-16` Tier II, `17-24` Tier III, `25-30` Tier IV. `threatLevel` stays the single run-bound counter and now counts layers cleared, so `currentTier = min(IV, 1 + floor(threatLevel / LAYERS_PER_TIER))` (Section 6.0). Rest and Depot also count as a layer.
+*   **Branches differ by one tier (Owner):** a Combat node on a layer may show the base tier, one tier up or one down, shown on the node before the player commits. Higher tier pays that tier's loot (Section 6.8.2) and costs more hull. The tier is clamped to `I..IV`, and Tier IV is not offered before layer `25` (Proposal: a `+1` branch on layers `22-24` stays Tier III, so no build meets Tier IV earlier). This reproduces the old board's one-tier-lower slot, so a hurt squad can take the safer fight.
+*   Tier Is The Only Difficulty Knob (Section 6.0) still holds. Elite and Boss nodes use the layer's base tier unless the Elite design says otherwise.
+*   **The contract board is replaced by the map in a run (Proposal, not asked):** each node is its own contract. Whether rerolling or a pre-run board survives is open for M3.
+
+#### 6.9.6 Failed nodes (Open)
+Not decided. Today a loss that leaves a drone alive, or a retreat, loses the contract but keeps the run and ticks threat (Section 6.0, 6.7.2). With a map the open options are: the node is cleared with no loot, the player may retry once at a cost, or the player cannot pass the layer. Decide before M3 step 2.
+
+#### 6.9.7 Risks and re-sim (what is not measured)
+1.  **The ladder compresses.** Tier steps move from `10` strikes to `8` layers, and `3` layers per sector are Rest, Depot or Boss. A `STRIKES_PER_TIER` of `8` or less produced lockouts in the old model (`72-92%` of wipes forced, Section 6.0). Rest and Depot give no loot, so Elite loot and branch tiers must fill the gap. Re-run the run model with the map.
+2.  **Attrition is unmeasured.** Every sim number assumes a fresh hull (Section 6.8.1). With gated repair, fights start damaged. The re-sim must model hull carried over `3-5` fights between stops, per tier.
+3.  **Run length vs the mobile pillar.** `75-90` minutes is long for "short on-the-go sessions" (`game_design.md`). Resume (6.9.1) is the mitigation; a wipe late in a run is expensive and is the main retention risk.
+4.  **Research pacing in runs.** About `200` strikes (Section 6.8.5) is about `8` clean runs at `24` fights each, and more in practice because wipes end runs early. Restate the target in runs after the re-sim.
+5.  **Rest value.** At `3-6` Rest stops per run the free `50%` heal is the main sustain. If Rest is always taken, route choice collapses to "go to Rest"; tune `REST_FREE_REPAIR_SHARE` and the Rest count with the sim, not by feel.
+
 7\. Movement & Physics Logic (The Base AI & Gambit Overrides)
 -------------------------------------------------------------
 
