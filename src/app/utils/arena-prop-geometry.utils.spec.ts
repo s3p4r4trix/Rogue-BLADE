@@ -42,7 +42,8 @@ describe('arena-prop-geometry.utils', () => {
     for (let seed = 0; seed < 300; seed++) {
       generateArenaLayout(seed * 104729 + 7).obstacles.forEach(expectPartsInsideFootprint);
     }
-  });
+    // 300 generated layouts take ~1.6 s alone but passed 5 s on a loaded CI runner running specs in parallel (PR 34 CI, twice), so the default timeout is too tight.
+  }, 30_000);
 
   /**
    * WHY: Each prop family needs a readable silhouette. Pylons carry glowing strips, long crates
