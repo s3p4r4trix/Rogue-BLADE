@@ -120,7 +120,7 @@ describe('Corner trap regression (Sec 8.4 border response + Sec 8.15.4 Cornered 
     ['enemy-b', { x: 30, y: 770 }, { x: 110, y: 690 }],
     ['enemy-b', { x: 770, y: 770 }, { x: 690, y: 690 }]
   ])('lets a solo Phalanx (%s) leave the corner at %o when a drone holds the diagonal', (hostileId, corner, dronePosition) => {
-    engine.initializeEncounter([createDrone('p1', dronePosition, 0)], mission, 0, [], [['PHALANX_TANK']]);
+    engine.initializeEncounter([createDrone('p1', dronePosition, 0)], mission, [], [['PHALANX_TANK']]);
     store.setEntities(
       store.entities().map((entity) =>
         entity.type === 'ENEMY' ? { ...entity, id: hostileId, position: { ...corner }, state: 'SHOOTING' } : entity
@@ -142,7 +142,7 @@ describe('Corner trap regression (Sec 8.4 border response + Sec 8.15.4 Cornered 
    * into-wall speed into the next tick, or slow hulls stay glued to the edge for seconds.
    */
   it('does not carry into-wall velocity after a hostile is clamped against the arena edge', () => {
-    engine.initializeEncounter([createDrone('p1', { x: 400, y: 700 }, 0)], mission, 0, [], [['EMP_WARDEN']]);
+    engine.initializeEncounter([createDrone('p1', { x: 400, y: 700 }, 0)], mission, [], [['EMP_WARDEN']]);
     const wardenRadius = store.enemyEntities()[0].radius;
     pinHostileIds([{ position: { x: 800 - wardenRadius, y: 300 }, velocity: { x: 150, y: 0 }, state: 'PATROLLING' }]);
 
@@ -161,7 +161,6 @@ describe('Corner trap regression (Sec 8.4 border response + Sec 8.15.4 Cornered 
     engine.initializeEncounter(
       [createDrone('p1', { x: 300, y: 720 }, 230), createDrone('p2', { x: 500, y: 720 }, 230)],
       mission,
-      0,
       layout.obstacles,
       [ALL_ARCHETYPES]
     );

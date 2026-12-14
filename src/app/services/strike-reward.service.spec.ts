@@ -36,7 +36,9 @@ describe('StrikeRewardService', () => {
       incrementSuccessfulRuns: vi.fn(),
       incrementFailedRuns: vi.fn(),
       resources: vi.fn(() => ({ credits: 640, scrap: 310, polymer: 90, zenithData: 12 })),
-      wipeRunResources: vi.fn()
+      wipeRunResources: vi.fn(),
+      tickThreat: vi.fn(),
+      resetThreat: vi.fn()
     };
 
     mockWorkshopStore = {
@@ -333,6 +335,9 @@ describe('StrikeRewardService', () => {
     expect(settlement.scrapLost).toBe(310);
     expect(mockPlayerStore.wipeRunResources).toHaveBeenCalledTimes(1);
     expect(mockWorkshopStore.wipeSquad).toHaveBeenCalledTimes(1);
+    // A wipe resets the Threat Bar instead of ticking it (core_mechanics.md Sections 6.0, 6.7.3 step 6b).
+    expect(mockPlayerStore.resetThreat).toHaveBeenCalledTimes(1);
+    expect(mockPlayerStore.tickThreat).not.toHaveBeenCalled();
   });
 
   /**
@@ -363,6 +368,9 @@ describe('StrikeRewardService', () => {
     expect(settlement.creditsLost).toBe(0);
     expect(mockPlayerStore.wipeRunResources).not.toHaveBeenCalled();
     expect(mockWorkshopStore.wipeSquad).not.toHaveBeenCalled();
+    // A retreat or loss that leaves a drone alive still adds exactly one Threat Bar tick (Section 6.0).
+    expect(mockPlayerStore.tickThreat).toHaveBeenCalledTimes(1);
+    expect(mockPlayerStore.resetThreat).not.toHaveBeenCalled();
   });
 
   /**

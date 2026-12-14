@@ -61,8 +61,22 @@ function loadStats(): PlayerStats {
   return { totalPlayTime: 0, successfulRuns: 0, failedRuns: 0 };
 }
 
+/**
+ * Loads the run-bound Threat Bar counter (core_mechanics.md Section 6.0). An absent or damaged value
+ * is `0`, so every save from before the Threat Bar starts on Tier I without a schema bump.
+ */
+function loadThreatLevel(): number {
+  ensureSaveSchemaVersion();
+  const raw = safeGetItem(SAVE_KEYS.threatLevel) ?? '';
+  // Strict digits only: a lenient parse turned '12abc' into 12 and the persisted '1e+22' into 1.
+  const parsed = /^\d+$/.test(raw) ? Number(raw) : 0;
+  return Number.isSafeInteger(parsed) ? parsed : 0;
+}
+
 export interface PlayerState {
   resources: PlayerResources;
+  /** Run-bound Threat Bar counter: settled strikes since the last wipe (Section 6.0). */
+  threatLevel: number;
   profile: PlayerProfile;
   stats: PlayerStats;
   theme: 'substrata';
@@ -83,6 +97,7 @@ function createInitialPlayerState(): PlayerState {
 
   return {
     resources: loadResources(),
+    threatLevel: loadThreatLevel(),
     profile: { username: 'Guest_774', email: 'guest.774@zenith-net.local' },
     stats: loadStats(),
     theme: 'substrata',
@@ -154,6 +169,19 @@ export const PlayerStore = signalStore(
       patchState(store, { audioVolume: clamped });
     },
 
+    /**
+     * Adds one Threat Bar tick for a settled strike that did not wipe the squad (Section 6.0).
+     * WHY: ticking on wins, losses, and retreats alike stops endless Tier I farming.
+     */
+    tickThreat(): void {
+      patchState(store, (state) => ({ threatLevel: state.threatLevel + 1 }));
+    },
+
+    /** Resets the Threat Bar to Tier I on a total squad wipe (Section 6.7.3 step 6b). */
+    resetThreat(): void {
+      patchState(store, { threatLevel: 0 });
+    },
+
     incrementSuccessfulRuns(): void {
       patchState(store, (state) => ({
         stats: { ...state.stats, successfulRuns: state.stats.successfulRuns + 1 }
@@ -170,6 +198,7 @@ export const PlayerStore = signalStore(
     resetProgress(): void {
       patchState(store, {
         resources: { ...EMPTY_RESOURCES },
+        threatLevel: 0,
         stats: { totalPlayTime: 0, successfulRuns: 0, failedRuns: 0 },
         roomBackdropsEnabled: true,
         autoScrapTier: 0,
@@ -183,6 +212,10 @@ export const PlayerStore = signalStore(
     onInit(store, platformId = inject(PLATFORM_ID)) {
       effect(() => {
         safeSetItem(SAVE_KEYS.resources, JSON.stringify(store.resources()));
+      });
+
+      effect(() => {
+        safeSetItem(SAVE_KEYS.threatLevel, String(store.threatLevel()));
       });
 
       effect(() => {

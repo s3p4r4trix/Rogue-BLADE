@@ -193,7 +193,7 @@ describe('ShurikenStatsService & DamageMath', () => {
    * WHY: Enemy templates must scale cleanly by Tier and successfulRuns while keeping each
    * Zenith archetype's armor/shield identity intact instead of flattening all enemies to one HP formula.
    */
-  it('should scale enemy HP and shields by Tier and successfulRuns', () => {
+  it('should scale enemy HP and shields by Tier only', () => {
     const mission: MissionContract = {
       id: 'm1',
       targetName: 'Test Target',
@@ -204,11 +204,11 @@ describe('ShurikenStatsService & DamageMath', () => {
       enemyTypeId: 'EMP_WARDEN'
     };
 
-    // EMP_WARDEN base: 150 HP, 300 Shields. Tier III: 1.85x. 10 runs -> runScale 1.2.
-    const enemy = service.createEnemyCombatEntity(mission, 10, { x: 400, y: 100 });
+    // EMP_WARDEN base: 150 HP, 300 Shields. Tier III: 1.85x. No run scaling (Section 6.0).
+    const enemy = service.createEnemyCombatEntity(mission, { x: 400, y: 100 });
     expect(enemy.archetype).toBe('EMP_WARDEN');
-    expect(enemy.stats.maxHp).toBe(Math.floor(150 * 1.85 * 1.2));
-    expect(enemy.stats.maxShields).toBe(Math.floor(300 * 1.85 * 1.2));
+    expect(enemy.stats.maxHp).toBe(Math.floor(150 * 1.85));
+    expect(enemy.stats.maxShields).toBe(Math.floor(300 * 1.85));
     expect(enemy.stats.fireCooldownSeconds).toBe(0.7);
     expect(enemy.stats.leadAimRatio).toBe(0.55);
   });
@@ -228,33 +228,33 @@ describe('ShurikenStatsService & DamageMath', () => {
       enemyTypeId: 'SCYTHE_DRONE'
     };
 
-    expect(service.createEnemyCombatEntity(baseMission, 0, { x: 0, y: 0 }, 'SCYTHE_DRONE').archetype).toBe(
+    expect(service.createEnemyCombatEntity(baseMission, { x: 0, y: 0 }, 'SCYTHE_DRONE').archetype).toBe(
       'SCYTHE_DRONE'
     );
-    expect(service.createEnemyCombatEntity(baseMission, 0, { x: 0, y: 0 }, 'GUARDIAN_UNIT').archetype).toBe(
+    expect(service.createEnemyCombatEntity(baseMission, { x: 0, y: 0 }, 'GUARDIAN_UNIT').archetype).toBe(
       'GUARDIAN_UNIT'
     );
-    expect(service.createEnemyCombatEntity(baseMission, 0, { x: 0, y: 0 }, 'PHALANX_TANK').archetype).toBe(
+    expect(service.createEnemyCombatEntity(baseMission, { x: 0, y: 0 }, 'PHALANX_TANK').archetype).toBe(
       'PHALANX_TANK'
     );
-    expect(service.createEnemyCombatEntity(baseMission, 0, { x: 0, y: 0 }, 'EMP_WARDEN').archetype).toBe(
+    expect(service.createEnemyCombatEntity(baseMission, { x: 0, y: 0 }, 'EMP_WARDEN').archetype).toBe(
       'EMP_WARDEN'
     );
 
     expect(
-      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier I (Low)' }, 0, { x: 0, y: 0 })
+      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier I (Low)' }, { x: 0, y: 0 })
         .stats.leadAimRatio
     ).toBe(0.25);
     expect(
-      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier II (Moderate)' }, 0, { x: 0, y: 0 })
+      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier II (Moderate)' }, { x: 0, y: 0 })
         .stats.leadAimRatio
     ).toBe(0.4);
     expect(
-      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier III (High)' }, 0, { x: 0, y: 0 })
+      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier III (High)' }, { x: 0, y: 0 })
         .stats.leadAimRatio
     ).toBe(0.55);
     expect(
-      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier IV (Extreme)' }, 0, { x: 0, y: 0 })
+      service.createEnemyCombatEntity({ ...baseMission, difficulty: 'Tier IV (Extreme)' }, { x: 0, y: 0 })
         .stats.leadAimRatio
     ).toBe(0.7);
   });
@@ -524,7 +524,7 @@ describe('ShurikenStatsService & DamageMath', () => {
       enemyTypeId: 'SCYTHE_DRONE'
     };
     const drone = service.createPlayerCombatEntity(createShuriken(), [], { x: 400, y: 700 });
-    combatEngine.initializeEncounter([drone], mission, 0, [], [['SCYTHE_DRONE']]);
+    combatEngine.initializeEncounter([drone], mission, [], [['SCYTHE_DRONE']]);
 
     expect(combatStore.isOverdriveActive()).toBe(false);
     expect(combatStore.overdriveDamageMult()).toBe(1);

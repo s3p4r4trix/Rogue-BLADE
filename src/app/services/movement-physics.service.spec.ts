@@ -225,7 +225,6 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
     // Enemy braking must NOT receive player turn-snap boost
     const enemy = statsService.createEnemyCombatEntity(
       makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
-      0,
       { x: 400, y: 400 },
       'SCYTHE_DRONE'
     );
@@ -265,13 +264,11 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
     const attackerBase = statsService.createPlayerCombatEntity(drone, [], { x: 400, y: 400 });
     const scythe = statsService.createEnemyCombatEntity(
       makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
-      0,
       { x: 418, y: 400 },
       'SCYTHE_DRONE'
     );
     const tank = statsService.createEnemyCombatEntity(
       makeMission('Tier I (Low)', 'PHALANX_TANK', 60),
-      0,
       { x: 418, y: 400 },
       'PHALANX_TANK'
     );
@@ -445,7 +442,7 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
         );
 
         const mission = makeMission(sc.difficulty, sc.enemyTypeId, sc.duration);
-        engine.initializeEncounter(playerEntities, mission, 0, ARENA_OBSTACLES);
+        engine.initializeEncounter(playerEntities, mission, ARENA_OBSTACLES);
 
         let peakSpeed = 0;
         const dt = 1 / 60;
@@ -515,7 +512,6 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
       };
       const tankBase = statsService.createEnemyCombatEntity(
         makeMission('Tier I (Low)', 'PHALANX_TANK', 60),
-        0,
         { x: 400, y: 400 },
         'PHALANX_TANK'
       );
@@ -538,7 +534,6 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
       const wall: AABB = { id: 'wall-1', x: 300, y: 300, width: 200, height: 60, zHeight: 50 };
       const wardenBase = statsService.createEnemyCombatEntity(
         makeMission('Tier III (High)', 'EMP_WARDEN', 60),
-        0,
         { x: 400, y: 278 },
         'EMP_WARDEN'
       );
@@ -596,7 +591,6 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
       );
       const scytheBase = statsService.createEnemyCombatEntity(
         makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
-        0,
         { x: 400, y: 400 },
         'SCYTHE_DRONE'
       );
@@ -657,7 +651,6 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
       engine.initializeEncounter(
         [starterEnt],
         makeMission('Tier I (Low)', 'PHALANX_TANK', 60),
-        0,
         ARENA_OBSTACLES
       );
 
@@ -696,7 +689,6 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
     const wall: AABB = { id: 'wall-1', x: 300, y: 300, width: 200, height: 60, zHeight: 50 };
     const scytheBase = statsService.createEnemyCombatEntity(
       makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
-      0,
       { x: 400, y: 300 },
       'SCYTHE_DRONE'
     );
@@ -730,13 +722,11 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
     const thinWall: AABB = { id: 'thin', x: 300, y: 300, width: 200, height: 10, zHeight: 50 };
     const scytheBase = statsService.createEnemyCombatEntity(
       makeMission('Tier I (Low)', 'SCYTHE_DRONE', 60),
-      0,
       { x: 400, y: 300 },
       'SCYTHE_DRONE'
     );
     const tankBase = statsService.createEnemyCombatEntity(
       makeMission('Tier I (Low)', 'PHALANX_TANK', 60),
-      0,
       { x: 400, y: 300 },
       'PHALANX_TANK'
     );
@@ -830,7 +820,6 @@ describe('MovementPhysicsService (Wave 6.5 FPV Agility & Strike Feel)', () => {
         engine.initializeEncounter(
           playerEntities,
           makeMission('Tier II (Moderate)', 'PHALANX_TANK', 90),
-          0,
           layout.obstacles
         );
 

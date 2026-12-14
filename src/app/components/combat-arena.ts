@@ -24,7 +24,6 @@ import { CameraMode } from '../models/visual-rig-model';
 import { CombatAudioService } from '../services/combat-audio.service';
 import { CombatEngineService } from '../services/combat-engine.service';
 import { CombatStore } from '../services/combat-store';
-import { PlayerStore } from '../services/player.store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { ThreeArenaRendererService } from '../services/three-arena-renderer.service';
 import { WorkshopStore } from '../services/workshop.store';
@@ -123,7 +122,6 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
   private readonly audio = inject(CombatAudioService);
   private readonly statsService = inject(ShurikenStatsService);
   private readonly workshopStore = inject(WorkshopStore);
-  private readonly playerStore = inject(PlayerStore);
 
   mission = input<MissionContract | null>(null);
   shurikens = input<Shuriken[]>([]);
@@ -422,7 +420,6 @@ export class CombatArenaComponent implements AfterViewInit, OnDestroy {
       );
     });
 
-    const successfulRuns = this.playerStore.stats().successfulRuns;
-    this.engine.initializeEncounter(playerEntities, mission, successfulRuns, arenaLayout.obstacles);
+    this.engine.initializeEncounter(playerEntities, mission, arenaLayout.obstacles);
   }
 }

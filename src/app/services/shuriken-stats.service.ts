@@ -366,7 +366,6 @@ export class ShurikenStatsService {
    */
   public createEnemyCombatEntity(
     mission: MissionContract,
-    successfulRuns: number,
     spawnPosition: Vector2D,
     templateOverrideId?: string
   ): CombatEntity {
@@ -377,13 +376,8 @@ export class ShurikenStatsService {
     const template = ENEMY_TEMPLATES[archetype];
     const tierConfig =
       COMBAT_CONFIG.TIER_SCALING[mission.difficulty] || COMBAT_CONFIG.TIER_SCALING['Tier I (Low)'];
-    const runScale = Math.min(
-      COMBAT_CONFIG.RUN_SCALE_MAX,
-      1.0 + successfulRuns * COMBAT_CONFIG.RUN_SCALE_STEP
-    );
-
-    const scaledMaxHp = Math.floor(template.stats.maxHp * tierConfig.hpMult * runScale);
-    const scaledMaxShields = Math.floor((template.stats.maxShields || 0) * tierConfig.shieldMult * runScale);
+    const scaledMaxHp = Math.floor(template.stats.maxHp * tierConfig.hpMult);
+    const scaledMaxShields = Math.floor((template.stats.maxShields || 0) * tierConfig.shieldMult);
 
     return {
       id: `enemy-${createCombatIdToken()}`,

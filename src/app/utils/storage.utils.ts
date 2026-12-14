@@ -22,7 +22,8 @@ export const SAVE_KEYS = {
   activeResearch: 'rogueBlade_activeResearch',
   unlockedBays: 'rogueBlade_unlockedBays',
   partStash: 'rogueBlade_partStash',
-  pendingSalvage: 'rogueBlade_pendingSalvage'
+  pendingSalvage: 'rogueBlade_pendingSalvage',
+  threatLevel: 'rogueBlade_threatLevel'
 } as const;
 
 export const ALL_SAVE_KEYS: string[] = Object.values(SAVE_KEYS);

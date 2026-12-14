@@ -4,7 +4,7 @@ import { DEFAULT_SHURIKEN, createDefaultRoutines } from '../data/hardware-invent
 import { Shuriken } from '../models/hardware-model';
 import { MissionContract } from '../models/mission-model';
 import { generateArenaLayout } from '../utils/arena-layout.utils';
-import { CONTRACT_BOARD_TIERS, RESISTANCE_PROFILES, contractDurationSeconds, contractEnemyTypeId } from '../utils/contract-generation.utils';
+import { MISSION_TIERS, RESISTANCE_PROFILES, contractDurationSeconds, contractEnemyTypeId } from '../utils/contract-generation.utils';
 import { CombatEngineService } from './combat-engine.service';
 import { CombatStore } from './combat-store';
 import { ShurikenStatsService } from './shuriken-stats.service';
@@ -44,13 +44,13 @@ describe('Patrol deadlock regression (seed 784981, starter duo, Tier I)', () => 
   it('engages the Guardian instead of patrolling forever', () => {
     const boardSlot = 0;
     const profile = RESISTANCE_PROFILES[99 % RESISTANCE_PROFILES.length];
-    const enemyTypeId = contractEnemyTypeId(boardSlot, profile.type);
+    const enemyTypeId = contractEnemyTypeId(MISSION_TIERS[boardSlot], profile.type);
     const mission: MissionContract = {
       id: 'sim-0-99',
       targetName: 'Simulation',
       description: '',
-      difficulty: CONTRACT_BOARD_TIERS[boardSlot],
-      durationSeconds: contractDurationSeconds(boardSlot, 0),
+      difficulty: MISSION_TIERS[boardSlot],
+      durationSeconds: contractDurationSeconds(MISSION_TIERS[boardSlot]),
       expectedResistance: profile.label,
       enemyTypeId,
       totalWaves: 1
@@ -61,7 +61,7 @@ describe('Patrol deadlock regression (seed 784981, starter duo, Tier I)', () => 
     const players = squad.map((drone, index) =>
       stats.createPlayerCombatEntity(drone, createDefaultRoutines(), { x: 340 + index * 120, y: 720 }, squad)
     );
-    engine.initializeEncounter(players, mission, 0, generateArenaLayout(DEADLOCK_SEED).obstacles);
+    engine.initializeEncounter(players, mission, generateArenaLayout(DEADLOCK_SEED).obstacles);
 
     let engagedAtSeconds: number | null = null;
     for (let elapsed = 0; elapsed < ENGAGE_DEADLINE_SECONDS && engagedAtSeconds === null; elapsed += TICK) {

@@ -27,7 +27,7 @@ function mission(difficulty: MissionDifficulty): MissionContract {
 }
 
 function enemy(templateId: string, difficulty: MissionDifficulty = 'Tier I (Low)'): CombatEntity {
-  const entity = statsService.createEnemyCombatEntity(mission(difficulty), 0, { x: 0, y: 0 }, templateId);
+  const entity = statsService.createEnemyCombatEntity(mission(difficulty), { x: 0, y: 0 }, templateId);
   return { ...entity, stats: { ...entity.stats, evasionRate: 0 } };
 }
 

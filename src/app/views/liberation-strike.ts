@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import { ECONOMY_CONFIG } from '../constants/economy-config';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { MissionContract } from '../models/mission-model';
 import { STATUS_TONE_BADGE_CLASSES } from '../models/availability.model';
@@ -11,6 +12,7 @@ import { PlayerStore } from '../services/player.store';
 import { ShurikenStatsService } from '../services/shuriken-stats.service';
 import { WorkshopStore } from '../services/workshop.store';
 import { resolveHullHp } from '../utils/drone-hull.utils';
+import { currentTierForThreat, strikesToNextTier } from '../utils/contract-generation.utils';
 import { getWinLootRange } from '../utils/economy.utils';
 import { SQUAD_ROLE_SHORT_LABEL } from '../utils/squad-display.utils';
 import { PageHeader } from '../components/page-header';
@@ -34,6 +36,18 @@ import { PageHeader } from '../components/page-header';
         <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-6 items-start">
           <!-- Step 1: contracts -->
           <section aria-labelledby="contracts-heading" class="space-y-4">
+            <!-- Threat Bar: run-bound, decides which tiers the board offers (core_mechanics.md Section 6.0) -->
+            <div data-testid="threat-meter" class="substrata-panel border border-rose-900 p-3 space-y-2">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <span class="sx-title text-xs text-rose-300">Threat level <span class="sx-readout text-white" data-testid="threat-level">{{ threatLevel() }}</span></span>
+                <span class="text-xs text-slate-300" data-testid="threat-caption">{{ threatCaption() }}</span>
+              </div>
+              <div class="h-2 bg-black/60 border border-rose-900" role="progressbar" aria-label="Threat progress to next tier"
+                   [attr.aria-valuemin]="0" [attr.aria-valuemax]="strikesPerTier" [attr.aria-valuenow]="threatProgress()">
+                <div class="h-full bg-rose-500 transition-[width] duration-300" [style.width.%]="threatProgress() / strikesPerTier * 100"></div>
+              </div>
+              <p class="text-xs text-slate-400">Every strike you settle raises threat. A squad wipe resets it to zero and brings Tier I back.</p>
+            </div>
             <div class="flex flex-wrap justify-between items-center gap-2">
               <h2 id="contracts-heading" class="sx-title text-sm sm:text-base text-rose-300">1 · Choose a contract</h2>
               <button type="button" (click)="refreshContracts()"
@@ -190,6 +204,23 @@ export class LiberationStrike {
   protected readonly notReadyBadgeClasses = STATUS_TONE_BADGE_CLASSES.danger;
 
   readonly availableContracts = this.missionStore.availableContracts;
+
+  protected readonly strikesPerTier = ECONOMY_CONFIG.STRIKES_PER_TIER;
+  protected readonly threatLevel = this.playerStore.threatLevel;
+  /** Ticks into the current tier step, for the bar fill (a full Tier IV bar stays full). */
+  protected readonly threatProgress = computed(() =>
+    strikesToNextTier(this.threatLevel()) === null
+      ? this.strikesPerTier
+      : this.threatLevel() % this.strikesPerTier
+  );
+  /** Plain-language line naming the current tier and the ticks left until the board moves up. */
+  protected readonly threatCaption = computed(() => {
+    const remaining = strikesToNextTier(this.threatLevel());
+    const tierName = currentTierForThreat(this.threatLevel()).split(' (')[0];
+    return remaining === null
+      ? `${tierName} board: the highest tier is open.`
+      : `${tierName} board: ${remaining} more ${remaining === 1 ? 'strike' : 'strikes'} until the next tier.`;
+  });
   readonly selectedContract = signal<MissionContract | null>(null);
 
   readonly swarmStatus = computed(() => {
@@ -243,15 +274,10 @@ export class LiberationStrike {
     const template = ENEMY_TEMPLATES[contract.enemyTypeId] || ENEMY_TEMPLATES['GUARDIAN_UNIT'];
     const tier =
       COMBAT_CONFIG.TIER_SCALING[contract.difficulty] || COMBAT_CONFIG.TIER_SCALING['Tier I (Low)'];
-    const runScale = Math.min(
-      COMBAT_CONFIG.RUN_SCALE_MAX,
-      1.0 + this.playerStore.stats().successfulRuns * COMBAT_CONFIG.RUN_SCALE_STEP
-    );
-
     return {
       name: template.name,
-      maxHp: Math.floor(template.stats.maxHp * tier.hpMult * runScale),
-      maxShields: Math.floor((template.stats.maxShields || 0) * tier.shieldMult * runScale),
+      maxHp: Math.floor(template.stats.maxHp * tier.hpMult),
+      maxShields: Math.floor((template.stats.maxShields || 0) * tier.shieldMult),
       armorValue: template.stats.armorValue,
       evasionPct: (template.stats.evasionRate * 100).toFixed(0)
     };

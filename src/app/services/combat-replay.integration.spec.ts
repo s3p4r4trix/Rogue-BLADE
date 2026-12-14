@@ -74,7 +74,7 @@ describe('Seedable combat RNG replay (core_mechanics.md Sec 8.18)', () => {
 
   /** Runs a fixed fight and returns a compact fingerprint of every entity after `seconds`. */
   const fingerprint = (seed: number | undefined, seconds = 20): string => {
-    engine.initializeEncounter([createFighter()], mission, 0, [], [['SCYTHE_DRONE', 'GUARDIAN_UNIT']], seed);
+    engine.initializeEncounter([createFighter()], mission, [], [['SCYTHE_DRONE', 'GUARDIAN_UNIT']], seed);
     for (let step = 0; step < seconds / TICK; step++) engine.updateTick(TICK);
     return JSON.stringify(
       store.entities().map((entity) => [
@@ -131,7 +131,7 @@ describe('Seedable combat RNG replay (core_mechanics.md Sec 8.18)', () => {
    */
   it('returns to unseeded play when the next encounter omits the seed', () => {
     fingerprint(7, 1);
-    engine.initializeEncounter([createFighter()], mission, 0, [], [['SCYTHE_DRONE']]);
+    engine.initializeEncounter([createFighter()], mission, [], [['SCYTHE_DRONE']]);
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     expect(combatRandom.next()).toBe(0.5);
     randomSpy.mockRestore();

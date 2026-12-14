@@ -14,6 +14,11 @@ export interface TierLoot {
  * against mission loot, not against combat physics, so they live apart from COMBAT_CONFIG.
  */
 export const ECONOMY_CONFIG = {
+  /**
+   * Settled strikes per Threat Bar tier step (Section 6.0). With `10` a fresh starter drone has time to
+   * afford a Tier II build before Tier I leaves the board; `3` to `8` locked it out in the run model.
+   */
+  STRIKES_PER_TIER: 10,
   /** Zenith Data awarded per hostile killed by any deployed drone (Sections 6.7.1, 6.8.5). */
   ZENITH_DATA_PER_KILL: 1,
   /** Zenith Data awarded per cleared wave, win or loss (Sections 6.7.1, 6.8.5). */
