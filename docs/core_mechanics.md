@@ -71,8 +71,8 @@ Every value in this table is asserted against the code by `src/app/data/docs-syn
 | `DRONE_REBUILD_POLYMER_BAY_4` | 105 |
 | `DRONE_REBUILD_POLYMER_BAY_5` | 188 |
 | `LOOT_VARIANCE` | 0.2 |
-| `FABRICATION_CREDITS_PER_ZD` | 4 |
-| `FABRICATION_SCRAP_PER_ZD` | 2 |
+| `FABRICATION_CREDITS_PER_ZD` | 8 |
+| `FABRICATION_SCRAP_PER_ZD` | 4 |
 | `TIER_I_WIN_CREDITS` | 60 |
 | `TIER_I_WIN_SCRAP` | 40 |
 | `TIER_I_WIN_POLYMER` | 12 |
@@ -342,7 +342,7 @@ A run-bound counter, `threatLevel`, decides which tiers the contract board offer
 *   **Primary enemy:** `PHALANX_TANK` is offered only from Tier III (heavy armor at Tier III and IV); `UNARMORED` maps to `SCYTHE_DRONE`, `ENERGY_SHIELD` to `EMP_WARDEN`, other armor to `GUARDIAN_UNIT`. A fresh starter drone wins about half of its Tier I Phalanx fights, so it stays off Tier I and II (guarded by `combat-balance.spec.ts`).
 *   **Tier Is The Only Difficulty Knob:** the tier sets loot and enemy stats and nothing else. `runScale` (Section 6.3), Overdrive timer growth (Section 6.6), and the `successfulRuns >= 1` Tier I `SCYTHE_DRONE` escort (Section 6.4) are deleted. Threat adds no reward or stat bonus inside a tier.
 *   **Why `STRIKES_PER_TIER = 10` (decided 2026-12-13):** Tier I is the only tier a starter drone can win (`98%` [93-99%] at Tier I, `0%` [0-4%] at Tier II and III; `npm run sim`, `100` runs per cell, fresh run, board enemy mix, `--seedOffset 0`). The Tier II reference build (`77%` [68-84%] at Tier II, `0%` at Tier III) costs about `808` Credits and `404` Scrap to fabricate (Section 6.8.4), and a Tier I win nets `60` Credits and about `22` Scrap after repair (`18` Scrap of repair, Section 6.8.3), so it takes about `14` to `18` Tier I wins. A run-level model that picks the highest tier whose win rate is `>= 50%` found: at `STRIKES_PER_TIER = 3` to `8`, `72%` to `92%` of wipes were forced lockouts, because the starter faces a board of Tier II and III only; at `10` or higher there were none, the median run lasted about `20` strikes, `68%` of runs reached a Tier II build, and `6%` a Tier III build. **Uncertainty:** the model is a single throwaway script (`200` careers of `3,000` strikes) that uses point estimates of the win rates, buys only the two full reference builds, and ignores partial upgrades, wipe salvage (one part for a solo drone), and the Tier IV win rate (assumed `50%` in the model). A one-off interrogate run of the sim with Tier IV temporarily mapped (`100` runs, fresh run, board enemy mix) measured the Tier III reference at `1%` [0-5%] and every other reference at `0%`, so Tier IV slots `1-2` are effectively unwinnable today; slot `0` stays Tier III, so the board never locks out. Tier IV needs its own balance pass before the campaign relies on it. Treat `10` as the smallest value that removes the lockout in that model, not as a tuned value; retune from real sessions.
-*   **Research pacing consequence (open):** with the board this narrow the strike mix is about `85 / 14 / 1` Tier I / II / III, not the `40 / 35 / 25` Section 6.8.5 assumed, so the model projects about `380` to `400` strikes to unlock all research instead of `200`, with Polymer (`12` per Tier I win) as the gate. The `200`-strike target is therefore not met; see Section 6.8.5.
+*   **Research pacing consequence (resolved 2026-12-14):** with this narrow board the model projected about `380` to `400` strikes to unlock all research instead of the `200` target, with Polymer and Zenith Data both gating. Research prices were halved (Section 6.8.5) and the model now gives about `203`.
 *   **Campaign map:** when the Node-Based Liberation Campaign ships, sector depth drives `threatLevel` instead of the per-strike tick (`docs/roadmap.md`, M3).
 
 ### 6.1 Squad Power Calculation
@@ -392,34 +392,34 @@ Hardware blueprints (`unlockedComponentIds`) are shared across all `1–5` Drone
 
 | Project | Polymer | Zenith Data | Decode Timer | Prerequisites |
 | :--- | :---: | :---: | :---: | :--- |
-| Drone Bay 2 | 100 | 25 | 8s | None |
-| Drone Bay 3 | 220 | 60 | 12s | Drone Bay 2 |
-| Drone Bay 4 | 420 | 110 | 15s | Drone Bay 3 |
-| Drone Bay 5 | 750 | 200 | 20s | Drone Bay 4 |
-| `res-semi-feral` / Scrap-Code "Feral" | 60 | 18 | 7s | Drone Bay 2 |
-| Aegis "Guardian" | 160 | 45 | 12s | Scrap-Code "Feral" + Cortex CPU |
+| Drone Bay 2 | 50 | 13 | 8s | None |
+| Drone Bay 3 | 110 | 30 | 12s | Drone Bay 2 |
+| Drone Bay 4 | 210 | 55 | 15s | Drone Bay 3 |
+| Drone Bay 5 | 375 | 100 | 20s | Drone Bay 4 |
+| `res-semi-feral` / Scrap-Code "Feral" | 30 | 9 | 7s | Drone Bay 2 |
+| Aegis "Guardian" | 80 | 23 | 12s | Scrap-Code "Feral" + Cortex CPU |
 
 Blueprint prices (`research-projects.data.ts`; `Polymer` / `Zenith Data` / decode seconds). A project is `Available` once all its prerequisites are `Done`.
 
 | Blueprint | Polymer | Zenith Data | Decode Timer | Prerequisites |
 | :--- | :---: | :---: | :---: | :--- |
-| Carbon-Composite, Hauler, Ghost | 50 / 45 / 60 | 12 / 13 / 16 | 5s / 6s / 7s | None |
-| Hammer Profile, EM Scanner, Thermal/Lidar Matrix | 55 / 40 / 50 | 15 / 14 / 16 | 6s / 5s / 6s | None |
-| Disc, Dagger, Fusion Reactor | 45 / 55 / 70 | 13 / 15 / 20 | 5s / 6s / 8s | None |
-| Durasteel | 130 | 36 | 10s | Carbon-Composite |
-| Cortex CPU | 120 | 38 | 10s | EM Scanner |
-| Vibro-Blade | 125 | 35 | 10s | Hammer Profile |
-| Voltiac Cell | 140 | 40 | 10s | Fusion Reactor |
-| Terahertz Array | 135 | 39 | 11s | Thermal/Lidar Matrix |
-| Radar Array | 110 | 34 | 10s | Thermal/Lidar Matrix |
-| Sphere | 140 | 40 | 11s | Disc |
-| Ion-Edge | 130 | 38 | 11s | Dagger |
-| Scrap-Capacitor (shield generator) | 160 | 45 | 12s | Fusion Reactor |
-| Neutronium-Cast | 360 | 100 | 15s | Durasteel |
-| Omni-Node Core | 320 | 95 | 15s | Cortex CPU |
-| Energy Blade | 340 | 90 | 15s | Vibro-Blade |
-| Screamer | 300 | 85 | 15s | Ghost |
-| Antimatter Reactor | 380 | 110 | 15s | Scrap-Capacitor |
+| Carbon-Composite, Hauler, Ghost | 25 / 23 / 30 | 6 / 7 / 8 | 5s / 6s / 7s | None |
+| Hammer Profile, EM Scanner, Thermal/Lidar Matrix | 28 / 20 / 25 | 8 / 7 / 8 | 6s / 5s / 6s | None |
+| Disc, Dagger, Fusion Reactor | 23 / 28 / 35 | 7 / 8 / 10 | 5s / 6s / 8s | None |
+| Durasteel | 65 | 18 | 10s | Carbon-Composite |
+| Cortex CPU | 60 | 19 | 10s | EM Scanner |
+| Vibro-Blade | 63 | 18 | 10s | Hammer Profile |
+| Voltiac Cell | 70 | 20 | 10s | Fusion Reactor |
+| Terahertz Array | 68 | 20 | 11s | Thermal/Lidar Matrix |
+| Radar Array | 55 | 17 | 10s | Thermal/Lidar Matrix |
+| Sphere | 70 | 20 | 11s | Disc |
+| Ion-Edge | 65 | 19 | 11s | Dagger |
+| Scrap-Capacitor (shield generator) | 80 | 23 | 12s | Fusion Reactor |
+| Neutronium-Cast | 180 | 50 | 15s | Durasteel |
+| Omni-Node Core | 160 | 48 | 15s | Cortex CPU |
+| Energy Blade | 170 | 45 | 15s | Vibro-Blade |
+| Screamer | 150 | 43 | 15s | Ghost |
+| Antimatter Reactor | 190 | 55 | 15s | Scrap-Capacitor |
 
 The starter kit (Section 2.I) needs no blueprint. Bay and Semi-AI projects are in the table above.
 
@@ -473,7 +473,7 @@ An unlocked, empty Bay `n` (`2 <= n <= unlockedBayCount`) is filled by fabricati
 | Bay 5 | 2000 | 1000 |
 
 *   `fabricationScrap(n) = fabricationCredits(n) / 2`. Each fabrication also costs Polymer (see the Polymer rebuild bullet below); the table lists the run-bound part only.
-*   **Polymer rebuild cost (decided 2026-12-10):** every drone fabrication in Bay 2-5 also costs permanent `Polymer`, `25%` of that bay's research Polymer price (Section 6.5), rounded: Bay 2 `25`, Bay 3 `55`, Bay 4 `105`, Bay 5 `188`. It applies to every fabrication of those bays, so rebuilding after a destroyed drone or a wipe costs Polymer, which slows research. The rule does not separate a first build from a rebuild (the game does not track which bay was ever built); owner can ask for that later. Bay 1 stays free (zero-softlock rule). Why Polymer: it is the one currency a wipe does not erase, so losing a drone costs lasting progress as well as the run's Credits. At `60` Polymer per Tier III win (Section 6.8.2) Bay 5 is about three wins of Polymer.
+*   **Polymer rebuild cost (decided 2026-12-10):** every drone fabrication in Bay 2-5 also costs permanent `Polymer`, `50%` of that bay's research Polymer price (Section 6.5, halved on 2026-12-14; it was `25%` of the old price, so the amounts did not move), rounded: Bay 2 `25`, Bay 3 `55`, Bay 4 `105`, Bay 5 `188`. It applies to every fabrication of those bays, so rebuilding after a destroyed drone or a wipe costs Polymer, which slows research. The rule does not separate a first build from a rebuild (the game does not track which bay was ever built); owner can ask for that later. Bay 1 stays free (zero-softlock rule). Why Polymer: it is the one currency a wipe does not erase, so losing a drone costs lasting progress as well as the run's Credits. At `60` Polymer per Tier III win (Section 6.8.2) Bay 5 is about three wins of Polymer.
 *   Fabrication fails without partial charge when the bay is locked, already filled, or the player cannot pay both costs.
 *   A fabricated drone restores the bay's saved Gambit routines if any exist; otherwise it gets the default routines.
 *   Zenith Data Fabricator discounts (up to 40%) arrive with Workshop NPC Meta-Upgrades and are not applied yet.
@@ -514,8 +514,8 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 #### 6.8.4 Part Stash and per-drone fabrication
 *   A researched blueprint grants only the right to fabricate. Each fabricated copy is a **part instance** in the run-bound Part Stash. Equipping moves a copy from the stash onto a drone, unequipping moves it back. A wipe empties the stash and every drone's parts, except the salvage of Section 6.7.3 step 7.
 *   Starter-kit parts need no blueprint, cost nothing, and have an unlimited copy count (zero-softlock rule, Section 2.I).
-*   `fabricationCredits(part) = FABRICATION_CREDITS_PER_ZD * blueprintZenithData`, `fabricationScrap(part) = FABRICATION_SCRAP_PER_ZD * blueprintZenithData`, with `FABRICATION_CREDITS_PER_ZD = 4` and `FABRICATION_SCRAP_PER_ZD = 2`. Pricing off the blueprint's Zenith Data keeps every part ranked the way research already ranks it, with no second price table to maintain.
-*   Examples: Carbon-Composite (`12` ZD) `48 CR / 24 Scrap`; Hammer Profile (`15`) `60 / 30`; Durasteel (`36`) `144 / 72`; Energy Blade (`90`) `360 / 180`; Neutronium-Cast (`100`) `400 / 200`; Antimatter Reactor (`110`) `440 / 220`. The Tier III reference build (Energy Blade, Cortex CPU, Voltiac Cell, Antimatter Reactor, EM Scanner, Durasteel) costs about `1,310 CR / 656 Scrap`, which is four Tier III wins of Credits.
+*   `fabricationCredits(part) = FABRICATION_CREDITS_PER_ZD * blueprintZenithData`, `fabricationScrap(part) = FABRICATION_SCRAP_PER_ZD * blueprintZenithData`, with `FABRICATION_CREDITS_PER_ZD = 8` and `FABRICATION_SCRAP_PER_ZD = 4` (were `4` / `2` before research prices were halved, Section 6.8.5; doubled so part prices did not move). Pricing off the blueprint's Zenith Data keeps every part ranked the way research already ranks it, with no second price table to maintain. Odd blueprint costs round when halved, so a part price can differ from the old one by at most `4` Credits and `2` Scrap.
+*   Examples (blueprint ZD after halving): Carbon-Composite (`6` ZD) `48 CR / 24 Scrap`; Hammer Profile (`8`) `64 / 32` (was `60 / 30`); Durasteel (`18`) `144 / 72`; Energy Blade (`45`) `360 / 180`; Neutronium-Cast (`50`) `400 / 200`; Antimatter Reactor (`55`) `440 / 220`. The Tier III reference build (Energy Blade, Cortex CPU, Voltiac Cell, Antimatter Reactor, EM Scanner, Durasteel) costs `1,312 CR / 656 Scrap`, which is four Tier III wins of Credits; the Tier II reference (Energy Blade, Cortex CPU, Voltiac Cell, Fusion Reactor, EM Scanner) costs `808 CR / 404 Scrap`.
 *   No refunds: unequipped copies stay in the stash until used or lost to a wipe.
 *   **Implementation:** `WorkshopStore.partStash` maps component id to unequipped copies (starter parts are never stored). `equipPart` is the only player-facing equip path: equipping a non-starter part takes one copy from the stash and fails when there is none; the part it replaces returns to the stash (starter parts return nothing). `PartFabricationService` charges `fabricationCredits` and `fabricationScrap` and adds one copy; it never charges when the part is a starter part, has no blueprint price, or the player is short. The Workshop picker shows stash copies per part, or the price when none is held, and one tap fabricates and equips. Chassis (Form Design) is a part like any other. Scrapping a drone or a wipe destroys the copies it carries and empties the stash on a wipe, apart from the parts the player claims from the wipe salvage (6.7.3 step 7). The raw `equipComponent` stays as an internal primitive for tests and the simulator and ignores the stash.
 *   **Required slots never go empty:** only `shield` and `semiAI` may be unequipped to the stash. `equipPart` rejects `null` for every other slot.
@@ -525,9 +525,9 @@ Loot no longer reads `squadPower`, `successfulRuns`, or `threatLevel`. Each win 
 *   **Target (decided 2026-12-10):** unlocking all `29` projects takes about `200` strikes, with Polymer and Zenith Data both gating. Hours are only a note: the strike cycle (board, launch, fight, report, repair, rebuild) is unmeasured, and at `3` minutes `200` strikes is about `10` hours (`7` at `2` minutes, `17` at `5`). The sim verifies strikes, not hours.
 *   Polymer is the fixed per-win table above. Zenith Data constants drop to `ZENITH_DATA_PER_KILL = 1` and `ZENITH_DATA_PER_WAVE = 2`. The Section 6.4 wave plan (`WaveManager.buildWavePlan`) gives Tier I `1` hostile in `1` wave, Tier II `2+2` hostiles in `2` waves, and Tier III `2+3+3` = `8` hostiles in `3` waves, so a win pays `3 / 8 / 14` ZD at Tier I / II / III.
 *   **Tier I plan (decided 2026-12-13):** the one-hostile plan is the plan for everyone; the `successfulRuns >= 1` second hostile (`SCYTHE_DRONE`) is deleted (Section 6.0). For the record, the veteran plan had the starter at Tier I `87%` [79-92%] with `13%` any-death and `57%` hull lost against `98%` / `2%` / `46%`.
-*   **Projected strikes to finish** with a Tier I/II/III strike mix of `40% / 35% / 25%`: Zenith Data `1,417 / (0.4*3 + 0.35*8 + 0.25*14) = 1,417 / 7.5` = `189` strikes (`179` if Tier I pays `4`). Polymer at an `80%` win rate: `5,070 / (0.8 * (0.4*12 + 0.35*30 + 0.25*60)) = 5,070 / 24.2` = `209` strikes. Both land near the `200` strike target, within `16%` of each other. Failed strikes earn Zenith Data but no Polymer, so Polymer is the slightly later gate.
+*   **Projected strikes to finish (original prices, before the Threat Bar and the 2026-12-14 halving; see the last bullet)** with a Tier I/II/III strike mix of `40% / 35% / 25%`: Zenith Data `1,417 / (0.4*3 + 0.35*8 + 0.25*14) = 1,417 / 7.5` = `189` strikes (`179` if Tier I pays `4`). Polymer at an `80%` win rate: `5,070 / (0.8 * (0.4*12 + 0.35*30 + 0.25*60)) = 5,070 / 24.2` = `209` strikes. Both land near the `200` strike target, within `16%` of each other. Failed strikes earn Zenith Data but no Polymer, so Polymer is the slightly later gate.
 *   **The `80%` win rate is not a given.** Blending the sim's per-tier win rates with the same mix gives `39%` for the starter build (Polymer in about `427` strikes), `67%` for the Tier II reference (`250`), and `95%` for the Tier III reference (`188`, with its Tier III win rate at `79%` after the Phalanx rebalance; was `83%` / `201` at `33%`). Only a Tier III-capable build reaches the target, so a weaker build is Polymer-gated for longer. That is the intended "better builds progress faster", but it means the `200` strike target holds only for a strong player.
-*   **Tier mix, measured by the Threat Bar model (2026-12-13):** the Threat Bar (Section 6.0) ships with `STRIKES_PER_TIER = 10` and the model there gives a mix near `85 / 14 / 1`, which projects about `380-400` strikes to unlock everything (Polymer-gated), roughly double the target. The `40 / 35 / 25` mix above only holds for a player who survives Tier II and III early. **Decision pending (owner):** keep `200` and raise Tier I Polymer, accept about `400`, or reprice research. Nothing here has changed since the 2026-12-10 sign-off.
+*   **Research prices halved (decided 2026-12-14):** the Threat Bar (Section 6.0) narrows the board, so the strike mix is about `85 / 14 / 1` Tier I / II / III and the run model projected about `380-400` strikes to unlock everything, with Polymer **and** Zenith Data both gating (raising Tier I Polymer alone left the model at `398`; Zenith Data at `3` per Tier I win gated just as hard). Every research project's Polymer and Zenith Data cost is now half the old price, rounded to nearest (full tree `2,538` Polymer and `714` Zenith Data, was `5,070` and `1,417`); income, decode timers, and Drone Bay rebuild prices are unchanged. The same model gives a median of about `203` strikes at `STRIKES_PER_TIER = 10`. **Uncertainty:** same throwaway run model as Section 6.0 (`200` careers of `3,000` strikes, point-estimate win rates, only the two full reference builds, no partial upgrades or salvage); it measures the gate arithmetic, not real play. Hours stay unmeasured. Restate the target per tier once the campaign map defines run length.
 
 #### 6.8.6 Save migration
 *   `SAVE_SCHEMA_VERSION` becomes `'m3-2'` and `'m3-1'` joins on the `ensureSaveSchemaVersion` migrate list alongside `'mvp-1'`, `'m2-1'`, and `'m2-2'`. **Required:** any version not on that list with data present hits `clearAllSavedData()`, so a bare bump wipes every existing save (reproduced by seeding an `m3-1` save and running the function with the version changed). The migration has a spec that loads an `m3-1` fixture and asserts nothing is lost. The stash is persisted under `rogueBlade_partStash`; the migration only writes it when the key is absent, so it can never grant the spares twice.
