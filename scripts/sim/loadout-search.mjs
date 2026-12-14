@@ -1,0 +1,92 @@
+/**
+ * Pure candidate enumeration for the Gambit loadout search driver.
+ * No I/O: the CLI feeds in the catalog from `readCatalog()` so these stay unit-testable.
+ */
+
+/** Action id that is only meaningful when the build fields a Leader (master target exists). */
+const LEADER_ONLY_ACTION_ID = 'act_focus_master_target';
+
+/**
+ * Seeded PRNG (mulberry32). WHY: cap sampling must be reproducible per seed so reruns and
+ * confirmation rounds compare the same candidate set; Math.random would not.
+ * @param {number} seed Integer seed.
+ * @returns {() => number} Generator of floats in [0, 1).
+ */
+function createSeededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Lists every trigger/action pair the build can actually run, in catalog order.
+ * WHY: gated entries the build cannot use would silently be no-ops and waste search cells.
+ * A trigger with `requiredSensor` needs that exact sensor name; an action with
+ * `requiredFormId` needs that chassis form; Focus Fire needs a Leader.
+ * @param {object} options
+ * @returns {[string, string][]} Usable pairs.
+ */
+function listUsablePairs({ triggers, actions, sensorName, formId, hasLeader }) {
+  const usableTriggers = triggers.filter((trigger) => !trigger.requiredSensor || trigger.requiredSensor === sensorName);
+  const usableActions = actions.filter((action) => {
+    if (action.requiredFormId && action.requiredFormId !== formId) return false;
+    if (action.id === LEADER_ONLY_ACTION_ID && !hasLeader) return false;
+    return true;
+  });
+  const pairs = [];
+  for (const trigger of usableTriggers) {
+    for (const action of usableActions) pairs.push([trigger.id, action.id]);
+  }
+  return pairs;
+}
+
+/**
+ * Enumerates one-slot loadout candidates, deterministically sampled down to `cap`.
+ * WHY: bounds cells per round while keeping the sample reproducible (Fisher-Yates with
+ * mulberry32 seeded by `seed`). Under-cap input is returned whole, in catalog order.
+ * @param {object} options
+ * @param {{id: string, requiredSensor?: string}[]} options.triggers Catalog triggers.
+ * @param {{id: string, requiredFormId?: string}[]} options.actions Catalog actions.
+ * @param {string} options.sensorName Sensor part name of the build.
+ * @param {string} options.formId Chassis form id of the build (filters `requiredFormId`).
+ * @param {boolean} options.hasLeader Whether the build has a Leader.
+ * @param {number} options.cap Maximum candidates returned.
+ * @param {number} options.seed Sampling seed.
+ * @returns {[string, string][]} Candidate pairs.
+ */
+export function enumerateOneSlotLoadouts({ triggers, actions, sensorName, formId, hasLeader, cap, seed }) {
+  const pairs = listUsablePairs({ triggers, actions, sensorName, formId, hasLeader });
+  if (pairs.length <= cap) return pairs;
+  const nextRandom = createSeededRandom(seed);
+  for (let index = pairs.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(nextRandom() * (index + 1));
+    [pairs[index], pairs[swapIndex]] = [pairs[swapIndex], pairs[index]];
+  }
+  return pairs.slice(0, cap);
+}
+
+/**
+ * Builds hill-climb neighbours: the loadout plus one usable pair appended.
+ * WHY: priority order matters in Gambits, so extension only appends (never reorders), skips
+ * pairs already present, and stops at the processor slot limit (2 Abacus, 3 Cortex, 5 Omni-Node).
+ * @param {object} options
+ * @param {[string, string][]} options.loadout Current ordered loadout.
+ * @param {{id: string, requiredSensor?: string}[]} options.triggers Catalog triggers.
+ * @param {{id: string, requiredFormId?: string}[]} options.actions Catalog actions.
+ * @param {string} options.sensorName Sensor part name of the build.
+ * @param {string} options.formId Chassis form id of the build.
+ * @param {boolean} options.hasLeader Whether the build has a Leader.
+ * @param {number} options.slotLimit Processor slot count.
+ * @returns {[string, string][][]} Extended loadouts; empty when full.
+ */
+export function extendLoadout({ loadout, triggers, actions, sensorName, formId, hasLeader, slotLimit }) {
+  if (loadout.length >= slotLimit) return [];
+  const present = new Set(loadout.map(([triggerId, actionId]) => `${triggerId}|${actionId}`));
+  return listUsablePairs({ triggers, actions, sensorName, formId, hasLeader })
+    .filter(([triggerId, actionId]) => !present.has(`${triggerId}|${actionId}`))
+    .map((pair) => [...loadout, pair]);
+}
