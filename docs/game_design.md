@@ -252,6 +252,10 @@ Zenith forces utilize advanced tactical protocols:
     *   **Squad role** keeps its core color and ring. All other slots (cell, reactor, sensor, processor, shield generator, AI module) have no model change; shields already show as the shield dome.
 *   **Asset contract (procedural now, glTF later):** Models are procedural Three.js today. A future `.glb` chassis must follow the same contract so it can replace a procedural form without code changes elsewhere: +X is the nose, +Y is up, every vertex stays within 1.3x the unit visual radius (inside the role rings and shield dome), materials are named `face`, `edge`, `glow`, `grip`, the role core is a node named `core`, the rig anchors keep their `UnitVisualRig` names (`trailAnchor` for exhaust), and the whole rig stays within the triangle budget in `core_mechanics.md` §8.2.
     
+## 9.2 Special Gambit Attack Visuals
+*   **One fact per effect:** each special attack (Backstab, Bladestorm, Shield Strip, Brace, lit Ion-Edge) shows one thing the passive player cannot otherwise see: hit from behind, who the chain reached, shields gone and for how long, who is protected, and whether the plasma blade is lit and running low.
+*   **Shape over colour:** effects read by silhouette at phone scale; friendly special effects share one reserved hue and enemy effects keep their own, so a ring is never mistaken between friend and foe.
+*   **Hard caps** on radius, duration and simultaneous effects keep the arena readable; the numbers and the review protocol live in `core_mechanics.md` Section 8.19.
 
 # 10. Monetization (Fair & Cosmetic)
 *   **Drone Skins**: Holographic Zenith-Skins, rusty Punk-Skins.

@@ -225,7 +225,7 @@ Every form keeps winning mixed contracts on hardware alone (the roadmap Breadth 
 `SPECIALTY_TARGET_MARGIN`, `BACKSTAB_WINDOW_SECONDS`, `BACKSTAB_DAMAGE_MULT`, `BLADESTORM_CHAIN_RANGE`, `BLADESTORM_MAX_LINKS`, `BLADESTORM_LINK_DAMAGE_MULT`, `SHIELD_STRIP_RADIUS`, `PROJECTOR_DOWN_SECONDS`, `BRACE_RADIUS`, `BRACE_SLAM_RADIUS`, `BRACE_SLAM_DAMAGE_MULT`, `BRACE_STUN_IMMUNITY_SECONDS`, `PLASMA_IGNITION_ENERGY`, `PLASMA_LIT_DRAIN`, `PLASMA_ARMOR_PEN`, `PLASMA_AUTO_OFF_ENERGY`, `PLASMA_IDLE_AUTO_OFF_SECONDS`, `PLASMA_RELIGHT_FRACTION`, plus action energy, duration and cooldown. Add to the machine-checked constants table when built; none is set by this section.
 
 #### D2.11 What this section does not decide
-Telegraphs, colours and durations (M2.5 step 4); the Phalanx projector's size and regeneration (M2.9 step 5); the Guardian frontal arc and enemy turn rate (M2.9 steps 2 and 5); the swarm change to the wave plan (decision card); the performance cost of chained and area effects (M2.5 step 5).
+Telegraphs, colours and durations (designed in Section 8.19); the Phalanx projector's size and regeneration (M2.9 step 5); the Guardian frontal arc and enemy turn rate (M2.9 steps 2 and 5); the swarm change to the wave plan (decision card); the performance cost of chained and area effects (M2.5 step 5).
 
 ### E. Processors & AI
 
@@ -1162,3 +1162,84 @@ Every random draw in the combat simulation goes through `CombatRandomService.nex
 *   **Seeding:** `initializeEncounter(..., combatSeed?)`. With a seed, the stream is mulberry32 (`createSeededRandom`, the same generator as arena layouts) and entity and projectile ids come from a per-encounter counter (`<seed hex>-<n>`) instead of random UUIDs, because hostile handedness (Section 8.3) hashes the id. Without a seed, `next()` calls `Math.random` and ids stay UUIDs, so live play is unchanged: a contract is not a fixed puzzle.
 *   **Replay guarantee:** the same seed, build, layout, and tick sequence yield the same fight. The guarantee holds while the draw order holds, so adding, removing, or reordering a draw changes every seeded outcome. Treat a new draw like a formula change and re-run `npm run sim`.
 *   **Simulator pairing:** `npm run sim` seeds run `r` with `combatSeed = 5000 + r * 104729`, the same for every build. Two loadouts therefore start from the same stream. The pairing is partial: after the first differing action the two fights consume draws in different orders and decorrelate. Intervals stay the right comparison; pairing only removes noise until the first divergence.
+
+### 8.19 Special Gambit Attack Visuals (design only, not built)
+
+> **Status:** designed in M2.5 step 4 (2026-12-15). Nothing here is in code; M2.9 step 4 builds it. Bullets are tagged **Owner**, **Proposal** (my recommended option, open decision card pending) or **Open**. Every number is a *placeholder* until step 5 (performance budget) measures the arena and a phone-scale contact sheet is reviewed. Mechanics live in Section 2.D2; this section decides only how they look.
+
+#### 8.19.1 Rules for every special effect (Proposal)
+1.  **Identify by shape, not colour.** Each special must be recognisable as a silhouette in greyscale at the phone scale (a drone is about `30 px`, so `1 unit` is about `0.36 px` in `ISO` and `70u` is about `25 px`). Colour only separates friend from foe.
+2.  **Show one fact.** Each effect exists to answer one question the passive player cannot otherwise answer: *Backstab:* did it hit from behind. *Bladestorm:* who did the chain reach. *Shield Strip:* are shields gone and until when. *Brace:* who is protected or cured. *Plasma Edge:* is the blade lit and how long will it last. An element that answers none of these is cut.
+3.  **Four beats, not every special uses all four:** **Commit** (the Gambit fires; the existing Gambit label pop already names it, `GAMBIT_POP_DURATION = 0.95s`), **Travel** (the approach), **Impact** (the hit or release) and **Aftermath** (a mark that shows the state left behind, only where the mechanic has one).
+4.  **Passive game, so telegraph = readout, not warning.** The player cannot dodge; the enemy has no reaction to a telegraph. A telegraph exists so the player sees *what was committed and when it ends*.
+5.  **Reuse only.** The four chassis material slots, the `3000` triangle rig cap and the existing pools (`slashArcs`, `lightningBolts`, `shatters`, `sparks`, the rig `immunityRingMesh`) are the only building blocks. No new model slot, no new texture, no new material slot (M2.8 locks).
+
+#### 8.19.2 Hard caps (Proposal; the concurrency number is open decision D2)
+Review alone is not enough on a phone, so M2.9 step 4 enforces them in `arena-vfx.service.spec.ts`, like the triangle cap.
+
+| Constant | Value | Why |
+|---|---|---|
+| `SPECIAL_FX_MAX_RADIUS` | `160u` (about `57 px`) | Equals `BRACE_RADIUS`, the largest special. Nothing a drone casts is larger than the Warden pulse's neighbourhood. |
+| `SPECIAL_FX_MAX_IMPACT_SECONDS` | `0.6s` | Impact and release effects. Aftermath marks are the only longer effects and last exactly as long as the mechanic they show (at most `PROJECTOR_DOWN_SECONDS = 5.0`). |
+| `SPECIAL_FX_MAX_CONCURRENT` | `3` (D2) | Global, counted across all drones. A `4th` evicts the lowest priority, then the oldest. Priority high to low: Shield Strip and Brace (they change who wins), Backstab, Bladestorm links, Plasma ignite. Aftermath marks of a live mechanic (projector down, armed Backstab ring) are exempt from eviction but count at most `2`. Ion-Edge's lit glow is a material state, not an effect, and is never counted or evicted. |
+| `SPECIAL_FX_DECAL_ALPHA_MAX` | `0.25` fill, `0.9` line | Keeps the floor and units readable; no screen tint, no full-screen flash. |
+| `SPECIAL_FX_MIN_LIFE_SECONDS` | `0.2s` simulation time | At `2X` speed a `0.2s` effect is still `0.1s` (about `6` frames); nothing shorter may carry information. |
+| `SPECIAL_FX_MAX_DRAW_CALLS` | `12` extra | Placeholder; step 5 replaces it with a measured number. |
+| Allocation | `0` per frame | Every effect takes a pre-built pooled mesh, shared unit geometry scaled by `mesh.scale`, and mutates opacity or colour only. |
+| Hit-stop and shake | existing only | No special adds a new shake or hit-stop constant. Backstab uses the crit path (`SHAKE_CRIT_IMPULSE`, hit-stop, `HIT_STOP_COOLDOWN_SECONDS = 0.25`). Brace uses `SHAKE_COVER_IMPULSE`. Bladestorm links and Shield Strip use none. |
+
+**Existing code violates the allocation rule today (found 2026-12-15).** `ThreeArenaRendererService.syncPulses` clears `pulseGroup` and builds a new `TorusGeometry`, `RingGeometry` and two materials per pulse **every frame** while a pulse is alive. Brace and the Warden pulse are the same shape of effect, so M2.9 step 4 must first move the Warden pulse onto the pooled ring (scaled, opacity-mutated) and build Brace on it. Adding Brace on the current pattern would double the churn exactly when a Warden is on screen.
+
+#### 8.19.3 Colour policy (Proposal; open decision D1)
+Hues already carry meaning and most are taken:
+
+| Hue | Already means |
+|---|---|
+| Cyan `22d3ee` / `67e8f9` | EMP damage, SOLO role, arena border, Warden pulse ring, Shield Flare immunity ring |
+| Sky blue `38bdf8` | Slashing damage, shields and shield hits |
+| Amber `f59e0b` | Kinetic damage, MASTER role, tether |
+| Red/rose `f43f5e` / `fb7185` | Energy damage, enemy kill burst, Guardian/Scythe/Phalanx |
+| Violet `a855f7` / `c084fc` / `a78bfa` | Warden and Arc Lash, SLAVE role |
+| Magenta `f0abfc` | Chaos ring |
+| Yellow `facc15`, orange `f97316` | Energy projectiles, Phalanx core |
+
+Unused: **lime/green** (only a server-rack prop trim) and **white-hot**. **Recommended policy:** every drone-cast special effect uses a white-hot core `0xf8fafc` with a lime edge `SPECIAL_FX_HEX = 0xa3e635`; hostile effects keep their current hues, so a ring in lime is always ours and a ring in cyan or violet is always theirs. **Honest weakness:** five specials share one hue, so shape alone separates them; red-green colour blindness is covered by the white-hot core and by shape, not by hue. Alternatives are on decision D1.
+
+#### 8.19.4 Per-special effects (Proposal)
+
+| Special | Commit | Travel | Impact | Aftermath |
+|---|---|---|---|---|
+| Backstab (Dagger) | needle trail: the Dagger trail narrows to `0.6x` width and turns white-hot for the `1.5s` Flank Maneuver; armed ring (see below) | needle trail | **X-cut**: two crossed slash arcs plus white core flash on the target (`0.1s`), exit sparks thrown *through* the target | rear mark `0.5s` |
+| Bladestorm (Shuriken) | spin-up: `spinGroup` rate `x3` over `0.2s` | existing strike trail widening (`1.65x`) in lime-white | per link: existing slash arc and `5` sparks; straight link line to the next victim (`0.25s`) | chain pips `0.6s`, spin-down `0.3s` |
+| Shield Strip (Disc) | rim glow `x1.5` for the approach | existing trail | **rim sweep**: a thin ring from body radius to `70u` over `0.2s`; every stripped shield plays the existing shatter | projector ring marks the `5s` window |
+| Brace (Sphere) | sphere squash to `0.82` height for `0.15s`, spring back | none (it does not move) | **slam ring** to `90u` in `0.25s`; **guard field** dashed ring to `160u` in `0.35s`, holds `0.4s`, fades | lime grounding ring on each protected ally for `2.0s`; cure snap on a cured ally |
+| Plasma Edge (Ion-Edge) | ignite: ring emissive `0.15 -> 2.4` in `0.25s`, settle to lit level | normal trail | no extra effect: the cut shows as an intact shield dome with a hull flash | lit glow state |
+
+Details:
+
+*   **Backstab armed ring (Proposal).** From commit, a thin lime ring of radius `2.2x` body radius shrinks onto the Dagger over `BACKSTAB_WINDOW_SECONDS = 2.0s`. Shrinking is the clock. Unspent at expiry it fades in `0.15s` with no spark, so a wasted window is visible. One ring per Dagger.
+*   **Backstab reads only if facing reads (dependency, Proposal).** Enemies show no facing today. M2.9 step 5 draws the Guardian frontal shield arc as a faint floor wedge (`SPECIAL_FX` alpha `0.2`, one pooled mesh per Guardian). Without it a rear hit looks identical to a front hit and Backstab has no readout. If the arc is cut, cut the X-cut's claim too and keep only the crit flash.
+*   **Bladestorm chain pips.** A small ring (`1.3x` victim radius) on each victim hit by this cast, at most `4`. They show which targets the chain reached. The chain range (`180u`) exceeds `SPECIAL_FX_MAX_RADIUS`, so it is **not** drawn in play; it appears only in the existing tactical-overlay mode (`syncTacticalOverlays`) as a range ring. Link lines reuse the `lightningBolts` pool with jitter `0` and the lime hue, so the Warden's violet jagged arc and the Shuriken's straight lime line never look alike.
+*   **Bladestorm noise control.** Link hits suppress hit-stop and shake (otherwise `4` links in `2.0s` exceeds the `0.25s` hit-stop cooldown and the arena stutters). Spin-up and spin-down change only the existing spin rate; no mesh is added.
+*   **Shield Strip.** The sweep ring is small (`70u` is about `25 px`, barely beyond the drone's own `~12 px` radius), so the shatter domes on the victims carry the information; the sweep is the accent, not the readout. The **projector ring** (needs M2.9 step 5): while the projector lives, a thin sky-blue `0.35` alpha floor ring at its projection radius with slow rotating dashes; on break it splits into `6` arcs that fly outward (the shatter pool) and the emitter on the Phalanx goes dark; during `PROJECTOR_DOWN_SECONDS` a dim **red dashed ring** stays on the floor and its dash gaps close as the timer runs, so the player sees the window end; on expiry a `0.3s` sweep re-forms the ring. **Constraint:** the projection radius must be `<= SPECIAL_FX_MAX_RADIUS` or the ring is replaced by per-ally brackets (decided in step 5).
+*   **Brace vs the Warden pulse (the confusable pair, Proposal).** Both are expanding rings near `150-160u`. They must differ in three ways at once: **hue** (Brace lime-white, pulse cyan), **height** (Brace floor decal at `y = 2`, pulse torus at `y = 14`), **line** (Brace dashed and thick, pulse solid and thin). A grounded ally hit by a pulse shows `4` lime deflect sparks instead of the `300ms` stun hit flash and does not droop. `empGroundingTimer` already exists in the simulation (set after reboot) with no visual; this section gives it the lime grounding ring, which also shows the post-reboot protection.
+*   **Brace honesty on shields.** Brace does not stop the Warden's shield collapse (D2.6); it must not look like a shield. It uses no dome and no cyan, and the grounding ring is thinner than the Shield Flare immunity ring, which stays cyan and solid. The two rings must never be confused: Flare blocks all damage, Brace only stun.
+*   **Brace cure.** A `STUNNED` ally snaps upright over `0.15s` (droop removed), core flashes white `0.2s`, one lime ring at body radius expands to `2x`. Without this the cure is invisible.
+*   **Plasma Edge.** The ring is the `glow` material slot, which exists per rig (`createChassisMaterials`), so state is written to that material's emissive intensity with no allocation. **Rule: on Ion-Edge the plasma state owns the glow slot, not the blade.** Unlit is always `DIM_GLOW_EMISSIVE_INTENSITY = 0.15`, even with a glowing Energy Blade; otherwise a lit and an unlit Ion-Edge with an Energy Blade would look the same. This breaks the "any blade upgrade visibly lights up" rule (game_design.md Section 9.1) for Ion-Edge only; accepted because the ring is the form's whole identity.
+*   **Plasma charge tell (Proposal; decision D3).** A drone shows three states at `30 px`, not a percentage: **unlit** (`0.15`), **lit** (`1.6`, ring scale `1.12`, white-hot tint toward the blade hue), **lit-low** when `energy < PLASMA_RELIGHT_FRACTION x maxEnergy` (`0.40`): the ring flickers between `0.6x` and `1.0x` of the lit level at `4 Hz`, which is the warning that auto power-down (`<= 20 EU`) is near. Transitions blend over `0.25s`. Power down (Gambit or auto) collapses the ring to unlit in `0.3s` with `4` sparks. Ignite adds `8` sparks once.
+*   **Lit hit readout.** A lit hit that bypasses a personal shield shows the shield dome **unchanged** and the hull flash on the core, because the strike does not hit the shield (D2.7). That mismatch is the tell. Hit sparks use the white-hot core, not the shield sky blue. A projected-shield hit (Phalanx) shows normal shield sparks, which is honest.
+
+#### 8.19.5 Review protocol (Owner rule: caps plus phone-scale review)
+The first M2.9 step 4 PR attaches, before it leaves draft:
+1.  **Contact sheet:** `3` seeds x the three beats (Commit, Impact, Aftermath) for each of the five specials at phone viewport (`375x812`, `deviceScaleFactor 2`, `ISO`), plus `TOP`.
+2.  **Worst-case frame:** `5` drones all casting, a Warden pulse and `3` Carrier adds on screen at `2X` speed. It must stay within `SPECIAL_FX_MAX_CONCURRENT` with priority eviction visible.
+3.  **Blind-identify test:** the owner names each effect on a label-less crop. A special that is misread is a failed design, not a failed viewer.
+4.  **Perf number:** frame time with and without the effects on the step 5 reference phone budget.
+
+#### 8.19.6 Risks (what is not measured)
+*   **No pixel has been drawn.** Everything above is reasoned from the existing code and a `~0.36 px/unit` scale estimate; the sizes may all be wrong at real scale.
+*   **Palette is nearly full.** One reserved lime hue is a policy, not a proof; it may clash with the Hull and Blade finishes or the arena floor once drawn.
+*   **Facing and the projector ring depend on step 5 builds.** Backstab and Shield Strip aftermath are unreadable until those exist; build order in M2.9 must put step 5 first (the roadmap already orders step 4 after it).
+*   **Concurrency cap hides information.** A cap of `3` drops a Shield Strip ring in a `5`-drone fight if three higher priorities are live; the sheet must show how often.
+*   **Audio is not designed here.** Each special needs a cue in `CombatAudioService` (Section 8.17) with a throttle; it is a step 4 task, not decided in M2.5.
+*   **Ion-Edge unlit hides blade upgrades** (rule above).
