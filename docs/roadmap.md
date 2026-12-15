@@ -39,7 +39,7 @@ Nothing here ships code. Each item ends as an owner-approved section in `core_me
 - **Special Gambit Attacks Need Their Own Visuals (owner, 2026-12-14):** Every special Gambit action gets a telegraph and an effect readable at arena scale (about `30 px` per drone on a phone). Why: the game is passive, so the player learns what a Gambit did only by seeing it. Readability uses both hard limits and review (owner, 2026-12-14): a cap on effect radius, duration and simultaneous effects, set in step 4, plus phone-scale screenshot review and a multi-seed contact sheet in the first PR. This stays inside the M2.8 locks: no new model slots, the `3000` triangle budget, and the mobile budget below.
 
 ### M2.5 Checklist
-- [x] **3. Drone Form Specialties:** designed in `core_mechanics.md` Section 2.D2 (PR 42, 2026-12-15); built in M2.9 steps 0 and 4. Remove this line when M2.5 closes.
+- **3. Drone Form Specialties (done):** designed in `core_mechanics.md` Section 2.D2 (PR 42, 2026-12-15); built in M2.9 steps 0 and 4. Remove this line when M2.5 closes.
 - [ ] **4. Special Gambit Attack Visuals (design):** For every special Gambit action and form specialty, define the telegraph, the effect, the colour and the duration, per `core_mechanics.md` Section 8. Reuse the existing material slots and effect pools; no new per-frame allocations. Review on screenshots at phone scale before building, with a multi-seed contact sheet, per the Look Before PR rule.
 - [ ] **5. Performance Budget:** Set a target frame rate and battery/thermal budget on a mid-range phone (5 drones, Shroud, special-attack effects, Elites on screen) and measure the current arena as the baseline. The triangle cap alone does not bound frame time.
 
