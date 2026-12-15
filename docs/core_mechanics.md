@@ -175,8 +175,8 @@ Forms apply a global multiplier to the final stats.
 
     Total on `3` linked targets is `2.4` hit-equivalents in `<= 2.0s`; on one Guardian it is a single `0.8x` hit and loses to plain Hit & Run. The two never compete for the same job, and Bladestorm is deliberately bad against armor so it does not become the generic answer (Dagger keeps the anti-armor role).
 *   **Chain, not area, because Scythes kite (Proposal):** Scythes hold `[210, 300]u` and strafe independently, so a fixed radius around the drone rarely holds three. Chaining to the next one within `180u` follows them.
-*   **Needs a swarm to exist (Open, decision card):** no contract fields more than `2` Scythes at once today (`WaveManagerService.buildWavePlan`: Tier II `[primary, SCYTHE]`, Tier III wave 2 `[primary, GUARDIAN, SCYTHE]`). Proposal: Scythe-primary contracts at Tier II and above field `3` Scythes per wave (Tier I unchanged) and Carrier adds (Section 6.10.1, cap `3` alive) count as a swarm. This is a wave-plan change; the Section 6.9 sim retunes it. Without a swarm Bladestorm has no prey.
-*   **Trigger pairing (Proposal):** a new trigger `trig_enemy_swarm`: `true` if `>= 3` hostiles are within `260u` of the locked target; `reqSensor` Proximity Array (starter, no extra hardware). Add it only if the owner approves the swarm change.
+*   **Needs a swarm to exist (Owner, 2026-12-15: packs of 3 at Tier II+):** no contract fields more than `2` Scythes at once today (`WaveManagerService.buildWavePlan`: Tier II `[primary, SCYTHE]`, Tier III wave 2 `[primary, GUARDIAN, SCYTHE]`). Scythe-primary contracts at Tier II and above field `3` Scythes per wave (Tier I unchanged) and Carrier adds (Section 6.10.1, cap `3` alive) count as a swarm. This is a wave-plan change; the Section 6.9 sim retunes it. Without a swarm Bladestorm has no prey.
+*   **Trigger pairing (Proposal):** a new trigger `trig_enemy_swarm`: `true` if `>= 3` hostiles are within `260u` of the locked target; `reqSensor` Proximity Array (starter, no extra hardware). The swarm change is approved.
 *   **Visual hook (step 4):** spinning star trail between links.
 
 #### D2.5 Disc: Shield Breaker (prey: Phalanx projector)
