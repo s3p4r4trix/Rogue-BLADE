@@ -3,7 +3,11 @@ import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, Vector2D } from '../models/combat-model';
 import { accumulateDroneTelemetry, withEntityTelemetryDelta } from '../utils/combat-telemetry.utils';
-import { kineticMomentumMultiplier, resolveIncomingDamage } from '../utils/damage-math.utils';
+import {
+  computeAvoidedDamageCredit,
+  kineticMomentumMultiplier,
+  resolveIncomingDamage
+} from '../utils/damage-math.utils';
 import { resolveCircleObstacles } from '../utils/navigation.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
@@ -156,7 +160,13 @@ export class CollisionResolverService {
                   const killedTarget = defender.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
                   nextAttackerTelemetry = accumulateDroneTelemetry(nextAttackerTelemetry, {
                     damageDealt: damageResult.totalDamage,
-                    kills: killedTarget
+                    kills: killedTarget,
+                    impact: attacker.activeGambit
+                      ? {
+                          actionId: attacker.activeGambit.actionId,
+                          damageDealt: damageResult.totalDamage
+                        }
+                      : undefined
                   });
 
                   resolvedCollisions[defenderIdx] = withEntityTelemetryDelta(
@@ -296,21 +306,37 @@ export class CollisionResolverService {
                 ? (attacker.stats.critArmorPenetration ?? 0)
                 : 0;
             const bladeImpact = this.applyBladeEnergyCost(attacker, grossDamage);
+            const strikeGrossDamage = bladeImpact.grossDamage * this.store.overdriveDamageMult();
+            const strikeRoll = this.combatRandom.next();
             const damageResult = resolveIncomingDamage(
               target,
-              bladeImpact.grossDamage * this.store.overdriveDamageMult(),
+              strikeGrossDamage,
               attacker.stats.damageType,
-              this.combatRandom.next(),
+              strikeRoll,
               armorPenetration
+            );
+            const avoidedCredit = computeAvoidedDamageCredit(
+              target,
+              strikeGrossDamage,
+              attacker.stats.damageType,
+              strikeRoll,
+              armorPenetration,
+              damageResult
             );
             let nextAttackerTelemetry = attacker.telemetry;
 
             if (damageResult.blockedByImmunity) {
+              resolvedEntities[targetIdx] = withEntityTelemetryDelta(target, {
+                impact: avoidedCredit ?? undefined
+              });
               this.store.addLog(
                 `[COMBAT] ${target.name} Shield Flare negated strike from ${attacker.name}.`
               );
             } else if (damageResult.evaded) {
-              resolvedEntities[targetIdx] = withEntityTelemetryDelta(target, { hitsEvaded: 1 });
+              resolvedEntities[targetIdx] = withEntityTelemetryDelta(target, {
+                hitsEvaded: 1,
+                impact: avoidedCredit ?? undefined
+              });
               this.store.addLog(`[COMBAT] ${attacker.name} strike [EVADED] by ${target.name}.`);
             } else {
               const isKineticRam = attacker.activeGambit?.actionId === 'act_kinetic_ram';
@@ -348,7 +374,10 @@ export class CollisionResolverService {
               const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
               nextAttackerTelemetry = accumulateDroneTelemetry(nextAttackerTelemetry, {
                 damageDealt: damageResult.totalDamage,
-                kills: killedTarget
+                kills: killedTarget,
+                impact: attacker.activeGambit
+                  ? { actionId: attacker.activeGambit.actionId, damageDealt: damageResult.totalDamage }
+                  : undefined
               });
 
               resolvedEntities[targetIdx] = withEntityTelemetryDelta(

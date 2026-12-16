@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { CombatArenaComponent } from '../components/combat-arena';
 import { CombatTelemetryPanel } from '../components/combat-telemetry-panel';
 import { SalvagePicker } from '../components/salvage-picker';
-import { DroneOutcome, SquadRole, StrikeSettlement } from '../models/combat-model';
+import { DroneOutcome, GambitImpactRow, SquadRole, StrikeSettlement } from '../models/combat-model';
 import { GambitActionId } from '../models/gambit-model';
 import { CameraMode } from '../models/visual-rig-model';
 import { CombatAudioService } from '../services/combat-audio.service';
@@ -15,6 +15,7 @@ import { WorkshopStore } from '../services/workshop.store';
 import { computeDamageSharePercent } from '../utils/combat-telemetry.utils';
 import {
   DRONE_VITAL_STATUS_LABEL,
+  GAMBIT_ACTIONS_WITH_EXACT_AVOIDANCE,
   SQUAD_ROLE_SHORT_LABEL,
   getGambitActionLabel
 } from '../utils/squad-display.utils';
@@ -349,6 +350,23 @@ import { LeaveConfirmable } from '../utils/leave-confirm.guard';
                             </dd>
                           </div>
                         </dl>
+                        @if (outcome.gambitImpact.length > 0) {
+                          <div data-testid="outcome-gambit-impact" class="mt-2.5 min-w-0">
+                            <p class="sx-label text-slate-400">Gambit impact</p>
+                            <ul class="mt-1 space-y-1">
+                              @for (row of outcome.gambitImpact; track row.actionId) {
+                                <li data-testid="outcome-gambit-row"
+                                    class="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-2.5 items-baseline text-xs min-w-0">
+                                  <span class="text-emerald-200 truncate">{{ formatTopGambit(row.actionId) }}</span>
+                                  <span class="sx-readout text-slate-300" title="Activations">{{ row.fires }}x</span>
+                                  <span data-testid="gambit-row-dealt" class="sx-readout text-white" title="Damage dealt while active">{{ row.damageDealt }} dealt</span>
+                                  <span data-testid="gambit-row-avoided" class="sx-readout text-cyan-200" title="Damage avoided, exact">{{ formatAvoided(row) }}</span>
+                                </li>
+                              }
+                            </ul>
+                            <p class="mt-1 text-[11px] text-slate-500">Dealt = damage landed while the rule was active, not extra damage it caused. Avoided = exact hits negated; movement rules show a dash.</p>
+                          </div>
+                        }
                       </div>
                     }
                   </div>
@@ -676,6 +694,16 @@ export class StrikeReport implements OnInit, LeaveConfirmable {
   /** Returns rounded percentage share of squad damage dealt by a single drone. */
   damageSharePercent(damageDealt: number, totalSquadDamage: number): number {
     return computeDamageSharePercent(damageDealt, totalSquadDamage);
+  }
+
+  /**
+   * Formats the avoided-damage cell: a number for defensive rules (Shield Flare, Evasive Orbit),
+   * a dash for movement rules whose avoidance has no exact replay (Section 8.11).
+   */
+  formatAvoided(row: GambitImpactRow): string {
+    return GAMBIT_ACTIONS_WITH_EXACT_AVOIDANCE.has(row.actionId)
+      ? `${row.damageAvoided} avoided`
+      : '—';
   }
 
   /** Formats the most frequently triggered Gambit action label (or "None"). */

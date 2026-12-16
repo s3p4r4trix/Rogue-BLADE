@@ -147,7 +147,30 @@ export interface DroneCombatTelemetry {
   hitsEvaded: number;
   gambitsTriggered: number;
   gambitCounts: Partial<Record<GambitActionId, number>>;
+  /** Per-action damage dealt while active and exact damage avoided (core_mechanics.md Section 8.11). */
+  gambitImpact: Partial<Record<GambitActionId, GambitImpactStats>>;
   emergencyReboots: number;
+}
+
+/**
+ * Exact impact accumulators for one Gambit action during a strike.
+ * WHY: players cannot learn which rule won a fight from activation counts alone.
+ */
+export interface GambitImpactStats {
+  /** Damage this drone dealt while the action was its active Gambit (a window, not a causal claim). */
+  damageDealt: number;
+  /** Damage of hits the action negated, by exact replay without its defences. */
+  damageAvoided: number;
+  /** Number of hits the action negated with a positive replayed damage. */
+  hitsAvoided: number;
+}
+
+/**
+ * One Gambit action's after-action row in a drone outcome.
+ */
+export interface GambitImpactRow extends GambitImpactStats {
+  actionId: GambitActionId;
+  fires: number;
 }
 
 /**
@@ -166,6 +189,8 @@ export interface DroneOutcome {
   hitsEvaded: number;
   gambitsTriggered: number;
   topGambitActionId: GambitActionId | null;
+  /** One row per fired action, in routine priority order. */
+  gambitImpact: GambitImpactRow[];
   emergencyReboots: number;
 }
 

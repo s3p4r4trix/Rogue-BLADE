@@ -16,6 +16,7 @@ const makeOutcome = (overrides: Partial<DroneOutcome> & Pick<DroneOutcome, 'id' 
   hitsEvaded: 0,
   gambitsTriggered: 0,
   topGambitActionId: null,
+  gambitImpact: [],
   emergencyReboots: 0,
   ...overrides
 });
@@ -272,6 +273,10 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
           hitsEvaded: 4,
           gambitsTriggered: 6,
           topGambitActionId: 'act_kinetic_ram',
+          gambitImpact: [
+            { actionId: 'act_kinetic_ram', fires: 3, damageDealt: 90, damageAvoided: 0, hitsAvoided: 0 },
+            { actionId: 'act_shield_flare', fires: 1, damageDealt: 0, damageAvoided: 24, hitsAvoided: 2 }
+          ],
           emergencyReboots: 1
         }),
         makeOutcome({
@@ -287,6 +292,7 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
           hitsEvaded: 2,
           gambitsTriggered: 0,
           topGambitActionId: null,
+          gambitImpact: [],
           emergencyReboots: 0
         })
       ]
@@ -320,6 +326,12 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
     expect(breakdown1.querySelector('[data-testid="outcome-hits-evaded"]')?.textContent?.trim()).toBe('4');
     expect(breakdown1.querySelector('[data-testid="outcome-top-gambit"]')?.textContent?.trim()).toBe('Kinetic Ram');
     expect(breakdown1.querySelector('[data-testid="outcome-reboots"]')?.textContent?.trim()).toBe('1');
+    // Impact rows: movement rule shows a dash, defensive rule shows exact avoided damage
+    const impactRows = Array.from(breakdown1.querySelectorAll('[data-testid="outcome-gambit-row"]'));
+    expect(impactRows.length).toBe(2);
+    expect(impactRows[0].querySelector('[data-testid="gambit-row-dealt"]')?.textContent?.trim()).toBe('90 dealt');
+    expect(impactRows[0].querySelector('[data-testid="gambit-row-avoided"]')?.textContent?.trim()).toBe('—');
+    expect(impactRows[1].querySelector('[data-testid="gambit-row-avoided"]')?.textContent?.trim()).toBe('24 avoided');
     expect(rows[1].querySelector('[data-testid="outcome-breakdown"]')).toBeNull();
 
     // Expand row 2 (shows None when 0 gambits triggered), collapse row 1
@@ -330,6 +342,7 @@ describe('StrikeReport leave confirmation and HUD copy', () => {
     expect(row2Toggle.getAttribute('aria-expanded')).toBe('true');
     expect(rows[0].querySelector('[data-testid="outcome-breakdown"]')).toBeNull();
     expect(rows[1].querySelector('[data-testid="outcome-top-gambit"]')?.textContent?.trim()).toBe('None');
+    expect(rows[1].querySelector('[data-testid="outcome-gambit-impact"]')).toBeNull();
   });
 
   /**

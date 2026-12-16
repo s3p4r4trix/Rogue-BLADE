@@ -5,7 +5,7 @@ import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, DamageType, Projectile, Vector2D } from '../models/combat-model';
 import { withEntityTelemetryDelta } from '../utils/combat-telemetry.utils';
 import { CoverHit, isDestructibleCover } from '../utils/cover-damage.utils';
-import { resolveIncomingDamage } from '../utils/damage-math.utils';
+import { computeAvoidedDamageCredit, resolveIncomingDamage } from '../utils/damage-math.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { CombatStore } from './combat-store';
 
@@ -197,18 +197,28 @@ export class ProjectileManagerService {
     }
   ): 'IMMUNE' | 'EVADED' | number {
     const target = updatedEntities[targetIndex];
-    const damageResult = resolveIncomingDamage(
+    const hitRoll = this.combatRandom.next();
+    const damageResult = resolveIncomingDamage(target, hit.grossDamage, hit.damageType, hitRoll);
+    const avoidedCredit = computeAvoidedDamageCredit(
       target,
       hit.grossDamage,
       hit.damageType,
-      this.combatRandom.next()
+      hitRoll,
+      0,
+      damageResult
     );
 
     if (damageResult.blockedByImmunity) {
+      if (avoidedCredit) {
+        updatedEntities[targetIndex] = withEntityTelemetryDelta(target, { impact: avoidedCredit });
+      }
       return 'IMMUNE';
     }
     if (damageResult.evaded) {
-      updatedEntities[targetIndex] = withEntityTelemetryDelta(target, { hitsEvaded: 1 });
+      updatedEntities[targetIndex] = withEntityTelemetryDelta(target, {
+        hitsEvaded: 1,
+        impact: avoidedCredit ?? undefined
+      });
       return 'EVADED';
     }
 
@@ -232,9 +242,13 @@ export class ProjectileManagerService {
     const sourceIndex = updatedEntities.findIndex((entity) => entity.id === hit.sourceId);
     if (sourceIndex !== -1) {
       const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
+      const sourceGambit = updatedEntities[sourceIndex].activeGambit;
       updatedEntities[sourceIndex] = withEntityTelemetryDelta(updatedEntities[sourceIndex], {
         damageDealt: damageResult.totalDamage,
-        kills: killedTarget
+        kills: killedTarget,
+        impact: sourceGambit
+          ? { actionId: sourceGambit.actionId, damageDealt: damageResult.totalDamage }
+          : undefined
       });
     }
 
@@ -291,7 +305,16 @@ export class ProjectileManagerService {
         this.store.addLog(
           `[COMBAT] ${target.name} Shield Flare blocked EMP pulse.`
         );
-        return target;
+        // Credit the shield pool the pulse would have collapsed (Section 8.11); the stun is not damage.
+        return target.stats.shields > 0
+          ? withEntityTelemetryDelta(target, {
+              impact: {
+                actionId: 'act_shield_flare',
+                damageAvoided: target.stats.shields,
+                hitsAvoided: 1
+              }
+            })
+          : target;
       }
 
       if (target.stats.shields > 0) {

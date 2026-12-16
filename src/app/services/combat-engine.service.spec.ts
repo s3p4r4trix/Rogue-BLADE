@@ -519,6 +519,7 @@ describe('CombatEngineService Integration', () => {
       hitsEvaded: 3,
       gambitsTriggered: 7,
       gambitCounts: { act_hit_and_run: 7 },
+      gambitImpact: {},
       emergencyReboots: 2
     };
     const mission: MissionContract = {
@@ -542,6 +543,7 @@ describe('CombatEngineService Integration', () => {
       hitsEvaded: 0,
       gambitsTriggered: 0,
       gambitCounts: {},
+      gambitImpact: {},
       emergencyReboots: 0
     });
   });

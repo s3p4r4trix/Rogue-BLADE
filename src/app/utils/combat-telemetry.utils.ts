@@ -1,4 +1,4 @@
-import { CombatEntity, DroneCombatTelemetry } from '../models/combat-model';
+import { CombatEntity, DroneCombatTelemetry, GambitImpactRow } from '../models/combat-model';
 import { GambitActionId, GambitRoutine } from '../models/gambit-model';
 
 export interface DroneTelemetryDelta {
@@ -8,6 +8,13 @@ export interface DroneTelemetryDelta {
   hitsEvaded?: number;
   triggeredActionId?: GambitActionId;
   emergencyReboots?: number;
+  /** Credits damage dealt or exact damage avoided to one Gambit action (Section 8.11). */
+  impact?: {
+    actionId: GambitActionId;
+    damageDealt?: number;
+    damageAvoided?: number;
+    hitsAvoided?: number;
+  };
 }
 
 /**
@@ -21,6 +28,7 @@ export function createEmptyDroneTelemetry(): DroneCombatTelemetry {
     hitsEvaded: 0,
     gambitsTriggered: 0,
     gambitCounts: {},
+    gambitImpact: {},
     emergencyReboots: 0
   };
 }
@@ -42,6 +50,23 @@ export function accumulateDroneTelemetry(
       }
     : base.gambitCounts;
 
+  const nextImpact = delta.impact
+    ? {
+        ...(base.gambitImpact ?? {}),
+        [delta.impact.actionId]: {
+          damageDealt:
+            (base.gambitImpact?.[delta.impact.actionId]?.damageDealt ?? 0) +
+            (delta.impact.damageDealt ?? 0),
+          damageAvoided:
+            (base.gambitImpact?.[delta.impact.actionId]?.damageAvoided ?? 0) +
+            (delta.impact.damageAvoided ?? 0),
+          hitsAvoided:
+            (base.gambitImpact?.[delta.impact.actionId]?.hitsAvoided ?? 0) +
+            (delta.impact.hitsAvoided ?? 0)
+        }
+      }
+    : (base.gambitImpact ?? {});
+
   return {
     damageDealt: base.damageDealt + (delta.damageDealt ?? 0),
     kills: base.kills + (delta.kills ?? 0),
@@ -49,6 +74,7 @@ export function accumulateDroneTelemetry(
     hitsEvaded: base.hitsEvaded + (delta.hitsEvaded ?? 0),
     gambitsTriggered: base.gambitsTriggered + (delta.triggeredActionId ? 1 : 0),
     gambitCounts: nextCounts,
+    gambitImpact: nextImpact,
     emergencyReboots: base.emergencyReboots + (delta.emergencyReboots ?? 0)
   };
 }
@@ -108,4 +134,41 @@ export function resolveTopGambitActionId(
 export function computeDamageSharePercent(damageDealt: number, totalSquadDamageDealt: number): number {
   if (totalSquadDamageDealt <= 0 || damageDealt <= 0) return 0;
   return Math.round((damageDealt / totalSquadDamageDealt) * 100);
+}
+
+/**
+ * Builds the per-action after-action rows for a drone: every action that fired or earned impact,
+ * ordered by routine priority first so rows match the order the player programmed.
+ * WHY: the report needs one stable list; hit counters alone cannot say which rule was loaded.
+ */
+export function buildGambitImpactRows(
+  telemetry: DroneCombatTelemetry | undefined,
+  gambits: GambitRoutine[] = []
+): GambitImpactRow[] {
+  if (!telemetry) return [];
+  const priorityOrder = [...gambits]
+    .sort((a, b) => a.priority - b.priority)
+    .map((routine) => routine.action?.id)
+    .filter((id): id is GambitActionId => !!id);
+  const actionIds: GambitActionId[] = [];
+  const known = new Set<GambitActionId>([
+    ...(Object.keys(telemetry.gambitCounts) as GambitActionId[]),
+    ...(Object.keys(telemetry.gambitImpact ?? {}) as GambitActionId[])
+  ]);
+  for (const id of priorityOrder) {
+    if (known.has(id) && !actionIds.includes(id)) actionIds.push(id);
+  }
+  for (const id of known) {
+    if (!actionIds.includes(id)) actionIds.push(id);
+  }
+  return actionIds.map((actionId) => {
+    const impact = telemetry.gambitImpact?.[actionId];
+    return {
+      actionId,
+      fires: Math.max(0, Math.round(telemetry.gambitCounts[actionId] ?? 0)),
+      damageDealt: Math.max(0, Math.round(impact?.damageDealt ?? 0)),
+      damageAvoided: Math.max(0, Math.round(impact?.damageAvoided ?? 0)),
+      hitsAvoided: Math.max(0, Math.round(impact?.hitsAvoided ?? 0))
+    };
+  });
 }

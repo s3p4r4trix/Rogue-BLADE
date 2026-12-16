@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, DroneOutcome, StrikeSettlement } from '../models/combat-model';
 import { MissionContract } from '../models/mission-model';
-import { resolveTopGambitActionId } from '../utils/combat-telemetry.utils';
+import { buildGambitImpactRows, resolveTopGambitActionId } from '../utils/combat-telemetry.utils';
 import { resolveHullHp } from '../utils/drone-hull.utils';
 import {
   computeDefeatSalvage,
@@ -118,6 +118,7 @@ export class StrikeRewardService {
         hitsEvaded,
         gambitsTriggered,
         topGambitActionId,
+        gambitImpact: buildGambitImpactRows(telemetry, drone.gambits),
         emergencyReboots
       });
 
