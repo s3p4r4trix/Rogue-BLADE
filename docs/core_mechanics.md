@@ -1190,7 +1190,7 @@ Review alone is not enough on a phone, so M2.9 step 4 enforces them in `arena-vf
 
 **Existing code violates the allocation rule today (found 2026-12-15).** `ThreeArenaRendererService.syncPulses` clears `pulseGroup` and builds a new `TorusGeometry`, `RingGeometry` and two materials per pulse **every frame** while a pulse is alive. Brace and the Warden pulse are the same shape of effect, so M2.9 step 4 must first move the Warden pulse onto the pooled ring (scaled, opacity-mutated) and build Brace on it. Adding Brace on the current pattern would double the churn exactly when a Warden is on screen.
 
-#### 8.19.3 Colour policy (Proposal; open decision D1)
+#### 8.19.3 Colour policy (Owner, 2026-12-16: reserved lime + white-hot)
 Hues already carry meaning and most are taken:
 
 | Hue | Already means |
@@ -1203,7 +1203,7 @@ Hues already carry meaning and most are taken:
 | Magenta `f0abfc` | Chaos ring |
 | Yellow `facc15`, orange `f97316` | Energy projectiles, Phalanx core |
 
-Unused: **lime/green** (only a server-rack prop trim) and **white-hot**. **Recommended policy:** every drone-cast special effect uses a white-hot core `0xf8fafc` with a lime edge `SPECIAL_FX_HEX = 0xa3e635`; hostile effects keep their current hues, so a ring in lime is always ours and a ring in cyan or violet is always theirs. **Honest weakness:** five specials share one hue, so shape alone separates them; red-green colour blindness is covered by the white-hot core and by shape, not by hue. Alternatives are on decision D1.
+Unused: **lime/green** (only a server-rack prop trim) and **white-hot**. **Chosen policy (Owner):** every drone-cast special effect uses a white-hot core `0xf8fafc` with a lime edge `SPECIAL_FX_HEX = 0xa3e635`; hostile effects keep their current hues, so a ring in lime is always ours and a ring in cyan or violet is always theirs. **Honest weakness:** five specials share one hue, so shape alone separates them; red-green colour blindness is covered by the white-hot core and by shape, not by hue. Alternatives are on decision D1.
 
 #### 8.19.4 Per-special effects (Proposal)
 
