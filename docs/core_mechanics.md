@@ -1168,7 +1168,7 @@ Every random draw in the combat simulation goes through `CombatRandomService.nex
 > **Status:** designed in M2.5 step 4 (2026-12-15). Nothing here is in code; M2.9 step 4 builds it. Bullets are tagged **Owner**, **Proposal** (my recommended option) or **Open**. Every number is a *placeholder* until step 5 (performance budget) measures the arena and a phone-scale contact sheet is reviewed. Mechanics live in Section 2.D2; this section decides only how they look.
 
 #### 8.19.1 Rules for every special effect (Proposal)
-1.  **Identify by shape, not colour.** Each special must be recognisable as a silhouette in greyscale at the phone scale (the arena canvas is a `375x375` square, `1050` units across, so a drone is about `30 px`, so `1 unit` is about `0.36 px` in `ISO` and `70u` is about `25 px`). Colour only separates friend from foe.
+1.  **Identify by shape, not colour.** Each special must be recognisable as a silhouette in greyscale at the phone scale (the arena canvas is a `315x315` square on a `375` px phone, measured 2026-12-16, `1050` units across, so `1 unit` is about `0.30` to `0.35 px` and `70u` is about `21` to `25 px`; earlier drafts assumed `375 px`). Colour only separates friend from foe.
 2.  **Show one fact.** Each effect exists to answer one question the passive player cannot otherwise answer: *Backstab:* did it hit from behind. *Bladestorm:* who did the chain reach. *Shield Strip:* are shields gone and until when. *Brace:* who is protected or cured. *Plasma Edge:* is the blade lit and how long will it last. An element that answers none of these is cut.
 3.  **Four beats, not every special uses all four:** **Commit** (the Gambit fires; the existing Gambit label pop already names it, `GAMBIT_POP_DURATION = 0.95s`), **Travel** (the approach), **Impact** (the hit or release) and **Aftermath** (a mark that shows the state left behind, only where the mechanic has one).
 4.  **Passive game, so telegraph = readout, not warning.** The player cannot dodge; the enemy has no reaction to a telegraph. A telegraph exists so the player sees *what was committed and when it ends*.
@@ -1184,7 +1184,7 @@ Review alone is not enough on a phone, so M2.9 step 4 enforces them in `arena-vf
 | `SPECIAL_FX_MAX_CONCURRENT` | `5` (Owner, 2026-12-16: one per drone) | One effect per casting drone, so every cast is visible and nothing is evicted by priority. Aftermath marks (projector down ring, armed Backstab ring, Bladestorm chain pips, cure rings) are not effects: they are small, capped at `8` together by `SPECIAL_FX_MAX_MARKS`, and count in the draw-call budget. Brace's slam ring and guard field are one cast and one effect. Grounding rings reuse the rig `immunityRingMesh` (recoloured), so they add no pool, and Ion-Edge's lit glow is a material state and never counted. The cost is clutter: `5` casters plus a Warden pulse on a `375 px` screen is the worst case the contact sheet must pass. If it fails, lower the cap and restore the priority order Shield Strip and Brace, Backstab, Bladestorm links, Plasma ignite. |
 | `SPECIAL_FX_DECAL_ALPHA_MAX` | `0.25` fill, `0.9` line | Keeps the floor and units readable; no screen tint, no full-screen flash. |
 | `SPECIAL_FX_MIN_LIFE_SECONDS` | `0.2s` simulation time | At `2X` speed a `0.2s` effect is still `0.1s` (about `6` frames); nothing shorter may carry information. |
-| `SPECIAL_FX_MAX_DRAW_CALLS` | `12` extra | Placeholder; step 5 replaces it with a measured number. |
+| `SPECIAL_FX_MAX_DRAW_CALLS` | `12` extra | Placeholder; Section 8.20.3 proposes keeping `12` and bounds the arena total. |
 | Allocation | `0` per frame | Every effect takes a pre-built pooled mesh, shared unit geometry scaled by `mesh.scale`, and mutates opacity or colour only. |
 | Hit-stop and shake | existing only | No special adds a new shake or hit-stop constant. Backstab uses the crit path (`SHAKE_CRIT_IMPULSE`, hit-stop, `HIT_STOP_COOLDOWN_SECONDS = 0.25`). Brace uses `SHAKE_COVER_IMPULSE`. Bladestorm links and Shield Strip use none. |
 
@@ -1243,3 +1243,57 @@ The first M2.9 step 4 PR attaches, before it leaves draft:
 *   **One per drone may clutter.** Five simultaneous effects plus a Warden pulse and Carrier adds on a phone is the owner's choice over a tighter cap; the worst-case frame in the review protocol decides whether it survives.
 *   **Audio is not designed here.** Each special needs a cue in `CombatAudioService` (Section 8.17) with a throttle; it is a step 4 task, not decided in M2.5.
 *   **Ion-Edge unlit hides blade upgrades** (rule above).
+
+### 8.20 Combat Visual Performance Budget (design only, not built)
+
+> **Status:** designed in M2.5 step 5 (2026-12-16). Measurements and limits: `docs/research/effects-performance-2026-12.md`. Bullets are tagged **Owner**, **Proposal** (recommended) or **Open** (owner decides). **No real phone has been measured**: every frame-time number is a CPU-throttled container proxy, so the targets below are gates only after one device run with the same probe.
+
+#### 8.20.1 What the baseline showed
+*   Today's arena costs about `5 ms` of main-thread time per frame at `1x` CPU and about `15` to `24 ms` at the `4x` to `6x` mid-range proxy (`p95` `30` to `50 ms`), with `134` draw calls (`p50`, `205` max) and `7.4k` triangles, **before any special effect**.
+*   A shader is relinked on every frame that has a projectile or pulse (`64%` of frames at `1x`), `+8 ms` (`4x`) to `+14 ms` (`6x`) on those frames. Building `8.19` on this pattern fails the budget on its own.
+*   Pooled effects cost about `1.5` to `2 ms` at the proxy, so the five-effects-plus-pulse worst case fits **if and only if** the churn is removed first. Fill rate is not the constraint (`8.19`/research doc: under one extra full-screen blend).
+
+#### 8.20.2 Targets (Open: owner picks one profile; recommended is B)
+| Profile | Frame rate | Worst-frame JS budget at reference phone | Effect |
+|---|---|---|---|
+| A: strict 60 | `60 fps`, `16.7 ms` | `p95 <= 12 ms` | Today's code already fails at the `4x` proxy (`p95 30 ms`); needs the churn fix and a diet of the sim tick. Highest risk of cutting effects. |
+| **B: 60 target, 30 floor (Proposal)** | target `60 fps`; floor `30 fps` (`33 ms`) in the worst-case frame | `p50 <= 16 ms`, `p95 <= 28 ms` at the `4x` proxy | Matches the passive auto-battler: nothing is twitch input, so a `30 fps` floor is playable, and today's code passes at `4x` once the relink is removed. |
+| C: 30 fixed | `30 fps` cap | `p95 <= 28 ms` | Halves battery and heat, but visible judder on fast Dagger and projectile motion; the cap is a product choice, not a budget. |
+
+#### 8.20.3 Hard budgets (Proposal; tune after one device run)
+Enforced like the triangle cap where jsdom allows, otherwise by the `perf` probe (`performance-budget/bench.cjs`, to become `npm run perf` in M2.9 step 4).
+
+| Constant | Value | Why |
+|---|---|---|
+| `ARENA_MAX_DRAW_CALLS` | `240` | Observed max `205` in Tier III with five drones; leaves room for the `12` effect draws and the marks. |
+| `SPECIAL_FX_MAX_DRAW_CALLS` | `12` extra (replaces the `8.19.2` placeholder; `8.19.2` already counts marks in it) | One pooled mesh per effect, `5` effects plus `8` marks needs shared meshes; if marks exceed it the marks batch, not the budget. |
+| `SPECIAL_FX_MAX_TRIANGLES` | `3000` extra | Ring `32` segments is `64` triangles, a radial-`4` torus about `256`; `12` meshes stay far below. |
+| `ARENA_MAX_TRIANGLES` | `15000` | Observed max `9.2k`; the five-rig theoretical cap is `15000` (`5 x 3000`). |
+| Per-frame GPU resource churn | `0` geometry, material or program creations in steady state | The measured cost driver. Spec asserts pool sizes are constant; the probe asserts `0` `linkProgram` and `0` `bufferData` per frame after warm-up. |
+| Effect main-thread cost | `<= 2 ms` at the `4x` proxy, `<= 1 ms` at `1x` | Measured pooled cost with margin. |
+| Resident basic material | `1` | Keeps the basic-material shader alive so one-off materials never relink. Cheap stopgap if the pool work slips. |
+| `MAX_DEVICE_PIXEL_RATIO` | stays `2` | Already capped; `dpr 3` phones render `0.44x` the pixels they could. |
+
+#### 8.20.4 Degrade ladder (Open: owner picks; recommended is the full ladder)
+If the frame time over a `2 s` window exceeds the profile's floor, step down one rung at a time and never step back up inside the same fight (no oscillation):
+1.  Hide Aftermath marks and Bladestorm chain pips (information loss: small; they are readouts, not effects).
+2.  Lower `setPixelRatio` to `1.5`.
+3.  Lower `SPECIAL_FX_MAX_CONCURRENT` from `5` to `3`, using the `8.19.2` priority order (Shield Strip and Brace, Backstab, Bladestorm links, Plasma ignite). This reverses the owner's one-per-drone choice only under load.
+4.  Stop (no further rungs): below this the arena is too slow for the content; report it, do not silently cut gameplay.
+Options: **full ladder (Proposal)**, **rungs 1 and 2 only** (never reduces concurrency, but may stay slow), **no ladder** (single quality, a slow phone is a slow phone). Rung `3` is the one that touches the owner's `8.19` choice, so it is the one that needs approval.
+
+#### 8.20.5 Battery and thermal (Open)
+*   A real battery or heat figure needs a device and a `10`-minute fight; none exists. Until then the proxy for it is the work per frame: draw calls, uploads, relinks and allocation above.
+*   Options: **no cap (Proposal)** and rely on the budget; a **Settings "Battery saver"** toggle (`30 fps`, `dpr 1.5`) built after the device run, sized from the measured drain; or **auto 30 fps** on `navigator.getBattery().level < 0.2` (not available in Safari). Recommend the first, then the second only if the device run shows throttling.
+
+#### 8.20.6 Pre-requisites that must land before the effects (Proposal)
+1.  Pool the Warden pulse **and projectiles and tethers** (not only the pulse as `8.19.2` says): they churn the same way and share the relink.
+2.  Keep one resident `MeshBasicMaterial` until the pools exist.
+3.  Tactical overlays (opt-in) rebuild several geometries per drone per frame; pool them or accept that overlay mode is outside the budget and say so in the UI toggle.
+
+#### 8.20.7 Risks (what is not measured)
+*   **No device.** All frame times are throttled-CPU proxies; the GPU path (tile-based mobile GPUs, MSAA resolve, driver shader cache) is untested. The relink may be cheaper on a phone with a binary cache, so the gain of fix `8.20.6.2` may be smaller than the `+8 to +14 ms` here.
+*   **One fight per setting.** The `5 ms`/`15 ms`/`24 ms` figures have no interval.
+*   **Heap growth `0.65` to `1.0 MB` per frame is unattributed** (it may be engine and Angular, not Three.js). A GC pause on a phone is not modelled.
+*   **Elites and Carrier adds are not on screen yet.** The worst frame in `8.19.5` (`3` Carrier adds) adds draw calls the baseline does not include.
+*   **The pixel scale in `8.19.1` was `375 px`; measured is `315 px`.** Readability numbers (`70u` is `21` to `25 px`) shrink about `16%`; the contact sheet must be made at `315 px`.

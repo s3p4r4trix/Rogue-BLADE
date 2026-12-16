@@ -41,7 +41,7 @@ Nothing here ships code. Each item ends as an owner-approved section in `core_me
 ### M2.5 Checklist
 - **3. Drone Form Specialties (done):** designed in `core_mechanics.md` Section 2.D2 (PR 42, 2026-12-15); built in M2.9 steps 0 and 4. Remove this line when M2.5 closes.
 - **4. Special Gambit Attack Visuals (designed; colour, concurrency cap and Ion-Edge charge tell decided 2026-12-16):** designed in `core_mechanics.md` Section 8.19 (2026-12-15): rules, hard caps, colour policy, per-special effects, review protocol. Built in M2.9 step 4. Remove this line when M2.5 closes.
-- [ ] **5. Performance Budget:** Set a target frame rate and battery/thermal budget on a mid-range phone (5 drones, Shroud, special-attack effects, Elites on screen) and measure the current arena as the baseline. The triangle cap alone does not bound frame time.
+- [ ] **5. Performance Budget (measured, awaiting owner choice 2026-12-16):** baseline, micro-benchmark and fill estimate in `docs/research/effects-performance-2026-12.md`; targets, hard budgets, degrade ladder and prerequisites designed in `core_mechanics.md` Section 8.20. Finding: today's arena already relinks a shader every frame a projectile or pulse is alive, so pooling must land before the effects. No real phone measured; one device run with the probe is still needed. Close this item when the owner has picked the profile and ladder (8.20.2, 8.20.4, 8.20.5), then remove it with the rest of M2.5.
 
 ### M2.5 Alternatives Parked For Later (considered 2026-12-14, not chosen)
 Revisit these if a chosen design fails its measurable target or reads badly on screen.
