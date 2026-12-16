@@ -1174,14 +1174,14 @@ Every random draw in the combat simulation goes through `CombatRandomService.nex
 4.  **Passive game, so telegraph = readout, not warning.** The player cannot dodge; the enemy has no reaction to a telegraph. A telegraph exists so the player sees *what was committed and when it ends*.
 5.  **Reuse only.** The four chassis material slots, the `3000` triangle rig cap and the existing pools (`slashArcs`, `lightningBolts`, `shatters`, `sparks`, the rig `immunityRingMesh`) are the only building blocks. No new model slot, no new texture, no new material slot (M2.8 locks).
 
-#### 8.19.2 Hard caps (Proposal; the concurrency number is open decision D2)
+#### 8.19.2 Hard caps (Proposal; concurrency chosen by the owner)
 Review alone is not enough on a phone, so M2.9 step 4 enforces them in `arena-vfx.service.spec.ts`, like the triangle cap.
 
 | Constant | Value | Why |
 |---|---|---|
 | `SPECIAL_FX_MAX_RADIUS` | `160u` (about `57 px`) | Equals `BRACE_RADIUS`, the largest special. Nothing a drone casts is larger than the Warden pulse's neighbourhood. |
 | `SPECIAL_FX_MAX_IMPACT_SECONDS` | `0.6s` | Impact and release effects. Aftermath marks are the only longer effects and last exactly as long as the mechanic they show (at most `PROJECTOR_DOWN_SECONDS = 5.0`). |
-| `SPECIAL_FX_MAX_CONCURRENT` | `3` (D2) | Global, counted across all drones. A `4th` evicts the lowest priority, then the oldest. Priority high to low: Shield Strip and Brace (they change who wins), Backstab, Bladestorm links, Plasma ignite. Aftermath marks of a live mechanic (projector down, armed Backstab ring) are exempt from eviction but count at most `2`. Ion-Edge's lit glow is a material state, not an effect, and is never counted or evicted. |
+| `SPECIAL_FX_MAX_CONCURRENT` | `5` (Owner, 2026-12-16: one per drone) | One effect per casting drone, so every cast is visible and nothing is evicted by priority. Aftermath marks of a live mechanic (projector down ring, armed Backstab ring) are extra, at most `2` at once, and Ion-Edge's lit glow is a material state and never counted. The cost is clutter: `5` casters plus a Warden pulse on a `375 px` screen is the worst case the contact sheet must pass. If it fails, lower the cap and restore the priority order Shield Strip and Brace, Backstab, Bladestorm links, Plasma ignite. |
 | `SPECIAL_FX_DECAL_ALPHA_MAX` | `0.25` fill, `0.9` line | Keeps the floor and units readable; no screen tint, no full-screen flash. |
 | `SPECIAL_FX_MIN_LIFE_SECONDS` | `0.2s` simulation time | At `2X` speed a `0.2s` effect is still `0.1s` (about `6` frames); nothing shorter may carry information. |
 | `SPECIAL_FX_MAX_DRAW_CALLS` | `12` extra | Placeholder; step 5 replaces it with a measured number. |
@@ -1232,7 +1232,7 @@ Details:
 #### 8.19.5 Review protocol (Owner rule: caps plus phone-scale review)
 The first M2.9 step 4 PR attaches, before it leaves draft:
 1.  **Contact sheet:** `3` seeds x the three beats (Commit, Impact, Aftermath) for each of the five specials at phone viewport (`375x812`, `deviceScaleFactor 2`, `ISO`), plus `TOP`.
-2.  **Worst-case frame:** `5` drones all casting, a Warden pulse and `3` Carrier adds on screen at `2X` speed. It must stay within `SPECIAL_FX_MAX_CONCURRENT` with priority eviction visible.
+2.  **Worst-case frame:** `5` drones all casting, a Warden pulse and `3` Carrier adds on screen at `2X` speed. It must stay readable with all `5` effects live; if it does not, the cap falls and priority eviction returns.
 3.  **Blind-identify test:** the owner names each effect on a label-less crop. A special that is misread is a failed design, not a failed viewer.
 4.  **Perf number:** frame time with and without the effects on the step 5 reference phone budget.
 
@@ -1240,6 +1240,6 @@ The first M2.9 step 4 PR attaches, before it leaves draft:
 *   **No pixel has been drawn.** Everything above is reasoned from the existing code and a `~0.36 px/unit` scale estimate; the sizes may all be wrong at real scale.
 *   **Palette is nearly full.** One reserved lime hue is a policy, not a proof; it may clash with the Hull and Blade finishes or the arena floor once drawn.
 *   **Facing and the projector ring depend on step 5 builds.** Backstab and Shield Strip aftermath are unreadable until those exist; build order in M2.9 must put step 5 first (the roadmap already orders step 4 after it).
-*   **Concurrency cap hides information.** A cap of `3` drops a Shield Strip ring in a `5`-drone fight if three higher priorities are live; the sheet must show how often.
+*   **One per drone may clutter.** Five simultaneous effects plus a Warden pulse and Carrier adds on a phone is the owner's choice over a tighter cap; the worst-case frame in the review protocol decides whether it survives.
 *   **Audio is not designed here.** Each special needs a cue in `CombatAudioService` (Section 8.17) with a throttle; it is a step 4 task, not decided in M2.5.
 *   **Ion-Edge unlit hides blade upgrades** (rule above).
