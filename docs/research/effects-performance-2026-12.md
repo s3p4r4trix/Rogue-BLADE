@@ -46,3 +46,16 @@ Stand-in scene (about `120` standard-material draws, `630x630` canvas), `gl.fini
 ## Fill rate (paper estimate, not measured)
 *   **Correction to `8.19.1`:** at `375 px` wide the arena canvas is `315 px` (measured, `630` device px at `dpr 2`), not `375 px`. One unit is about `0.30` to `0.35` css px, not `0.36`; `70u` is about `21` to `25 px`.
 *   A `160u` ring is about `96` to `112` device px in radius: a filled disc is about `29k` to `39k` px, `7%` to `10%` of the `397k`-px canvas. Five filled discs plus a `150u` pulse is at most `43%` to `58%` of one full-screen blend; real rings (annulus, dashes) are about half that. Order of magnitude: under one extra full-screen blend pass, well below one millisecond of GPU fill on a mid-range phone. **Fill rate is not the risk. Draw calls, uploads, relinks and GC are.**
+
+## After pooling (2026-12-18, pulse, projectiles and tethers pooled)
+Same probe, same setup (5 drones, Tier III, `375x812`, dpr 2, `Speed 2x`, 40 s, one fight per setting). Fights are live and random, so enemy counts differ between runs; **churn counts are comparable, milliseconds are only indicative.**
+
+| Metric | Before (1x) | After (1x) | Before (4x) | After (4x) |
+|---|---|---|---|---|
+| Frames with a shader relink | `0.70` per frame | `0.03` | `0.44` | `0.17` |
+| Frames with geometry uploads | `64%` | `13%` | `52%` | `30%` |
+| JS ms p50 / p95 | `5.1 / 13.0` | `3.0 / 5.5` | `15.2 / 29.9` | `21.5 / 38.0` (not comparable: draw calls p50 `102` before, `185` after) |
+
+*   The 4x row is confounded by a busier fight (`185` against `102` draw calls p50); do not read it as a regression or a gain. Only a fixed-seed replay would settle it.
+*   The remaining relinks and uploads come from `ArenaVfxService` per-event effects and from rigs created at wave spawn (confirmed by timing: they land on event frames, not every frame). Shader signatures logged on those links include standard-material and flat-shaded programs, which match kill chunks.
+*   **Heap churn attribution** (sampling heap profile, `40 s`, includes collected objects; shares of sampled bytes): object spreads `26%` (`__spreadValues`, immutable updates in the simulation and store), `patchState` of the signal store `7%`, ray and box intersection math `7%` + `4%`, obstacle danger `5%`, Three.js `getParameters` `6%`. The renderer pools were not among the top allocators. **Most per-frame allocation is the simulation and the store, not rendering.** Reducing it means changing how the engine and `CombatStore` update state each tick; that is a separate, riskier piece of work (replay determinism, Section 8.18) and is not part of this change.
