@@ -129,6 +129,33 @@ describe('ProjectileManagerService Arc Lash resolution', () => {
   });
 
   /**
+   * WHY: The impact readout must credit Shield Flare with the exact hit it negated, through the
+   * live projectile pipeline and not only the pure helper; otherwise the report shows 0 avoided.
+   */
+  it('credits Shield Flare with the lash damage it negated', () => {
+    const { drone } = lash([createWarden(), createEntity({ damageImmunityTimer: 0.5 })]);
+    expect(drone.telemetry?.gambitImpact['act_shield_flare']).toEqual({
+      damageDealt: 0,
+      damageAvoided: 10,
+      hitsAvoided: 1
+    });
+    expect(drone.telemetry?.damageTaken).toBe(0);
+  });
+
+  /**
+   * WHY: Damage dealt while a Gambit is active is attributed to that action; a hit landed with no
+   * active Gambit must not be attributed to any action.
+   */
+  it('attributes dealt damage to the active Gambit only', () => {
+    const active = createWarden();
+    active.activeGambit = { actionId: 'act_hit_and_run', remainingDuration: 1 } as CombatEntity['activeGambit'];
+    const withGambit = lash([active, createEntity()]);
+    expect(withGambit.warden.telemetry?.gambitImpact['act_hit_and_run']?.damageDealt).toBe(10);
+    const without = lash([createWarden(), createEntity()]);
+    expect(without.warden.telemetry?.gambitImpact).toEqual({});
+  });
+
+  /**
    * WHY: The lash goes through the unified pipeline, so ENERGY hits shields at 2.0x and armor
    * shrinks hull damage by its ratio. Heavy hulls blunting the lash (25 armor halves it) is an
    * intended trade-off, but never to zero.

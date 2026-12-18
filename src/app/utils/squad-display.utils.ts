@@ -78,6 +78,16 @@ export const GAMBIT_ACTION_SHORT_LABEL: Record<GambitActionId, string> = {
 };
 
 /**
+ * Actions whose avoided damage is exact (immunity block or evasion bonus replay, core_mechanics.md
+ * Section 8.11). Movement rules avoid hits by position, which has no exact replay, so the report
+ * shows a dash for them instead of a misleading zero.
+ */
+export const GAMBIT_ACTIONS_WITH_EXACT_AVOIDANCE: ReadonlySet<GambitActionId> = new Set<GambitActionId>([
+  'act_shield_flare',
+  'act_evasive_orbit'
+]);
+
+/**
  * Formats a GambitActionId for compact telemetry displays, returning "None" when no gambit fired.
  */
 export function getGambitActionLabel(actionId: GambitActionId | null | undefined): string {

@@ -115,6 +115,7 @@ describe('StrikeRewardService', () => {
       hitsEvaded: 3,
       gambitsTriggered: 4,
       gambitCounts: { act_hit_and_run: 3, act_evasive_orbit: 1 },
+      gambitImpact: {},
       emergencyReboots: 1
     };
 
@@ -130,6 +131,7 @@ describe('StrikeRewardService', () => {
       hitsEvaded: 1,
       gambitsTriggered: 0,
       gambitCounts: {},
+      gambitImpact: {},
       emergencyReboots: 0
     };
     supportDrone.stats.hp = 0;
@@ -269,6 +271,7 @@ describe('StrikeRewardService', () => {
         hitsEvaded: 0,
         gambitsTriggered: 0,
         topGambitActionId: null,
+        gambitImpact: [],
         emergencyReboots: 0
       },
       {
@@ -284,6 +287,7 @@ describe('StrikeRewardService', () => {
         hitsEvaded: 0,
         gambitsTriggered: 0,
         topGambitActionId: null,
+        gambitImpact: [],
         emergencyReboots: 0
       }
     ]);
@@ -301,6 +305,7 @@ describe('StrikeRewardService', () => {
       hitsEvaded: 0,
       gambitsTriggered: 0,
       gambitCounts: {},
+      gambitImpact: {},
       emergencyReboots: 0
     };
     return drone;

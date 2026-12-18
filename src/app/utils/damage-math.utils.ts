@@ -1,5 +1,6 @@
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, DamageType } from '../models/combat-model';
+import { GambitActionId } from '../models/gambit-model';
 
 /**
  * Breakdown of resolved damage across immunity, evasion, shields, and hull armor.
@@ -135,4 +136,50 @@ export function resolveIncomingDamage(
     remainingHp,
     totalDamage: shieldDamage + hullDamage
   };
+}
+
+/**
+ * Exact Gambit credit for one negated hit (core_mechanics.md Section 8.11).
+ */
+export interface AvoidedDamageCredit {
+  actionId: GambitActionId;
+  damageAvoided: number;
+  hitsAvoided: number;
+}
+
+/**
+ * Replays a negated hit without the Gambit's defence to find the damage the Gambit avoided.
+ *
+ * WHY: an estimate (enemy DPS times time out of range) can mislead a player judging which rule won.
+ * Replaying the same hit with the same random roll is exact: it credits only hits the base evasion
+ * would not have dodged, and returns `null` when the Gambit changed nothing.
+ */
+export function computeAvoidedDamageCredit(
+  target: CombatEntity,
+  grossDamage: number,
+  damageType: DamageType,
+  randomRoll: number,
+  armorPenetration: number,
+  actual: DamageResolutionResult
+): AvoidedDamageCredit | null {
+  let actionId: GambitActionId | null = null;
+  let withoutDefence: CombatEntity = target;
+  if (actual.blockedByImmunity) {
+    actionId = 'act_shield_flare';
+    withoutDefence = { ...target, damageImmunityTimer: 0 };
+  } else if (actual.evaded && (target.evasionBonus || 0) > 0 && target.activeGambit) {
+    actionId = target.activeGambit.actionId;
+    withoutDefence = { ...target, evasionBonus: 0 };
+  }
+  if (!actionId) return null;
+
+  const replay = resolveIncomingDamage(
+    withoutDefence,
+    grossDamage,
+    damageType,
+    randomRoll,
+    armorPenetration
+  );
+  if (replay.totalDamage <= 0) return null;
+  return { actionId, damageAvoided: replay.totalDamage, hitsAvoided: 1 };
 }
