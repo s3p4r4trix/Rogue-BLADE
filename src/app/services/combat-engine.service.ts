@@ -11,6 +11,7 @@ import { MissionContract } from '../models/mission-model';
 import { createEmptyDroneTelemetry } from '../utils/combat-telemetry.utils';
 import { CoverHit, applyCoverHits, computeKineticCoverDamage } from '../utils/cover-damage.utils';
 import { ObstacleImpact } from '../utils/navigation.utils';
+import { resolveStalkerLock } from '../utils/stalker-lock.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import { BaseAIService } from './base-ai.service';
 import { CollisionResolverService } from './collision-resolver.service';
@@ -141,8 +142,16 @@ export class CombatEngineService {
         };
       }
 
-      const nearbyEnemies = this.sensorService.getEnemiesInRadar(entity, entities, obstacles);
-      const currentTarget = nearbyEnemies.length > 0 ? nearbyEnemies[0] : null;
+      let nearbyEnemies = this.sensorService.getEnemiesInRadar(entity, entities, obstacles);
+      let currentTarget = nearbyEnemies.length > 0 ? nearbyEnemies[0] : null;
+
+      // Stalker lock (core_mechanics 6.10.1b): it sees only its locked drone, whatever is nearer.
+      let stalkerLock: ReturnType<typeof resolveStalkerLock> | null = null;
+      if (entity.archetype === 'STALKER') {
+        stalkerLock = resolveStalkerLock(entity, entities, nearbyEnemies, deltaTime);
+        currentTarget = stalkerLock.target;
+        nearbyEnemies = stalkerLock.target ? [stalkerLock.target] : [];
+      }
 
       const context: BehaviorContext = {
         entities,
@@ -169,6 +178,13 @@ export class CombatEngineService {
 
       // Step A: Energy regen/drain, shield regen, reboot cycle, cooldowns, and swarm timers
       let processedEntity = this.energyShieldService.processEnergyAndTimers(entity, deltaTime);
+      if (stalkerLock) {
+        processedEntity = {
+          ...processedEntity,
+          stalkerLockTargetId: stalkerLock.lockTargetId,
+          stalkerLockTimer: stalkerLock.lockTimer
+        };
+      }
       processedEntity = this.swarmCoordinator.processSwarmTimers(processedEntity, deltaTime);
 
       // Step B: Stuck tracking and 8-direction space-aware escape sweep
@@ -304,6 +320,16 @@ export class CombatEngineService {
     for (let i = 0; i < processedEntities.length; i++) {
       if (processedEntities[i].arcLashTargetId) {
         processedEntities = this.projectileManagerService.executeArcLash(
+          processedEntities[i].id,
+          processedEntities
+        );
+      }
+    }
+
+    // ─── Phase 2c: Stalker claw resolution (core_mechanics 6.10.1b) ───
+    for (let i = 0; i < processedEntities.length; i++) {
+      if (processedEntities[i].clawTargetId) {
+        processedEntities = this.projectileManagerService.executeClaw(
           processedEntities[i].id,
           processedEntities
         );

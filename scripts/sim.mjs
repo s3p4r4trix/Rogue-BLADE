@@ -25,7 +25,7 @@ import { MIN_RUNS, SETTLE_CAP_SECONDS, TICK_SECONDS, TIER_TO_BOARD_SLOT, loadBui
 import { intervalText, percent } from './sim/wilson.mjs';
 
 function parseArgs(argv) {
-  const options = { builds: 'scripts/sim/reference-builds.json', tiers: 'I,II,III', runs: MIN_RUNS, out: null, seedOffset: '0' };
+  const options = { builds: 'scripts/sim/reference-builds.json', tiers: 'I,II,III', runs: MIN_RUNS, out: null, seedOffset: '0', startHull: '1' };
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index].replace(/^--/, '');
     if (!(key in options)) throw new Error(`Unknown option --${key}`);
@@ -35,6 +35,8 @@ function parseArgs(argv) {
   }
   options.seedOffset = Number(options.seedOffset);
   if (!Number.isInteger(options.seedOffset) || options.seedOffset < 0) throw new Error('--seedOffset must be a non-negative integer.');
+  options.startHull = Number(options.startHull);
+  if (!(options.startHull > 0 && options.startHull <= 1)) throw new Error('--startHull must be a fraction in (0, 1], for example 0.6 for the carried-over hull of an Elite or Boss node.');
   options.runs = Number(options.runs);
   if (!Number.isInteger(options.runs) || options.runs < MIN_RUNS) {
     throw new Error(`--runs must be an integer of at least ${MIN_RUNS}; the protocol needs it for usable intervals.`);
@@ -77,6 +79,7 @@ const config = {
   overrides: buildFile.overrides,
   whatIf: buildFile.whatIf,
   seedOffset: options.seedOffset,
+  startHull: options.startHull,
   boardSlots: options.boardSlots,
   runs: options.runs,
   settleCapSeconds: SETTLE_CAP_SECONDS,

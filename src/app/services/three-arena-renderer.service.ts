@@ -97,6 +97,8 @@ export class ThreeArenaRendererService {
   private tetherPool: ArenaObjectPool<THREE.Line> | null = null;
   private projectileMaterials: Record<'ENERGY' | 'SLASHING' | 'KINETIC', THREE.MeshBasicMaterial> | null = null;
   private tetherScratch = new Float32Array(0);
+  /** Stalker lock lines (core_mechanics 6.10.1b); always on, so they are not part of the toggleable overlays. */
+  private stalkerLockPool: ArenaObjectPool<THREE.Line> | null = null;
   private initToken = 0;
   private aspect = 1;
   private currentFrustumHalfSize: number = ARENA_3D_CONFIG.CAMERA.ISO_FRUSTUM_HALF_SIZE;
@@ -289,6 +291,7 @@ export class ThreeArenaRendererService {
     this.syncObstacles(THREE, frame.obstacles);
     this.syncEntities(THREE, frame.entities, visualDt, frame.timeElapsed);
     this.syncTethers(frame.entities);
+    this.syncStalkerLocks(frame.entities);
     this.syncProjectiles(frame.projectiles);
     this.syncPulses(frame.pulses);
     this.syncTacticalOverlays(THREE, frame.entities, frame.obstacles, frame.showTacticalOverlays);
@@ -334,6 +337,7 @@ export class ThreeArenaRendererService {
     this.projectileCapsulePool = null;
     this.projectileOctahedronPool = null;
     this.tetherPool = null;
+    this.stalkerLockPool = null;
     this.projectileMaterials = null;
 
     this.THREE = null;
@@ -620,6 +624,19 @@ export class ThreeArenaRendererService {
       transparent: true,
       opacity: 0.65
     });
+    const stalkerLockMaterial = new THREE.LineBasicMaterial({
+      color: ARENA_3D_CONFIG.PALETTE.STALKER_LOCK_HEX,
+      transparent: true,
+      opacity: 0.85
+    });
+    this.stalkerLockPool = new ArenaObjectPool(this.tetherGroup, () => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+      const line = new THREE.Line(geometry, stalkerLockMaterial);
+      // WHY: both points are rewritten every frame, so a cached bounding sphere would go stale.
+      line.frustumCulled = false;
+      return line;
+    });
     this.tetherScratch = new Float32Array((TETHER_CURVE_DIVISIONS + 1) * 3);
     this.tetherPool = new ArenaObjectPool(this.tetherGroup, () => {
       const geometry = new THREE.BufferGeometry();
@@ -664,6 +681,35 @@ export class ThreeArenaRendererService {
       );
       const positions = line.geometry.getAttribute('position') as THREE.BufferAttribute;
       (positions.array as Float32Array).set(scratch);
+      positions.needsUpdate = true;
+    }
+    pool.endFrame();
+  }
+
+  /**
+   * Draws one line from each living Stalker to the drone it has locked (core_mechanics 6.10.1b).
+   * WHY always on: the passive player learns who is hunted only from this line, so it must not hide
+   * behind the tactical-overlay toggle.
+   */
+  private syncStalkerLocks(entities: CombatEntity[]): void {
+    const pool = this.stalkerLockPool;
+    if (!pool) return;
+    pool.beginFrame();
+    const half = ARENA_3D_CONFIG.WORLD_HALF_SIZE;
+    for (const stalker of entities) {
+      if (stalker.archetype !== 'STALKER' || stalker.stats.hp <= 0 || !stalker.stalkerLockTargetId) continue;
+      const target = entities.find((candidate) => candidate.id === stalker.stalkerLockTargetId);
+      if (!target || target.stats.hp <= 0 || target.state === 'WITHDRAWN') continue;
+      const line = pool.acquire();
+      const positions = line.geometry.getAttribute('position') as THREE.BufferAttribute;
+      (positions.array as Float32Array).set([
+        stalker.position.x - half,
+        Math.max(10, stalker.z),
+        stalker.position.y - half,
+        target.position.x - half,
+        Math.max(10, target.z),
+        target.position.y - half
+      ]);
       positions.needsUpdate = true;
     }
     pool.endFrame();

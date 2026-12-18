@@ -180,6 +180,48 @@ export class ProjectileManagerService {
   }
 
   /**
+   * Resolves a Stalker's marked claw strike (core_mechanics 6.10.1b) and clears the mark.
+   * WHY here: the claw is a hitscan melee hit, so it reuses the one damage pipeline (immunity, evasion,
+   * shield, armor, telemetry) instead of adding a second. A landed hit resets the lock timer, so
+   * the lock holds while the Stalker keeps hurting its prey and breaks only when it stops landing hits.
+   */
+  public executeClaw(sourceId: string, entities: CombatEntity[]): CombatEntity[] {
+    const updatedEntities = [...entities];
+    const sourceIndex = updatedEntities.findIndex((entity) => entity.id === sourceId);
+    if (sourceIndex === -1) {
+      return updatedEntities;
+    }
+    const source = updatedEntities[sourceIndex];
+    const targetId = source.clawTargetId;
+    updatedEntities[sourceIndex] = { ...source, clawTargetId: undefined };
+
+    const targetIndex = updatedEntities.findIndex((entity) => entity.id === targetId);
+    const target = targetIndex === -1 ? null : updatedEntities[targetIndex];
+    if (!target || target.stats.hp <= 0 || target.state === 'WITHDRAWN') {
+      return updatedEntities;
+    }
+
+    const outcome = this.applyDamageHit(updatedEntities, targetIndex, {
+      sourceId,
+      grossDamage: source.stats.baseDamage * this.store.overdriveDamageMult(),
+      damageType: source.stats.damageType,
+      impactPosition: source.position,
+      impactVelocity: VectorMath.sub(target.position, source.position)
+    });
+
+    if (typeof outcome === 'number') {
+      const refreshedIndex = updatedEntities.findIndex((entity) => entity.id === sourceId);
+      updatedEntities[refreshedIndex] = { ...updatedEntities[refreshedIndex], stalkerLockTimer: 0 };
+      this.store.addLog(`[COMBAT] [HOSTILE] ${source.name} clawed ${target.name} for ${outcome} DMG.`);
+    } else if (outcome === 'IMMUNE') {
+      this.store.addLog(`[COMBAT] ${target.name} Shield Flare negated a claw strike.`);
+    } else {
+      this.store.addLog(`[COMBAT] [HOSTILE] Claw strike [EVADED] by ${target.name}.`);
+    }
+    return updatedEntities;
+  }
+
+  /**
    * Applies one hit through the Unified Incoming Damage pipeline (core_mechanics 5.1) in place on
    * `updatedEntities`, shared by projectiles and Arc Lash so both get identical immunity, evasion,
    * shield, armor, telemetry, reactive-awareness, and HIT/SHIELD_BREAK event behavior.
