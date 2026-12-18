@@ -180,7 +180,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     radius: 14,
     color: '#ff2d55',
     stats: {
-      maxHp: 180,
+      maxHp: 280,
       maxShields: 0,
       armorValue: 3,
       armorType: 'UNARMORED',
@@ -195,7 +195,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       acceleration: 220,
       weight: 90,
       /** Claw damage per strike; tier damage rows scale it like every hostile. */
-      baseDamage: 14,
+      baseDamage: 16,
       damageType: 'SLASHING',
       critChance: 0,
       critMultiplier: 1

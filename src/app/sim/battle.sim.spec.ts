@@ -64,6 +64,8 @@ interface SimConfig {
   whatIf?: SimWhatIf;
   /** Shifts the run index used for seeds, so a number tuned on offset 0 can be confirmed on unseen fights. */
   seedOffset?: number;
+  /** Fraction of max hull every player drone starts with (core_mechanics 6.10.6: Elite and Boss nodes start near 0.6). Default 1. */
+  startHull?: number;
   /** When true the spec only prints the SIMCATALOG line (no fights), for the search driver. */
   catalogOnly?: boolean;
 }
@@ -262,9 +264,14 @@ describe('battle simulator', () => {
           const masterIndex = build.drones.findIndex((spec) => spec.role === 'MASTER');
           const squad = build.drones.map((spec, index) => buildShuriken(spec, index, masterIndex >= 0 ? `sim-${masterIndex}` : undefined));
           const startX = 400 - ((squad.length - 1) * 120) / 2;
-          const players = squad.map((drone, index) =>
-            stats.createPlayerCombatEntity(drone, buildRoutines(build.drones[index]), { x: startX + index * 120, y: 720 }, squad)
-          );
+          const startHull = config.startHull ?? 1;
+          const players = squad.map((drone, index) => {
+            const entity = stats.createPlayerCombatEntity(drone, buildRoutines(build.drones[index]), { x: startX + index * 120, y: 720 }, squad);
+            // WHY: Elite and Boss nodes are fought from carried-over hull, not a fresh one (6.10.6), so the sim can start damaged.
+            return startHull < 1
+              ? { ...entity, stats: { ...entity.stats, hp: Math.max(1, Math.floor(entity.stats.maxHp * startHull)) } }
+              : entity;
+          });
           engine.initializeEncounter(players, mission, generateArenaLayout(arenaSeed).obstacles, undefined, combatSeed);
 
           let elapsed = 0;
