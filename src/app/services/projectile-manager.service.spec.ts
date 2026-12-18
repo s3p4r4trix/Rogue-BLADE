@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { CombatEntity, CombatEventPayload } from '../models/combat-model';
+import { CombatRandomService } from './combat-random.service';
 import { CombatStore } from './combat-store';
 import { ProjectileManagerService } from './projectile-manager.service';
 
@@ -300,9 +301,11 @@ describe('ProjectileManagerService Arc Lash resolution', () => {
 
     /**
      * WHY: a claw that is evaded or negated lands no hit, so it must not refresh the lock timer;
-     * the lock breaks only when the Stalker stops hurting its prey.
+     * the lock breaks only when the Stalker stops hurting its prey. The roll is pinned to 0 because
+     * evasion is capped at 0.75 (MAX_EVASION_CAP), so an unpinned roll would fail this test 1 run in 4.
      */
     it('does not reset the lock timer when the claw is evaded', () => {
+      vi.spyOn(TestBed.inject(CombatRandomService), 'next').mockReturnValue(0);
       const evasive = createEntity({ stats: { ...createEntity().stats, evasionRate: 1 } });
       const result = service.executeClaw('e-stalker', [createStalker(), evasive]);
       expect(result.find((entity) => entity.id === 'e-stalker')!.stalkerLockTimer).toBe(6);
