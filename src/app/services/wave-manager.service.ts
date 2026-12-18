@@ -1,7 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { COMBAT_CONFIG } from '../constants/combat-config';
+import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { CombatEntity, Vector2D } from '../models/combat-model';
 import { MissionContract, MissionDifficulty } from '../models/mission-model';
+import { clampToArena } from '../utils/navigation.utils';
 import { ShurikenStatsService } from './shuriken-stats.service';
 
 /**
@@ -128,10 +130,14 @@ export class WaveManagerService {
       }
 
       const angle = launchedCount * 2.4;
-      const spawnPosition = {
-        x: entity.position.x + Math.cos(angle) * cfg.launchOffset,
-        y: entity.position.y + Math.sin(angle) * cfg.launchOffset
-      };
+      // Clamped so a Carrier pressed against a wall never launches an add outside the arena.
+      const spawnPosition = clampToArena(
+        {
+          x: entity.position.x + Math.cos(angle) * cfg.launchOffset,
+          y: entity.position.y + Math.sin(angle) * cfg.launchOffset
+        },
+        ENEMY_TEMPLATES[cfg.addTemplateId].radius
+      );
       const add = this.statsService.createEnemyCombatEntity(mission, spawnPosition, cfg.addTemplateId);
       launched.push({
         ...add,

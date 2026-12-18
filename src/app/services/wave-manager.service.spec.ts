@@ -171,6 +171,19 @@ describe('WaveManagerService', () => {
     });
 
     /**
+     * WHY: interrogate found an add spawned at y = -3.5 beside a wall; adds must start inside the arena.
+     */
+    it('launches adds inside the arena when the Carrier hugs a wall', () => {
+      const carrier = { ...spawnCarrier(), position: { x: 5, y: 5 } };
+      const { allLaunched } = runBay([carrier], 8);
+      expect(allLaunched.length).toBeGreaterThan(0);
+      for (const add of allLaunched) {
+        expect(add.position.x).toBeGreaterThanOrEqual(0);
+        expect(add.position.y).toBeGreaterThanOrEqual(0);
+      }
+    });
+
+    /**
      * WHY: edge case, no Carrier in the field must be a pure pass-through.
      */
     it('passes entities through when no Carrier is present', () => {
