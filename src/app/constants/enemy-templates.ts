@@ -153,7 +153,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     radius: 24,
     color: '#f59e0b',
     stats: {
-      maxHp: 220,
+      maxHp: 400,
       maxShields: 0,
       armorValue: 4,
       armorType: 'UNARMORED',
@@ -167,7 +167,7 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       maxSpeed: 100,
       acceleration: 60,
       weight: 300,
-      baseDamage: 0,
+      baseDamage: 12,
       damageType: 'ENERGY',
       critChance: 0,
       critMultiplier: 1

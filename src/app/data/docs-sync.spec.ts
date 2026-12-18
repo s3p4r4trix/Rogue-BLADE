@@ -62,6 +62,7 @@ function codeConstants(): Record<string, number | undefined> {
     TIER_IV_WIN_SCRAP: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier IV (Extreme)'].scrap,
     TIER_IV_WIN_POLYMER: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier IV (Extreme)'].polymer,
     CARRIER_MAX_HP: ENEMY_TEMPLATES['CARRIER'].stats.maxHp,
+    CARRIER_BASE_DAMAGE: ENEMY_TEMPLATES['CARRIER'].stats.baseDamage,
     CARRIER_ARMOR: ENEMY_TEMPLATES['CARRIER'].stats.armorValue,
     CARRIER_MAX_SPEED: ENEMY_TEMPLATES['CARRIER'].stats.maxSpeed,
     CARRIER_MAX_ADDS_ALIVE: COMBAT_CONFIG.ARCHETYPE_AI.CARRIER.maxAddsAlive,

@@ -506,9 +506,6 @@ export class BaseAIService {
             `[COMBAT] [HOSTILE] ${entity.name} initiated EMP_PULSE sequence.`
           );
         }
-      } else if (archetype === 'CARRIER') {
-        // Unarmed support unit: launches adds from the engine's bay step instead of firing.
-        retaliationTimer = 0;
       } else {
         const leadAimRatio =
           entity.stats.leadAimRatio ?? COMBAT_CONFIG.TIER_SCALING['Tier I (Low)'].leadAimRatio;
