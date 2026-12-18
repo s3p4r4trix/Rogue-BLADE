@@ -1282,9 +1282,9 @@ If the frame time over a `2 s` window exceeds the profile's floor, step down one
 4.  Stop (no further rungs): below this the arena is too slow for the content; report it, do not silently cut gameplay.
 Chosen: **full ladder**. Rejected: **rungs 1 and 2 only** (never reduces concurrency, but may stay slow), **no ladder** (single quality, a slow phone is a slow phone). Rung `3` touches the one-per-drone choice of `8.19`; the owner approved it for load only.
 
-#### 8.20.5 Battery and thermal (Open)
+#### 8.20.5 Battery and thermal (Owner, 2026-12-18: no cap for now)
 *   A real battery or heat figure needs a device and a `10`-minute fight; none exists. Until then the proxy for it is the work per frame: draw calls, uploads, relinks and allocation above.
-*   Options: **no cap (Proposal)** and rely on the budget; a **Settings "Battery saver"** toggle (`30 fps`, `dpr 1.5`) built after the device run, sized from the measured drain; or **auto 30 fps** on `navigator.getBattery().level < 0.2` (not available in Safari). Recommend the first, then the second only if the device run shows throttling.
+*   Options: **no cap (Proposal)** and rely on the budget; a **Settings "Battery saver"** toggle (`30 fps`, `dpr 1.5`) built after the device run, sized from the measured drain; or **auto 30 fps** on `navigator.getBattery().level < 0.2` (not available in Safari). Chosen: the first. Add the second only if the device run shows throttling.
 
 #### 8.20.6 Pre-requisites that must land before the effects (Proposal)
 1.  Pool the Warden pulse **and projectiles and tethers** (not only the pulse as `8.19.2` says): they churn the same way and share the relink.
