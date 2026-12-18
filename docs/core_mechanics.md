@@ -1253,11 +1253,11 @@ The first M2.9 step 4 PR attaches, before it leaves draft:
 *   A shader is relinked on every frame that has a projectile or pulse (`64%` of frames at `1x`), `+8 ms` (`4x`) to `+14 ms` (`6x`) on those frames. Building `8.19` on this pattern fails the budget on its own.
 *   Pooled effects cost about `1.5` to `2 ms` at the proxy, so the five-effects-plus-pulse worst case fits **if and only if** the churn is removed first. Fill rate is not the constraint (`8.19`/research doc: under one extra full-screen blend).
 
-#### 8.20.2 Targets (Open: owner picks one profile; recommended is B)
+#### 8.20.2 Targets (Owner, 2026-12-18: profile B, 60 target and 30 floor)
 | Profile | Frame rate | Worst-frame JS budget at reference phone | Effect |
 |---|---|---|---|
 | A: strict 60 | `60 fps`, `16.7 ms` | `p95 <= 12 ms` | Today's code already fails at the `4x` proxy (`p95 30 ms`); needs the churn fix and a diet of the sim tick. Highest risk of cutting effects. |
-| **B: 60 target, 30 floor (Proposal)** | target `60 fps`; floor `30 fps` (`33 ms`) in the worst-case frame | `p50 <= 16 ms`, `p95 <= 28 ms` at the `4x` proxy | Matches the passive auto-battler: nothing is twitch input, so a `30 fps` floor is playable, and today's code passes at `4x` once the relink is removed. |
+| **B: 60 target, 30 floor (Owner, chosen)** | target `60 fps`; floor `30 fps` (`33 ms`) in the worst-case frame | `p50 <= 16 ms`, `p95 <= 28 ms` at the `4x` proxy | Matches the passive auto-battler: nothing is twitch input, so a `30 fps` floor is playable, and today's code passes at `4x` once the relink is removed. |
 | C: 30 fixed | `30 fps` cap | `p95 <= 28 ms` | Halves battery and heat, but visible judder on fast Dagger and projectile motion; the cap is a product choice, not a budget. |
 
 #### 8.20.3 Hard budgets (Proposal; tune after one device run)
