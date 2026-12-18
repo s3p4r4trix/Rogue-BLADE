@@ -1188,7 +1188,7 @@ Review alone is not enough on a phone, so M2.9 step 4 enforces them in `arena-vf
 | Allocation | `0` per frame | Every effect takes a pre-built pooled mesh, shared unit geometry scaled by `mesh.scale`, and mutates opacity or colour only. |
 | Hit-stop and shake | existing only | No special adds a new shake or hit-stop constant. Backstab uses the crit path (`SHAKE_CRIT_IMPULSE`, hit-stop, `HIT_STOP_COOLDOWN_SECONDS = 0.25`). Brace uses `SHAKE_COVER_IMPULSE`. Bladestorm links and Shield Strip use none. |
 
-**Existing code violates the allocation rule today (found 2026-12-15).** `ThreeArenaRendererService.syncPulses` clears `pulseGroup` and builds a new `TorusGeometry`, `RingGeometry` and two materials per pulse **every frame** while a pulse is alive. Brace and the Warden pulse are the same shape of effect, so M2.9 step 4 must first move the Warden pulse onto the pooled ring (scaled, opacity-mutated) and build Brace on it. Adding Brace on the current pattern would double the churn exactly when a Warden is on screen.
+**Existing code violates the allocation rule today (found 2026-12-15).** `ThreeArenaRendererService.syncPulses` clears `pulseGroup` and builds a new `TorusGeometry`, `RingGeometry` and two materials per pulse **every frame** while a pulse is alive. Brace and the Warden pulse are the same shape of effect, so M2.9 step 4 must first move the Warden pulse onto the pooled ring (scaled, opacity-mutated) and build Brace on it. (Done 2026-12-18 in `ThreeArenaRendererService`, with projectiles and tethers; see 8.20.6.) Adding Brace on the current pattern would double the churn exactly when a Warden is on screen.
 
 #### 8.19.3 Colour policy (Owner, 2026-12-16: reserved lime + white-hot)
 Hues already carry meaning and most are taken:
@@ -1286,10 +1286,11 @@ Chosen: **full ladder**. Rejected: **rungs 1 and 2 only** (never reduces concurr
 *   A real battery or heat figure needs a device and a `10`-minute fight; none exists. Until then the proxy for it is the work per frame: draw calls, uploads, relinks and allocation above.
 *   Options: **no cap (Proposal)** and rely on the budget; a **Settings "Battery saver"** toggle (`30 fps`, `dpr 1.5`) built after the device run, sized from the measured drain; or **auto 30 fps** on `navigator.getBattery().level < 0.2` (not available in Safari). Chosen: the first. Add the second only if the device run shows throttling.
 
-#### 8.20.6 Pre-requisites that must land before the effects (Proposal)
-1.  Pool the Warden pulse **and projectiles and tethers** (not only the pulse as `8.19.2` says): they churn the same way and share the relink.
-2.  Keep one resident `MeshBasicMaterial` until the pools exist.
-3.  Tactical overlays (opt-in) rebuild several geometries per drone per frame; pool them or accept that overlay mode is outside the budget and say so in the UI toggle.
+#### 8.20.6 Pre-requisites that must land before the effects (pulse, projectiles, tethers done 2026-12-18)
+1.  **Done:** the Warden pulse, projectiles and tethers are pooled (`arena-effect-pools.utils.ts`, `ThreeArenaRendererService`): objects are shown or hidden, geometry is rewritten in place, materials are shared. The look is unchanged (pulse torus rewritten to match `TorusGeometry(r, tube, 8, 32)`, specs compare against Three.js). Measured effect: `docs/research/effects-performance-2026-12.md`, section "After pooling".
+2.  **Still open:** `ArenaVfxService` event effects (shatters, slash arcs, lightning bolts, immunity rings, kill chunks) are also created and disposed per event, not pooled, although `8.19.1` calls them pools. They are the remaining source of shader relinks and uploads (about `13%` of frames at `1x`). M2.9 step 4 must pool them before it adds more event effects.
+3.  Tactical overlays (opt-in) rebuild several geometries per drone per frame; they are outside the budget and the UI toggle must say so, or they get pooled.
+4.  The resident basic material stopgap is not needed for the pooled paths: pooled materials keep their shaders alive.
 
 #### 8.20.7 Risks (what is not measured)
 *   **No device.** All frame times are throttled-CPU proxies; the GPU path (tile-based mobile GPUs, MSAA resolve, driver shader cache) is untested. The relink may be cheaper on a phone with a binary cache, so the gain of fix `8.20.6.2` may be smaller than the `+8 to +14 ms` here.
