@@ -1274,13 +1274,13 @@ Enforced like the triangle cap where jsdom allows, otherwise by the `perf` probe
 | Resident basic material | `1` | Keeps the basic-material shader alive so one-off materials never relink. Cheap stopgap if the pool work slips. |
 | `MAX_DEVICE_PIXEL_RATIO` | stays `2` | Already capped; `dpr 3` phones render `0.44x` the pixels they could. |
 
-#### 8.20.4 Degrade ladder (Open: owner picks; recommended is the full ladder)
+#### 8.20.4 Degrade ladder (Owner, 2026-12-18: full ladder)
 If the frame time over a `2 s` window exceeds the profile's floor, step down one rung at a time and never step back up inside the same fight (no oscillation):
 1.  Hide Aftermath marks and Bladestorm chain pips (information loss: small; they are readouts, not effects).
 2.  Lower `setPixelRatio` to `1.5`.
 3.  Lower `SPECIAL_FX_MAX_CONCURRENT` from `5` to `3`, using the `8.19.2` priority order (Shield Strip and Brace, Backstab, Bladestorm links, Plasma ignite). This reverses the owner's one-per-drone choice only under load.
 4.  Stop (no further rungs): below this the arena is too slow for the content; report it, do not silently cut gameplay.
-Options: **full ladder (Proposal)**, **rungs 1 and 2 only** (never reduces concurrency, but may stay slow), **no ladder** (single quality, a slow phone is a slow phone). Rung `3` is the one that touches the owner's `8.19` choice, so it is the one that needs approval.
+Chosen: **full ladder**. Rejected: **rungs 1 and 2 only** (never reduces concurrency, but may stay slow), **no ladder** (single quality, a slow phone is a slow phone). Rung `3` touches the one-per-drone choice of `8.19`; the owner approved it for load only.
 
 #### 8.20.5 Battery and thermal (Open)
 *   A real battery or heat figure needs a device and a `10`-minute fight; none exists. Until then the proxy for it is the work per frame: draw calls, uploads, relinks and allocation above.
