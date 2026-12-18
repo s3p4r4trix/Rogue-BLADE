@@ -172,5 +172,33 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       critChance: 0,
       critMultiplier: 1
     }
+  },
+  /** Elite-only hunter (core_mechanics 6.10.1b). All numbers are placeholders until the sim gate. */
+  STALKER: {
+    id: 'stalker',
+    name: 'Zenith Stalker',
+    radius: 14,
+    color: '#ff2d55',
+    stats: {
+      maxHp: 180,
+      maxShields: 0,
+      armorValue: 3,
+      armorType: 'UNARMORED',
+      evasionRate: 0.08,
+      stealthValue: 0,
+      sensorRange: 480,
+      energy: 100,
+      maxEnergy: 100,
+      energyRegen: 10,
+      energyDrain: 0,
+      maxSpeed: 250,
+      acceleration: 220,
+      weight: 90,
+      /** Claw damage per strike; tier damage rows scale it like every hostile. */
+      baseDamage: 14,
+      damageType: 'SLASHING',
+      critChance: 0,
+      critMultiplier: 1
+    }
   }
 };

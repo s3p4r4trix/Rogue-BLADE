@@ -468,7 +468,9 @@ export class BaseAIService {
     const cooldown =
       archetype === 'EMP_WARDEN'
         ? entity.stats.pulseCooldownSeconds ?? 4.0
-        : entity.stats.fireCooldownSeconds ?? COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
+        : archetype === 'STALKER'
+          ? COMBAT_CONFIG.ARCHETYPE_AI.STALKER.clawCooldownSeconds
+          : entity.stats.fireCooldownSeconds ?? COMBAT_CONFIG.AI_TIMINGS.FIRE_RATE;
 
     // Cornered Breakout (Sec 8.15.4): archetype headings ignore walls, so correct a heading
     // that points into a corner before steering pins the hostile against it.
@@ -484,6 +486,7 @@ export class BaseAIService {
     let pulseTriggered = entity.pulseTriggered;
     let retaliationTimer = entity.retaliationTimer;
     let spawnedProjectiles: Projectile[] | undefined;
+    let clawTargetId: string | undefined;
 
     if (retaliationTimer >= cooldown) {
       if (archetype === 'EMP_WARDEN') {
@@ -505,6 +508,13 @@ export class BaseAIService {
           this.combatStore.addLog(
             `[COMBAT] [HOSTILE] ${entity.name} initiated EMP_PULSE sequence.`
           );
+        }
+      } else if (archetype === 'STALKER') {
+        // Melee hunter: no projectile. A claw is marked when in reach and resolved in Phase 2c.
+        const clawCfg = COMBAT_CONFIG.ARCHETYPE_AI.STALKER;
+        if (dist <= clawCfg.clawRange) {
+          clawTargetId = target.id;
+          retaliationTimer = 0;
         }
       } else {
         const leadAimRatio =
@@ -549,6 +559,7 @@ export class BaseAIService {
         rotation: nextRotation,
         pulseTriggered,
         retaliationTimer,
+        clawTargetId,
         corneredBreakoutUntil: breakout.corneredBreakoutUntil,
         corneredBreakoutSign: breakout.corneredBreakoutSign,
         ...(arcLash ?? {})
@@ -736,6 +747,11 @@ export class BaseAIService {
           tangentDir,
           handedness * entity.stats.maxSpeed * cfg.soloStrafeSpeedMult
         );
+      }
+
+      case 'STALKER': {
+        // Charges its locked target head-on; the lock (not a range band) is what makes it dangerous.
+        return VectorMath.mul(toTargetDir, entity.stats.maxSpeed);
       }
 
       case 'CARRIER': {

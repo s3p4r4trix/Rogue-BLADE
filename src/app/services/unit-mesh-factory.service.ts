@@ -1009,6 +1009,22 @@ export class UnitMeshFactoryService {
         fin.position.set(r * 0.9, 0.5, side * r * 0.5);
         spinGroup.add(fin);
       }
+    } else if (archetype === 'STALKER') {
+      // Low arrowhead with two swept claw blades: reads as "fast predator", not a gunship.
+      const wedgeGeo = new THREE.ConeGeometry(r * 0.78, r * 2.2, 3);
+      wedgeGeo.rotateZ(-Math.PI / 2);
+      const wedge = new THREE.Mesh(wedgeGeo, bodyMat);
+      wedge.scale.set(1, 0.4, 1);
+      spinGroup.add(wedge);
+
+      for (const side of [-1, 1]) {
+        const clawGeo = new THREE.ConeGeometry(r * 0.2, r * 1.5, 3);
+        clawGeo.rotateZ(-Math.PI / 2);
+        const claw = new THREE.Mesh(clawGeo, accentMat);
+        claw.position.set(r * 0.8, 0, side * r * 0.62);
+        claw.rotation.y = side * 0.5;
+        spinGroup.add(claw);
+      }
     } else if (archetype === 'EMP_WARDEN') {
       const obelisk = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.74, 0), bodyMat);
       obelisk.scale.set(0.84, 1.95, 0.84);

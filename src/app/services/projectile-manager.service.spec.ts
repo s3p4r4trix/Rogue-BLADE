@@ -253,4 +253,67 @@ describe('ProjectileManagerService Arc Lash resolution', () => {
     const entities = [createEntity()];
     expect(service.executeArcLash('e-missing', entities)).toEqual(entities);
   });
+
+  describe('Stalker claw (core_mechanics 6.10.1b)', () => {
+    const createStalker = (overrides: Partial<CombatEntity> = {}): CombatEntity =>
+      createEntity({
+        id: 'e-stalker',
+        name: 'Zenith Stalker',
+        type: 'ENEMY',
+        archetype: 'STALKER',
+        position: { x: 460, y: 400 },
+        state: 'SHOOTING',
+        clawTargetId: 'p-drone',
+        stalkerLockTargetId: 'p-drone',
+        stalkerLockTimer: 6,
+        stats: { ...createEntity().stats, baseDamage: 14, damageType: 'SLASHING' },
+        ...overrides
+      });
+
+    /**
+     * WHY: the claw must damage through the shared pipeline, clear its mark, and refresh the lock
+     * timer, otherwise a Stalker that keeps hitting would lose its prey after 8 seconds.
+     */
+    it('damages the target, clears the mark and resets the lock timer on a landed hit', () => {
+      const result = service.executeClaw('e-stalker', [createStalker(), createEntity()]);
+      const stalker = result.find((entity) => entity.id === 'e-stalker')!;
+      const drone = result.find((entity) => entity.id === 'p-drone')!;
+      expect(drone.stats.hp).toBeLessThan(100);
+      expect(stalker.clawTargetId).toBeUndefined();
+      expect(stalker.stalkerLockTimer).toBe(0);
+      expect(stalker.telemetry?.kills ?? 0).toBe(0);
+    });
+
+    /**
+     * WHY: a target that died or withdrew between marking and resolution must not be hit or credited.
+     */
+    it('does nothing to a dead, withdrawn or missing target, and still clears the mark', () => {
+      const deadDrone = createEntity({ stats: { ...createEntity().stats, hp: 0 } });
+      const dead = service.executeClaw('e-stalker', [createStalker(), deadDrone]);
+      expect(dead.find((entity) => entity.id === 'e-stalker')!.clawTargetId).toBeUndefined();
+      const withdrawn = service.executeClaw('e-stalker', [createStalker(), createEntity({ state: 'WITHDRAWN' })]);
+      expect(withdrawn.find((entity) => entity.id === 'p-drone')!.stats.hp).toBe(100);
+      const missing = service.executeClaw('e-stalker', [createStalker({ clawTargetId: 'p-ghost' })]);
+      expect(missing[0].clawTargetId).toBeUndefined();
+      expect(missing[0].stalkerLockTimer).toBe(6);
+    });
+
+    /**
+     * WHY: a claw that is evaded or negated lands no hit, so it must not refresh the lock timer;
+     * the lock breaks only when the Stalker stops hurting its prey.
+     */
+    it('does not reset the lock timer when the claw is evaded', () => {
+      const evasive = createEntity({ stats: { ...createEntity().stats, evasionRate: 1 } });
+      const result = service.executeClaw('e-stalker', [createStalker(), evasive]);
+      expect(result.find((entity) => entity.id === 'e-stalker')!.stalkerLockTimer).toBe(6);
+    });
+
+    /**
+     * WHY: edge case, an unknown source id must be a no-op.
+     */
+    it('returns entities unchanged for an unknown source id', () => {
+      const entities = [createEntity()];
+      expect(service.executeClaw('e-missing', entities)).toEqual(entities);
+    });
+  });
 });

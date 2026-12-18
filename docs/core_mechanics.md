@@ -91,6 +91,12 @@ Every value in this table is asserted against the code by `src/app/data/docs-syn
 | `CARRIER_BASE_DAMAGE` | 12 |
 | `CARRIER_ARMOR` | 4 |
 | `CARRIER_MAX_SPEED` | 100 |
+| `STALKER_MAX_HP` | 180 |
+| `STALKER_BASE_DAMAGE` | 14 |
+| `STALKER_MAX_SPEED` | 250 |
+| `STALKER_CLAW_RANGE` | 34 |
+| `STALKER_CLAW_COOLDOWN_SECONDS` | 1 |
+| `STALKER_LOCK_BREAK_SECONDS` | 8 |
 | `CARRIER_MAX_ADDS_ALIVE` | 3 |
 | `CARRIER_MAX_ADDS_PER_FIGHT` | 6 |
 | `CARRIER_FIRST_LAUNCH_DELAY_SECONDS` | 3 |
@@ -736,6 +742,14 @@ Not decided. Today a loss that leaves a drone alive, or a retreat, loses the con
 
 *   **Fourth measurement (owner chose "give the Carrier a weak shot", 2026-12-18; scaled escorts, `3` alive, `5 s` cadence; Tier I starter, Tier II, Tier III wins):** D (`4` damage, `220` HP) `99%`, `98%`, `100%`; E (`12` damage, `400` HP, offset `0`) `68%` [58-76%], `64%` [54-73%], `87%` [79-92%]; F (`16` damage, `500` HP) `25%`, `32%`, `56%` [46-65%]. E is shipped as the placeholder and **confirmed on offset `1000`: `59%` [49-68%], `48%` [38-58%], `83%` [74-89%]**. Verdict: **not a gate pass.** Tier I is inside the `55-70%` target, Tier II fell below it on unseen fights, and Tier III stays well above it, so the Elite still needs a tier-aware knob or an Elite-specific Tier III composition. Fresh hull, not the `60%` carried hull. Raw: `carrier-elite/sim-cand*.txt`.
 
+##### 6.10.1b Stalker as built (M2.9 step 0, PR B)
+*   **Template (`ENEMY_TEMPLATES.STALKER`, all *placeholder*):** `180` HP, no shield, armor `3` (`UNARMORED`), `8%` evasion, `250` max speed, acceleration `220`, weight `90`, radius `14`. Melee only: `baseDamage 14` (`SLASHING`) is the claw damage, scaled by the tier damage row like every hostile. It fires no projectile.
+*   **Lock (`resolveStalkerLock`):** at first contact it locks the **lowest-HP living drone it detects** (ties go to the nearest; owner decision 2026-12-14). While locked it sees only that drone, even when others are nearer or the locked drone leaves its sensor fan. The lock ends when the drone dies or withdraws, or when `STALKER_LOCK_BREAK_SECONDS = 8` pass without a landed claw; it then locks anew (possibly the same drone, with a fresh timer). Evaded and negated claws do not count as landed.
+*   **Behaviour:** charges its target head-on at full speed. Within `STALKER_CLAW_RANGE = 34` (centre to centre) and off its `STALKER_CLAW_COOLDOWN_SECONDS = 1` cooldown it marks a claw, resolved in Phase 2c through the shared damage pipeline (immunity, evasion, shield, armor, telemetry), so Shield Flare and evasion answer it like any hit. Overdrive scales the claw.
+*   **Lock line:** an always-on red line (`STALKER_LOCK_HEX 0xff2d55`, hostile hue per 8.19.3) from the Stalker to its locked drone, drawn from a pooled object (8.20), independent of the tactical-overlay toggle. Why: the passive player learns who is hunted only from this line.
+*   **Target priority:** `STALKER` is a legal `targetPriority` (sim files and saves); the Workshop selector does not list it until Elite nodes exist (M3).
+*   **First measurement (2026-12-18, placeholder numbers, NOT a gate pass):** one wave per contract through `whatIf.wavePlans` with the owner's scaled escorts (Tier I Stalker alone, Tier II Stalker plus the primary, Tier III Stalker plus primary plus Guardian), one drone, fresh hull, `100` runs per cell, seed offset `0` (not confirmed on offset `1000`), Wilson 95%: Tier I starter kit `92%` [85-96%], Tier II reference `86%` [78-91%], Tier III reference `100%` [96-100%], against the `55-70%` target. Hull lost `51%`, `56%`, `31%`: the Stalker hurts but dies fast. Reading: with a solo drone the lock is trivial (there is only one drone to lock), so these numbers do not exercise the lock-on-weakest rule; squad contracts and carried hull are not measured. Raw: project file `carrier-elite/stalker-sim-offset0.txt`.
+
 #### 6.10.2 Elite node (Owner)
 *   **Same tier, 1 Elite plus escorts (Owner).** An Elite node uses the layer's base tier and its stat rows unchanged (Section 6.3, 6.9.5). Its composition is `1` Elite plus `1-2` normal hostiles of that tier (*placeholder*), in the Section 6.4 wave system. The difficulty comes from the Elite's mechanic, not a new stat line, so no Tier row is added and Tier Is The Only Difficulty Knob holds.
 *   **Frequency (Owner):** `ELITES_PER_SECTOR = 2-3` (*placeholder*), about `6-9` per run. They never appear on layers `1-2` of a sector (Proposal) and never on every path of a layer, so every Elite can be skipped (Owner: always avoidable). Why: an unavoidable Elite is a gate, not a choice.
@@ -826,7 +840,7 @@ Actions override Base AI steering or grant defensive status effects upon activat
 
 ### 7.4 Target Priority (Workshop Setting)
 
-Each player drone has one setting, `targetPriority`: `NEAREST` (default) or one `EnemyArchetype` (`EMP_WARDEN`, `SCYTHE_DRONE`, `GUARDIAN_UNIT`, `PHALANX_TANK`, `CARRIER`). It is not a Gambit and uses no processor slot.
+Each player drone has one setting, `targetPriority`: `NEAREST` (default) or one `EnemyArchetype` (`EMP_WARDEN`, `SCYTHE_DRONE`, `GUARDIAN_UNIT`, `PHALANX_TANK`, `CARRIER`, `STALKER`). It is not a Gambit and uses no processor slot.
 
 *   **Rule:** `SensorService.getEnemiesInRadar` builds the detected list (stealth-adjusted range, FOV, LOS, unchanged) sorted nearest-first. For a `PLAYER` drone with a priority other than `NEAREST`, hostiles of that archetype move to the front (stable partition), so the engine's lock `candidates[0]` is the nearest hostile of the preferred archetype. If none is detected, the list is unchanged and the drone locks the nearest hostile. Enemy sensors ignore the setting. No new formula or constant is involved.
 *   **Persistence:** stored per drone as `Shuriken.targetPriority`. A missing or unrecognized value is read as `NEAREST` by workshop migration (`migrateWorkshopSnapshot`), so `SAVE_SCHEMA_VERSION` does not change.

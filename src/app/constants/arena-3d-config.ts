@@ -194,13 +194,16 @@ export const ARENA_3D_CONFIG = {
       GUARDIAN_UNIT: { body: 0x991b1b, accent: 0xef4444, core: 0xfca5a5 },
       PHALANX_TANK: { body: 0x7f1d1d, accent: 0xdc2626, core: 0xf97316 },
       EMP_WARDEN: { body: 0x581c87, accent: 0xa855f7, core: 0x22d3ee },
-      CARRIER: { body: 0x92400e, accent: 0xf59e0b, core: 0xfde68a }
+      CARRIER: { body: 0x92400e, accent: 0xf59e0b, core: 0xfde68a },
+      STALKER: { body: 0x450a0a, accent: 0xff2d55, core: 0xffe4e6 }
     } as Record<EnemyArchetype, { body: number; accent: number; core: number }>,
 
     SHIELD_HEX: 0x38bdf8,
     IMMUNITY_HEX: 0x67e8f9,
     CHAOS_HEX: 0xf0abfc,
     TETHER_HEX: 0xf59e0b,
+    /** Hostile Stalker lock line; hostile hues stay red per core_mechanics 8.19.3. */
+    STALKER_LOCK_HEX: 0xff2d55,
     WRECK_HEX: 0x475569,
     PROJECTILE_ENERGY_HEX: 0xfacc15,
     PROJECTILE_KINETIC_HEX: 0xf8fafc,

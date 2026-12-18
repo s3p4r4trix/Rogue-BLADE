@@ -212,6 +212,15 @@ export const COMBAT_CONFIG = {
       addTemplateId: 'SCYTHE_DRONE',
       /** Spawn offset from the Carrier centre, in px, spread around the bay. */
       launchOffset: 30
+    },
+    /** Elite hunter; every value is a placeholder until the Section 6.10.6 sim gate. */
+    STALKER: {
+      /** Centre-to-centre distance at which a claw lands. */
+      clawRange: 34,
+      /** Seconds between claw strikes. */
+      clawCooldownSeconds: 1.0,
+      /** The lock breaks after this many seconds without a landed hit; the Stalker then locks anew. */
+      lockBreakSeconds: 8
     }
   },
 

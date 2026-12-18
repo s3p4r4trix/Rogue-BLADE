@@ -67,7 +67,8 @@ export type EnemyArchetype =
   | 'GUARDIAN_UNIT'
   | 'PHALANX_TANK'
   | 'EMP_WARDEN'
-  | 'CARRIER';
+  | 'CARRIER'
+  | 'STALKER';
 
 /**
  * Per-drone Workshop setting (core_mechanics.md Section 7.4): hostile archetype to lock first,
@@ -82,7 +83,8 @@ export const TARGET_PRIORITY_VALUES: readonly TargetPriority[] = [
   'SCYTHE_DRONE',
   'GUARDIAN_UNIT',
   'PHALANX_TANK',
-  'CARRIER'
+  'CARRIER',
+  'STALKER'
 ];
 
 /** Narrows unknown persisted data to a legal `TargetPriority`. */
@@ -294,6 +296,12 @@ export interface CombatEntity {
   carrierLaunchTimer?: number;
   /** Adds this Carrier has launched this fight; capped by `CARRIER_MAX_ADDS_PER_FIGHT`. */
   carrierLaunchedCount?: number;
+  /** Stalker only: the drone it has locked (core_mechanics 6.10.1b); it ignores every other drone. */
+  stalkerLockTargetId?: string;
+  /** Stalker only: seconds since its last landed hit (or since the lock began); the lock breaks at `lockBreakSeconds`. */
+  stalkerLockTimer?: number;
+  /** Stalker only: drone marked for a claw strike this tick; resolved in Phase 2c. */
+  clawTargetId?: string;
   /** Set on a Carrier add: the launching Carrier's id. Adds pay no kill credit (core_mechanics 6.10.1). */
   carrierParentId?: string;
   /** Seconds since the EMP Warden's last Arc Lash. */
