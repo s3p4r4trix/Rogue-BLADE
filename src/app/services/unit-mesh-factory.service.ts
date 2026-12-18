@@ -990,6 +990,25 @@ export class UnitMeshFactoryService {
         barrel.position.set(r * 0.62, 7.4, side * 3.0);
         spinGroup.add(barrel);
       }
+    } else if (archetype === 'CARRIER') {
+      // Flat barge hull with a glowing launch bay and two side pontoons: reads as "slow hangar", not a gunship.
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(r * 1.7, 6, r * 1.2), bodyMat);
+      spinGroup.add(hull);
+
+      const bay = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, 1.6, r * 0.7), coreMat);
+      bay.position.y = 3.4;
+      spinGroup.add(bay);
+
+      for (const side of [-1, 1]) {
+        const pontoon = new THREE.Mesh(new THREE.BoxGeometry(r * 1.5, 4, 4), trimMat);
+        pontoon.position.set(0, -0.5, side * r * 0.78);
+        spinGroup.add(pontoon);
+
+        const fin = new THREE.Mesh(new THREE.ConeGeometry(2.4, r * 0.9, 4), accentMat);
+        fin.rotation.z = -Math.PI / 2;
+        fin.position.set(r * 0.9, 0.5, side * r * 0.5);
+        spinGroup.add(fin);
+      }
     } else if (archetype === 'EMP_WARDEN') {
       const obelisk = new THREE.Mesh(new THREE.OctahedronGeometry(r * 0.74, 0), bodyMat);
       obelisk.scale.set(0.84, 1.95, 0.84);

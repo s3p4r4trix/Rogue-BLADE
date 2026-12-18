@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COMBAT_CONFIG } from '../constants/combat-config';
 import { ECONOMY_CONFIG } from '../constants/economy-config';
+import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { HARDWARE_INVENTORY } from './hardware-inventory.data';
 import coreMechanicsMarkdown from '../../../docs/core_mechanics.md';
 
@@ -59,7 +60,15 @@ function codeConstants(): Record<string, number | undefined> {
     TIER_III_WIN_POLYMER: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier III (High)'].polymer,
     TIER_IV_WIN_CREDITS: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier IV (Extreme)'].credits,
     TIER_IV_WIN_SCRAP: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier IV (Extreme)'].scrap,
-    TIER_IV_WIN_POLYMER: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier IV (Extreme)'].polymer
+    TIER_IV_WIN_POLYMER: ECONOMY_CONFIG.WIN_LOOT_BY_TIER['Tier IV (Extreme)'].polymer,
+    CARRIER_MAX_HP: ENEMY_TEMPLATES['CARRIER'].stats.maxHp,
+    CARRIER_BASE_DAMAGE: ENEMY_TEMPLATES['CARRIER'].stats.baseDamage,
+    CARRIER_ARMOR: ENEMY_TEMPLATES['CARRIER'].stats.armorValue,
+    CARRIER_MAX_SPEED: ENEMY_TEMPLATES['CARRIER'].stats.maxSpeed,
+    CARRIER_MAX_ADDS_ALIVE: COMBAT_CONFIG.ARCHETYPE_AI.CARRIER.maxAddsAlive,
+    CARRIER_MAX_ADDS_PER_FIGHT: COMBAT_CONFIG.ARCHETYPE_AI.CARRIER.maxAddsPerFight,
+    CARRIER_FIRST_LAUNCH_DELAY_SECONDS: COMBAT_CONFIG.ARCHETYPE_AI.CARRIER.firstLaunchDelaySeconds,
+    CARRIER_LAUNCH_COOLDOWN_SECONDS: COMBAT_CONFIG.ARCHETYPE_AI.CARRIER.launchCooldownSeconds
   };
 }
 

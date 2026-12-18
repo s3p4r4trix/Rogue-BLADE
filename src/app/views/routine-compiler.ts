@@ -138,6 +138,7 @@ export class RoutineCompiler {
     { value: 'SCYTHE_DRONE', label: 'Scythe Drone' },
     { value: 'GUARDIAN_UNIT', label: 'Guardian Unit' },
     { value: 'PHALANX_TANK', label: 'Phalanx Tank' }
+    // CARRIER stays out of this list until Elite nodes exist (M3); the sim and saves already accept it.
   ];
 
   /** Persists the active drone's target priority. */

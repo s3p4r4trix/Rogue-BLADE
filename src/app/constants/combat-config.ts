@@ -191,6 +191,27 @@ export const COMBAT_CONFIG = {
       arcLashRange: 130,
       /** Gross damage multiplier against STUNNED drones, turning the pulse stun into a damage window. */
       arcLashStunnedDamageMult: 2.0
+    },
+    /** Elite support unit; every value is a placeholder until the Section 6.10.6 sim gate. */
+    CARRIER: {
+      /** Distance band from the target the Carrier tries to hold, so escorts stay between it and the squad. */
+      holdRangeMin: 260,
+      holdRangeMax: 340,
+      retreatSpeedMult: 0.8,
+      advanceSpeedMult: 0.5,
+      holdSwaySpeedMult: 0.2,
+      /** Seconds from fight start (or wave spawn) until the first launch. */
+      firstLaunchDelaySeconds: 3,
+      /** Seconds between launches. */
+      launchCooldownSeconds: 5,
+      /** At most this many of one Carrier's adds alive at once. */
+      maxAddsAlive: 3,
+      /** At most this many adds launched by one Carrier in a fight. */
+      maxAddsPerFight: 6,
+      /** Template launched from the bay. */
+      addTemplateId: 'SCYTHE_DRONE',
+      /** Spawn offset from the Carrier centre, in px, spread around the bay. */
+      launchOffset: 30
     }
   },
 

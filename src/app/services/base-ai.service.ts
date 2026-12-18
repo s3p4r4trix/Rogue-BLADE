@@ -738,6 +738,17 @@ export class BaseAIService {
         );
       }
 
+      case 'CARRIER': {
+        const cfg = COMBAT_CONFIG.ARCHETYPE_AI.CARRIER;
+        if (dist < cfg.holdRangeMin) {
+          return VectorMath.mul(VectorMath.neg(toTargetDir), entity.stats.maxSpeed * cfg.retreatSpeedMult);
+        }
+        if (dist > cfg.holdRangeMax) {
+          return VectorMath.mul(toTargetDir, entity.stats.maxSpeed * cfg.advanceSpeedMult);
+        }
+        return VectorMath.mul(tangentDir, handedness * entity.stats.maxSpeed * cfg.holdSwaySpeedMult);
+      }
+
       case 'EMP_WARDEN': {
         const cfg = COMBAT_CONFIG.ARCHETYPE_AI.EMP_WARDEN;
         const pulseCooldown = entity.stats.pulseCooldownSeconds ?? 4.0;
