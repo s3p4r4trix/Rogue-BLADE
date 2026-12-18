@@ -5,6 +5,14 @@ import { COMBAT_CONFIG } from '../constants/combat-config';
 import { AABB, CombatEntity, Projectile, PulseEffect } from '../models/combat-model';
 import { ArenaRenderFrame, CameraMode, UnitVisualRig } from '../models/visual-rig-model';
 import { createBeveledBoxGeometry, getArenaPropParts } from '../utils/arena-prop-geometry.utils';
+import {
+  ArenaObjectPool,
+  PULSE_TORUS_RADIAL_SEGMENTS,
+  PULSE_TORUS_TUBULAR_SEGMENTS,
+  TETHER_CURVE_DIVISIONS,
+  updatePulseTorusPositions,
+  writeQuadraticBezierPoints
+} from '../utils/arena-effect-pools.utils';
 import { ThreeModule, disposeObject3D, isWebGLAvailable, loadThreeModule } from '../utils/three-loader.utils';
 import { VectorMath } from '../utils/vector-math.utils';
 import {
@@ -78,6 +86,17 @@ export class ThreeArenaRendererService {
 
   private readonly entityRigs = new Map<string, UnitVisualRig>();
   private obstacleSignature = '';
+
+  /**
+   * Pooled per-frame effects. WHY: creating and disposing geometry and materials every frame made Three.js
+   * relink a shader and re-upload buffers on every frame with a projectile or pulse (core_mechanics.md 8.20).
+   */
+  private pulsePool: ArenaObjectPool<THREE.Group> | null = null;
+  private projectileCapsulePool: ArenaObjectPool<THREE.Mesh> | null = null;
+  private projectileOctahedronPool: ArenaObjectPool<THREE.Mesh> | null = null;
+  private tetherPool: ArenaObjectPool<THREE.Line> | null = null;
+  private projectileMaterials: Record<'ENERGY' | 'SLASHING' | 'KINETIC', THREE.MeshBasicMaterial> | null = null;
+  private tetherScratch = new Float32Array(0);
   private initToken = 0;
   private aspect = 1;
   private currentFrustumHalfSize: number = ARENA_3D_CONFIG.CAMERA.ISO_FRUSTUM_HALF_SIZE;
@@ -226,6 +245,8 @@ export class ThreeArenaRendererService {
         this.vfxGroup
       );
 
+      this.createEffectPools(THREE);
+
       this.THREE = THREE;
       this.renderer = renderer;
       this.scene = scene;
@@ -267,9 +288,9 @@ export class ThreeArenaRendererService {
 
     this.syncObstacles(THREE, frame.obstacles);
     this.syncEntities(THREE, frame.entities, visualDt, frame.timeElapsed);
-    this.syncTethers(THREE, frame.entities);
-    this.syncProjectiles(THREE, frame.projectiles);
-    this.syncPulses(THREE, frame.pulses);
+    this.syncTethers(frame.entities);
+    this.syncProjectiles(frame.projectiles);
+    this.syncPulses(frame.pulses);
     this.syncTacticalOverlays(THREE, frame.entities, frame.obstacles, frame.showTacticalOverlays);
 
     if (visualDt > 0) {
@@ -308,6 +329,12 @@ export class ThreeArenaRendererService {
     if (this.renderer) {
       this.renderer.dispose();
     }
+
+    this.pulsePool = null;
+    this.projectileCapsulePool = null;
+    this.projectileOctahedronPool = null;
+    this.tetherPool = null;
+    this.projectileMaterials = null;
 
     this.THREE = null;
     this.renderer = null;
@@ -528,67 +555,154 @@ export class ThreeArenaRendererService {
     }
   }
 
-  private syncTethers(THREE: ThreeModule, entities: CombatEntity[]): void {
-    if (!this.tetherGroup) return;
-    this.clearGroup(this.tetherGroup);
+  /**
+   * Builds the pools and the shared geometry and materials they reuse. Called once per renderer init.
+   */
+  private createEffectPools(THREE: ThreeModule): void {
+    if (!this.pulseGroup || !this.projectileGroup || !this.tetherGroup) return;
 
-    const pairs = getActiveTetherPairs(entities);
-    if (pairs.length === 0) return;
+    const pulseDiscGeometry = new THREE.RingGeometry(0.72, 1, 32);
+    pulseDiscGeometry.rotateX(-Math.PI / 2);
+    const pulseTorusSource = new THREE.TorusGeometry(
+      1,
+      1,
+      PULSE_TORUS_RADIAL_SEGMENTS,
+      PULSE_TORUS_TUBULAR_SEGMENTS
+    );
+    pulseTorusSource.rotateX(Math.PI / 2);
 
-    const half = ARENA_3D_CONFIG.WORLD_HALF_SIZE;
-    const mat = new THREE.LineBasicMaterial({
+    this.pulsePool = new ArenaObjectPool(this.pulseGroup, () => {
+      const root = new THREE.Group();
+      const torus = new THREE.Mesh(
+        pulseTorusSource.clone(),
+        new THREE.MeshBasicMaterial({
+          color: ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS.EMP,
+          transparent: true,
+          depthWrite: false
+        })
+      );
+      // WHY: the torus is rewritten in place every frame, so its cached bounding sphere would go stale.
+      torus.frustumCulled = false;
+      const disc = new THREE.Mesh(
+        pulseDiscGeometry,
+        new THREE.MeshBasicMaterial({
+          color: ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS.EMP,
+          transparent: true,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      root.add(torus, disc);
+      return root;
+    });
+    pulseTorusSource.dispose();
+
+    const palette = ARENA_3D_CONFIG.PALETTE;
+    this.projectileMaterials = {
+      ENERGY: new THREE.MeshBasicMaterial({ color: palette.PROJECTILE_ENERGY_HEX }),
+      SLASHING: new THREE.MeshBasicMaterial({ color: palette.PROJECTILE_SLASHING_HEX }),
+      KINETIC: new THREE.MeshBasicMaterial({ color: palette.PROJECTILE_KINETIC_HEX })
+    };
+    const capsuleGeometry = new THREE.CapsuleGeometry(2.2, 11, 4, 6);
+    capsuleGeometry.rotateZ(Math.PI / 2);
+    const octahedronGeometry = new THREE.OctahedronGeometry(1, 0);
+    this.projectileCapsulePool = new ArenaObjectPool(
+      this.projectileGroup,
+      () => new THREE.Mesh(capsuleGeometry, this.projectileMaterials?.ENERGY)
+    );
+    this.projectileOctahedronPool = new ArenaObjectPool(
+      this.projectileGroup,
+      () => new THREE.Mesh(octahedronGeometry, this.projectileMaterials?.KINETIC)
+    );
+
+    const tetherMaterial = new THREE.LineBasicMaterial({
       color: ARENA_3D_CONFIG.PALETTE.TETHER_HEX,
       transparent: true,
       opacity: 0.65
     });
-
-    for (const { slave, master } of pairs) {
-      const start = new THREE.Vector3(slave.position.x - half, Math.max(8, slave.z), slave.position.y - half);
-      const end = new THREE.Vector3(master.position.x - half, Math.max(8, master.z), master.position.y - half);
-      const mid = start.clone().lerp(end, 0.5);
-      mid.y += 10;
-
-      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-      const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(10));
-      this.tetherGroup.add(new THREE.Line(geo, mat.clone()));
-    }
-
-    mat.dispose();
+    this.tetherScratch = new Float32Array((TETHER_CURVE_DIVISIONS + 1) * 3);
+    this.tetherPool = new ArenaObjectPool(this.tetherGroup, () => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute(
+        'position',
+        new THREE.BufferAttribute(new Float32Array((TETHER_CURVE_DIVISIONS + 1) * 3), 3)
+      );
+      const line = new THREE.Line(geometry, tetherMaterial);
+      // WHY: the points are rewritten every frame, so a cached bounding sphere would go stale.
+      line.frustumCulled = false;
+      return line;
+    });
   }
 
-  private syncProjectiles(THREE: ThreeModule, projectiles: Projectile[]): void {
-    if (!this.projectileGroup) return;
-    this.clearGroup(this.projectileGroup);
+  private syncTethers(entities: CombatEntity[]): void {
+    const pool = this.tetherPool;
+    if (!pool) return;
+    pool.beginFrame();
+
+    const half = ARENA_3D_CONFIG.WORLD_HALF_SIZE;
+    for (const { slave, master } of getActiveTetherPairs(entities)) {
+      const startX = slave.position.x - half;
+      const startY = Math.max(8, slave.z);
+      const startZ = slave.position.y - half;
+      const endX = master.position.x - half;
+      const endY = Math.max(8, master.z);
+      const endZ = master.position.y - half;
+      // Control point: curve midpoint raised by 10 units, as before pooling.
+      const line = pool.acquire();
+      const scratch = this.tetherScratch;
+      writeQuadraticBezierPoints(
+        scratch,
+        startX,
+        startY,
+        startZ,
+        (startX + endX) / 2,
+        (startY + endY) / 2 + 10,
+        (startZ + endZ) / 2,
+        endX,
+        endY,
+        endZ
+      );
+      const positions = line.geometry.getAttribute('position') as THREE.BufferAttribute;
+      (positions.array as Float32Array).set(scratch);
+      positions.needsUpdate = true;
+    }
+    pool.endFrame();
+  }
+
+  private syncProjectiles(projectiles: Projectile[]): void {
+    const capsulePool = this.projectileCapsulePool;
+    const octahedronPool = this.projectileOctahedronPool;
+    const materials = this.projectileMaterials;
+    if (!capsulePool || !octahedronPool || !materials) return;
+    capsulePool.beginFrame();
+    octahedronPool.beginFrame();
 
     const half = ARENA_3D_CONFIG.WORLD_HALF_SIZE;
     for (const proj of projectiles) {
-      const color =
+      const isEnergy = proj.damageType === 'ENERGY';
+      const mesh = isEnergy ? capsulePool.acquire() : octahedronPool.acquire();
+      mesh.material =
         proj.damageType === 'ENERGY'
-          ? ARENA_3D_CONFIG.PALETTE.PROJECTILE_ENERGY_HEX
+          ? materials.ENERGY
           : proj.damageType === 'SLASHING'
-            ? ARENA_3D_CONFIG.PALETTE.PROJECTILE_SLASHING_HEX
-            : ARENA_3D_CONFIG.PALETTE.PROJECTILE_KINETIC_HEX;
-
-      const geo =
-        proj.damageType === 'ENERGY'
-          ? new THREE.CapsuleGeometry(2.2, 11, 4, 6)
-          : new THREE.OctahedronGeometry(Math.max(3, proj.radius), 0);
-
-      if (proj.damageType === 'ENERGY') {
-        geo.rotateZ(Math.PI / 2);
+            ? materials.SLASHING
+            : materials.KINETIC;
+      if (isEnergy) {
+        mesh.scale.set(1, 1, 1);
+      } else {
+        mesh.scale.setScalar(Math.max(3, proj.radius));
       }
-
-      const mat = new THREE.MeshBasicMaterial({ color });
-      const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(proj.position.x - half, 18, proj.position.y - half);
       mesh.rotation.y = -Math.atan2(proj.velocity.y, proj.velocity.x);
-      this.projectileGroup.add(mesh);
     }
+    capsulePool.endFrame();
+    octahedronPool.endFrame();
   }
 
-  private syncPulses(THREE: ThreeModule, pulses: PulseEffect[]): void {
-    if (!this.pulseGroup) return;
-    this.clearGroup(this.pulseGroup);
+  private syncPulses(pulses: PulseEffect[]): void {
+    const pool = this.pulsePool;
+    if (!pool) return;
+    pool.beginFrame();
 
     const half = ARENA_3D_CONFIG.WORLD_HALF_SIZE;
     for (const pulse of pulses) {
@@ -596,31 +710,19 @@ export class ThreeArenaRendererService {
       const alpha = Math.max(0, 1 - progress);
       const radius = Math.max(4, pulse.radius);
 
-      const torusGeo = new THREE.TorusGeometry(radius, Math.max(1.5, 4.5 * alpha), 8, 32);
-      torusGeo.rotateX(Math.PI / 2);
-      const torusMat = new THREE.MeshBasicMaterial({
-        color: ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS.EMP,
-        transparent: true,
-        opacity: alpha * 0.9,
-        depthWrite: false
-      });
-      const ring = new THREE.Mesh(torusGeo, torusMat);
-      ring.position.set(pulse.x - half, 14, pulse.y - half);
-      this.pulseGroup.add(ring);
+      const root = pool.acquire();
+      const torus = root.children[0] as THREE.Mesh;
+      const disc = root.children[1] as THREE.Mesh;
 
-      const discGeo = new THREE.RingGeometry(Math.max(1, radius * 0.72), radius, 32);
-      discGeo.rotateX(-Math.PI / 2);
-      const discMat = new THREE.MeshBasicMaterial({
-        color: ARENA_3D_CONFIG.PALETTE.DAMAGE_ACCENTS.EMP,
-        transparent: true,
-        opacity: alpha * 0.18,
-        side: THREE.DoubleSide,
-        depthWrite: false
-      });
-      const disc = new THREE.Mesh(discGeo, discMat);
+      updatePulseTorusPositions(torus.geometry, radius, Math.max(1.5, 4.5 * alpha));
+      (torus.material as THREE.MeshBasicMaterial).opacity = alpha * 0.9;
+      torus.position.set(pulse.x - half, 14, pulse.y - half);
+
+      disc.scale.set(radius, 1, radius);
+      (disc.material as THREE.MeshBasicMaterial).opacity = alpha * 0.18;
       disc.position.set(pulse.x - half, 2, pulse.y - half);
-      this.pulseGroup.add(disc);
     }
+    pool.endFrame();
   }
 
   private syncTacticalOverlays(
