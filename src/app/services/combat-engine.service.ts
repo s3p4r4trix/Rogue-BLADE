@@ -394,9 +394,19 @@ export class CombatEngineService {
       }
     }
 
-    const nextEntities = afterMasterTransitions.filter(
+    let nextEntities = afterMasterTransitions.filter(
       (entity) => entity.type !== 'ENEMY' || entity.stats.hp > 0
     );
+
+    // Carrier bays (core_mechanics 6.10.1): adds launch after the tick's kills, so a Carrier killed
+    // this tick launches nothing and its living adds stay.
+    if (this.activeMission && nextEntities.some((entity) => entity.archetype === 'CARRIER')) {
+      const bayResult = this.waveManager.advanceCarrierBays(this.activeMission, nextEntities, deltaTime);
+      nextEntities = [...bayResult.entities, ...bayResult.launched];
+      for (const add of bayResult.launched) {
+        this.store.addLog(`[COMBAT] [HOSTILE] Zenith Carrier launched ${add.name}.`);
+      }
+    }
 
     if (
       hadActivePlayersBeforeTick &&

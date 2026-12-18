@@ -145,5 +145,32 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
       pulseCooldownSeconds: 4.0,
       arcLashDamage: 2
     }
+  },
+  /** Elite-only support unit (core_mechanics 6.10.1). All numbers are placeholders until the sim gate. */
+  CARRIER: {
+    id: 'carrier',
+    name: 'Zenith Carrier',
+    radius: 24,
+    color: '#f59e0b',
+    stats: {
+      maxHp: 220,
+      maxShields: 0,
+      armorValue: 4,
+      armorType: 'UNARMORED',
+      evasionRate: 0.005,
+      stealthValue: 0,
+      sensorRange: 450,
+      energy: 100,
+      maxEnergy: 100,
+      energyRegen: 10,
+      energyDrain: 0,
+      maxSpeed: 100,
+      acceleration: 60,
+      weight: 300,
+      baseDamage: 0,
+      damageType: 'ENERGY',
+      critChance: 0,
+      critMultiplier: 1
+    }
   }
 };

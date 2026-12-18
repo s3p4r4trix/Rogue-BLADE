@@ -62,7 +62,12 @@ export interface ArenaLayout {
 
 export type DamageType = 'KINETIC' | 'SLASHING' | 'ENERGY' | 'EMP';
 export type ArmorType = 'UNARMORED' | 'HEAVY_ARMOR' | 'ENERGY_SHIELD';
-export type EnemyArchetype = 'SCYTHE_DRONE' | 'GUARDIAN_UNIT' | 'PHALANX_TANK' | 'EMP_WARDEN';
+export type EnemyArchetype =
+  | 'SCYTHE_DRONE'
+  | 'GUARDIAN_UNIT'
+  | 'PHALANX_TANK'
+  | 'EMP_WARDEN'
+  | 'CARRIER';
 
 /**
  * Per-drone Workshop setting (core_mechanics.md Section 7.4): hostile archetype to lock first,
@@ -76,7 +81,8 @@ export const TARGET_PRIORITY_VALUES: readonly TargetPriority[] = [
   'EMP_WARDEN',
   'SCYTHE_DRONE',
   'GUARDIAN_UNIT',
-  'PHALANX_TANK'
+  'PHALANX_TANK',
+  'CARRIER'
 ];
 
 /** Narrows unknown persisted data to a legal `TargetPriority`. */
@@ -284,6 +290,12 @@ export interface CombatEntity {
   chaosTimer?: number;
   iffGlitchTimer?: number;
   pulseTriggered?: boolean;
+  /** Seconds since the Carrier's last bay launch (core_mechanics 6.10.1). */
+  carrierLaunchTimer?: number;
+  /** Adds this Carrier has launched this fight; capped by `CARRIER_MAX_ADDS_PER_FIGHT`. */
+  carrierLaunchedCount?: number;
+  /** Set on a Carrier add: the launching Carrier's id. Adds pay no kill credit (core_mechanics 6.10.1). */
+  carrierParentId?: string;
   /** Seconds since the EMP Warden's last Arc Lash. */
   arcLashTimer?: number;
   /** Player drone the EMP Warden marked for an Arc Lash this tick; resolved in Phase 2. */

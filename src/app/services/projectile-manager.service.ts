@@ -241,7 +241,7 @@ export class ProjectileManagerService {
 
     const sourceIndex = updatedEntities.findIndex((entity) => entity.id === hit.sourceId);
     if (sourceIndex !== -1) {
-      const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
+      const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 && !target.carrierParentId ? 1 : 0;
       const sourceGambit = updatedEntities[sourceIndex].activeGambit;
       updatedEntities[sourceIndex] = withEntityTelemetryDelta(updatedEntities[sourceIndex], {
         damageDealt: damageResult.totalDamage,

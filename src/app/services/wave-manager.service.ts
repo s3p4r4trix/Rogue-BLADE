@@ -96,6 +96,53 @@ export class WaveManagerService {
     });
   }
 
+  /**
+   * Advances every living Carrier's bay and launches adds (core_mechanics 6.10.1).
+   *
+   * WHY here: the wave manager already owns hostile creation, and the caps (alive and per fight)
+   * keep an uncapped spawner from stopping a fight from settling or crowding a phone screen.
+   * Returns the entities with updated bay timers plus any newly launched adds.
+   */
+  public advanceCarrierBays(
+    mission: MissionContract,
+    entities: CombatEntity[],
+    deltaTime: number
+  ): { entities: CombatEntity[]; launched: CombatEntity[] } {
+    const cfg = COMBAT_CONFIG.ARCHETYPE_AI.CARRIER;
+    const launched: CombatEntity[] = [];
+    const updated = entities.map((entity) => {
+      if (entity.archetype !== 'CARRIER' || entity.stats.hp <= 0) return entity;
+
+      const launchedCount = entity.carrierLaunchedCount ?? 0;
+      const nextTimer = (entity.carrierLaunchTimer ?? -cfg.firstLaunchDelaySeconds + cfg.launchCooldownSeconds) + deltaTime;
+      if (nextTimer < cfg.launchCooldownSeconds) {
+        return { ...entity, carrierLaunchTimer: nextTimer };
+      }
+
+      const addsAlive = entities.filter(
+        (candidate) => candidate.carrierParentId === entity.id && candidate.stats.hp > 0
+      ).length;
+      if (addsAlive >= cfg.maxAddsAlive || launchedCount >= cfg.maxAddsPerFight) {
+        // Hold the timer at the threshold so a freed slot launches on the next tick.
+        return { ...entity, carrierLaunchTimer: cfg.launchCooldownSeconds };
+      }
+
+      const angle = launchedCount * 2.4;
+      const spawnPosition = {
+        x: entity.position.x + Math.cos(angle) * cfg.launchOffset,
+        y: entity.position.y + Math.sin(angle) * cfg.launchOffset
+      };
+      const add = this.statsService.createEnemyCombatEntity(mission, spawnPosition, cfg.addTemplateId);
+      launched.push({
+        ...add,
+        name: `${add.name} (Carrier add)`,
+        carrierParentId: entity.id
+      });
+      return { ...entity, carrierLaunchTimer: 0, carrierLaunchedCount: launchedCount + 1 };
+    });
+    return { entities: updated, launched };
+  }
+
   private getSpawnPositions(count: number): Vector2D[] {
     if (count <= 1) return [{ x: COMBAT_CONFIG.ARENA_SIZE / 2, y: 90 }];
     if (count === 2) {

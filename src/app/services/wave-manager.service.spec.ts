@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach } from 'vitest';
+import { COMBAT_CONFIG } from '../constants/combat-config';
+import { CombatEntity } from '../models/combat-model';
 import { ENEMY_TEMPLATES } from '../constants/enemy-templates';
 import { MissionContract } from '../models/mission-model';
 import { WaveManagerService } from './wave-manager.service';
@@ -97,5 +99,85 @@ describe('WaveManagerService', () => {
     expect(threeMixed[1].position.x).toBe(400);
     expect(threeMixed[2].position.x).toBe(640);
     expect(threeMixed[1].name).not.toMatch(/#\d+$/);
+  });
+
+  describe('Carrier bay (core_mechanics 6.10.1)', () => {
+    const cfg = COMBAT_CONFIG.ARCHETYPE_AI.CARRIER;
+    const mission = createMission({ difficulty: 'Tier II (Moderate)' });
+
+    /** Steps the bay in 0.1 s ticks so fractional timers are exercised, not one big jump. */
+    function runBay(entities: CombatEntity[], seconds: number) {
+      let current = entities;
+      const allLaunched: CombatEntity[] = [];
+      const ticks = Math.round(seconds * 10);
+      for (let tick = 0; tick < ticks; tick++) {
+        const result = service.advanceCarrierBays(mission, current, 0.1);
+        current = [...result.entities, ...result.launched];
+        allLaunched.push(...result.launched);
+      }
+      return { current, allLaunched };
+    }
+
+    function spawnCarrier(): CombatEntity {
+      return service.spawnWaveEntities(mission, ['CARRIER'])[0];
+    }
+
+    /**
+     * WHY: the Carrier's whole identity is the timed add stream; the first launch must wait for the
+     * first-launch delay so players see the Carrier before its adds.
+     */
+    it('launches nothing before the first-launch delay and one add right after', () => {
+      const early = runBay([spawnCarrier()], cfg.firstLaunchDelaySeconds - 0.5);
+      expect(early.allLaunched).toHaveLength(0);
+      const later = runBay([spawnCarrier()], cfg.firstLaunchDelaySeconds + 0.5);
+      expect(later.allLaunched).toHaveLength(1);
+      expect(later.allLaunched[0].archetype).toBe('SCYTHE_DRONE');
+      expect(later.allLaunched[0].carrierParentId).toBe(later.current[0].id);
+    });
+
+    /**
+     * WHY: an uncapped spawner can stop a fight settling and crowd a phone screen (6.10.1 owner cap).
+     * With nothing killing adds, alive adds must never exceed the alive cap.
+     */
+    it('never keeps more than the alive cap of adds', () => {
+      const { current } = runBay([spawnCarrier()], 60);
+      const adds = current.filter((entity) => entity.carrierParentId);
+      expect(adds).toHaveLength(cfg.maxAddsAlive);
+    });
+
+    /**
+     * WHY: the per-fight cap bounds total adds even when the player keeps killing them.
+     */
+    it('stops launching after the per-fight cap even when adds die', () => {
+      let current: CombatEntity[] = [spawnCarrier()];
+      let launched = 0;
+      for (let tick = 0; tick < 3000; tick++) {
+        const result = service.advanceCarrierBays(mission, current, 0.1);
+        launched += result.launched.length;
+        // Kill every add immediately so only the per-fight cap can stop the stream.
+        current = result.entities;
+      }
+      expect(launched).toBe(cfg.maxAddsPerFight);
+    });
+
+    /**
+     * WHY: a dead Carrier launches nothing more and its living adds stay (6.10.1 intended answer).
+     */
+    it('launches nothing from a dead Carrier', () => {
+      const carrier = spawnCarrier();
+      const dead = { ...carrier, stats: { ...carrier.stats, hp: 0 } };
+      const result = service.advanceCarrierBays(mission, [dead], 100);
+      expect(result.launched).toHaveLength(0);
+    });
+
+    /**
+     * WHY: edge case, no Carrier in the field must be a pure pass-through.
+     */
+    it('passes entities through when no Carrier is present', () => {
+      const [scythe] = service.spawnWaveEntities(mission, ['SCYTHE_DRONE']);
+      const result = service.advanceCarrierBays(mission, [scythe], 5);
+      expect(result.entities).toEqual([scythe]);
+      expect(result.launched).toHaveLength(0);
+    });
   });
 });

@@ -87,6 +87,13 @@ Every value in this table is asserted against the code by `src/app/data/docs-syn
 | `TIER_IV_WIN_CREDITS` | 600 |
 | `TIER_IV_WIN_SCRAP` | 600 |
 | `TIER_IV_WIN_POLYMER` | 110 |
+| `CARRIER_MAX_HP` | 220 |
+| `CARRIER_ARMOR` | 4 |
+| `CARRIER_MAX_SPEED` | 100 |
+| `CARRIER_MAX_ADDS_ALIVE` | 3 |
+| `CARRIER_MAX_ADDS_PER_FIGHT` | 6 |
+| `CARRIER_FIRST_LAUNCH_DELAY_SECONDS` | 3 |
+| `CARRIER_LAUNCH_COOLDOWN_SECONDS` | 5 |
 
 ### A. Anti-Grav Engines
 
@@ -699,7 +706,7 @@ Not decided. Today a loss that leaves a drone alive, or a retreat, loses the con
 4.  **Research pacing in runs.** About `200` strikes (Section 6.8.5) is about `8` clean runs at `24` fights each, and more in practice because wipes end runs early. Restate the target in runs after the re-sim.
 5.  **Rest value.** At `3-6` Rest stops per run the free `50%` heal is the main sustain. If Rest is always taken, route choice collapses to "go to Rest"; tune `REST_FREE_REPAIR_SHARE` and the Rest count with the sim, not by feel.
 
-### 6.10 Elites and Bosses (design only, not built)
+### 6.10 Elites and Bosses (Carrier built, rest design only)
 
 > **Status:** designed in M2.5 (decisions 2026-12-14). Nothing here is in code; M2.9 step 0 builds the enemies and their sim support, M3 step 2 places them on the map (Section 6.9). Each bullet is tagged **Owner** (chosen on a decision card) or **Proposal** (my reading, still to approve). Every number is *placeholder*: no stat, cadence or reward value is set here, and each is fixed by the sim before it ships (Section 6.10.6). Form specialties (M2.5 step 3) are separate and do not depend on this section.
 
@@ -715,6 +722,16 @@ Not decided. Today a loss that leaves a drone alive, or a retreat, loses the con
     *   **Why this design (Proposal):** the Stalker turns a fight into a damage race on one drone while the rest of the squad hits it freely. The answer is a Gambit that moves or covers the locked drone, or a squad that out-damages it. It is the opposite of the Carrier (kill priority vs time pressure), which is why this pair gives variety.
     *   **Lock target (Owner):** the lowest-HP living drone at contact, over the nearest-drone option I recommended. Consequence: with gated repair a hurt squad draws the lock onto its weakest drone, so the Stalker punishes attrition and the sim must test it at carried-over hull (Section 6.10.6). Challenge on record: lowest-HP is harder to read on screen, so the lock line (above) is mandatory, not optional.
 *   **Phalanx shield is a separate change.** The missing Phalanx projected shield (Section 7.4) is a separate Phalanx change that the Disc Shield Breaker specialty needs. It is not part of the Elite roster, and neither Elite replaces it. **Decided (Owner, 2026-12-14): build it** in M2.9 so Disc Shield Breaker keeps the Phalanx as prey. Risk: it changes Tier III, where Phalanx fights are the main killer (Section 6.3); gate it with a fresh-seed sim before it ships, and re-check the Warden-first setting (Section 7.4).
+
+##### 6.10.1a Carrier as built (M2.9 step 0, PR A)
+*   **Template (`ENEMY_TEMPLATES.CARRIER`, all *placeholder*):** `220` HP, no shield, armor `4` (`UNARMORED`), `100` max speed, weight `300`, radius `24`, unarmed (`baseDamage 0`, never fires). Tier scaling (`hpMult`) applies as for every hostile (Section 6.3).
+*   **Movement (`ARCHETYPE_AI.CARRIER`):** holds a `260-340` px band from its target: backs off at `0.8` speed inside the band, advances at `0.5` outside it, sways sideways inside it. It does not seek cover or escorts explicitly; the band keeps it behind escorts that close in.
+*   **Bay (`WaveManagerService.advanceCarrierBays`):** first launch `3 s` after spawn, then one `SCYTHE_DRONE` add every `5 s`, spawned `30` px from the Carrier. At most `3` adds of one Carrier alive and `6` launched per fight; when capped the timer holds at the threshold, so a freed slot launches on the next tick. A Carrier killed in a tick launches nothing that tick and its living adds stay.
+*   **Adds pay nothing:** an add carries `carrierParentId`; kills of it do not increase `telemetry.kills`, so no Zenith Data (`ZENITH_DATA_PER_KILL`, 6.7.1). Adds still block wave clear until dead, so the caps also bound fight length.
+*   **Target priority:** `CARRIER` is a legal `targetPriority` (Section 7.4: sim files and saves accept it) but the Workshop selector does not list it until Elite nodes exist (M3), so players are not offered a priority for an enemy they cannot meet.
+*   **Not built yet:** placement in contracts (Elite nodes are M3), Elite loot, and the per-form specialty effects. The Carrier appears in no generated contract; the sim reaches it through `whatIf.wavePlans`.
+
+*   **First measurement (2026-12-18, placeholder numbers above, NOT a gate pass).** Setup: one wave `[CARRIER, primary, GUARDIAN_UNIT]` per contract through `whatIf.wavePlans`, fresh hull (not the owner's `60%` carried hull), fights to settlement, `100` runs per cell, seed offset `1000`, enemy mix from the contract generator, Wilson 95%. Each tier's own reference build: Tier I starter kit `4%` [2-10%] (target: beatable at a margin below a Tier I Combat node); Tier II reference `63%` [53-72%] (target `55-70%`, lower bound just under); Tier III reference `100%` [96-100%] (target `55-70%`). Raw output: project file `carrier-elite/sim-results.txt`. Reading: with three hostiles in one wave the same Elite composition is a wall at Tier I and a walkover at Tier III, so one fixed composition cannot hit the target at every tier. The Carrier's own stats are not the lever; escort count and escort type per tier are. Tier IV and the carried-hull start are not measured yet.
 
 #### 6.10.2 Elite node (Owner)
 *   **Same tier, 1 Elite plus escorts (Owner).** An Elite node uses the layer's base tier and its stat rows unchanged (Section 6.3, 6.9.5). Its composition is `1` Elite plus `1-2` normal hostiles of that tier (*placeholder*), in the Section 6.4 wave system. The difficulty comes from the Elite's mechanic, not a new stat line, so no Tier row is added and Tier Is The Only Difficulty Knob holds.
@@ -806,7 +823,7 @@ Actions override Base AI steering or grant defensive status effects upon activat
 
 ### 7.4 Target Priority (Workshop Setting)
 
-Each player drone has one setting, `targetPriority`: `NEAREST` (default) or one `EnemyArchetype` (`EMP_WARDEN`, `SCYTHE_DRONE`, `GUARDIAN_UNIT`, `PHALANX_TANK`). It is not a Gambit and uses no processor slot.
+Each player drone has one setting, `targetPriority`: `NEAREST` (default) or one `EnemyArchetype` (`EMP_WARDEN`, `SCYTHE_DRONE`, `GUARDIAN_UNIT`, `PHALANX_TANK`, `CARRIER`). It is not a Gambit and uses no processor slot.
 
 *   **Rule:** `SensorService.getEnemiesInRadar` builds the detected list (stealth-adjusted range, FOV, LOS, unchanged) sorted nearest-first. For a `PLAYER` drone with a priority other than `NEAREST`, hostiles of that archetype move to the front (stable partition), so the engine's lock `candidates[0]` is the nearest hostile of the preferred archetype. If none is detected, the list is unchanged and the drone locks the nearest hostile. Enemy sensors ignore the setting. No new formula or constant is involved.
 *   **Persistence:** stored per drone as `Shuriken.targetPriority`. A missing or unrecognized value is read as `NEAREST` by workshop migration (`migrateWorkshopSnapshot`), so `SAVE_SCHEMA_VERSION` does not change.

@@ -157,7 +157,7 @@ export class CollisionResolverService {
                         )
                       : defender.rotation;
 
-                  const killedTarget = defender.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
+                  const killedTarget = defender.stats.hp > 0 && damageResult.remainingHp <= 0 && !defender.carrierParentId ? 1 : 0;
                   nextAttackerTelemetry = accumulateDroneTelemetry(nextAttackerTelemetry, {
                     damageDealt: damageResult.totalDamage,
                     kills: killedTarget,
@@ -371,7 +371,7 @@ export class CollisionResolverService {
                 );
               }
 
-              const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 ? 1 : 0;
+              const killedTarget = target.stats.hp > 0 && damageResult.remainingHp <= 0 && !target.carrierParentId ? 1 : 0;
               nextAttackerTelemetry = accumulateDroneTelemetry(nextAttackerTelemetry, {
                 damageDealt: damageResult.totalDamage,
                 kills: killedTarget,

@@ -193,7 +193,8 @@ export const ARENA_3D_CONFIG = {
       SCYTHE_DRONE: { body: 0xbe123c, accent: 0xfb7185, core: 0xfda4af },
       GUARDIAN_UNIT: { body: 0x991b1b, accent: 0xef4444, core: 0xfca5a5 },
       PHALANX_TANK: { body: 0x7f1d1d, accent: 0xdc2626, core: 0xf97316 },
-      EMP_WARDEN: { body: 0x581c87, accent: 0xa855f7, core: 0x22d3ee }
+      EMP_WARDEN: { body: 0x581c87, accent: 0xa855f7, core: 0x22d3ee },
+      CARRIER: { body: 0x92400e, accent: 0xf59e0b, core: 0xfde68a }
     } as Record<EnemyArchetype, { body: number; accent: number; core: number }>,
 
     SHIELD_HEX: 0x38bdf8,
